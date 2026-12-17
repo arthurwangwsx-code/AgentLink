@@ -112,9 +112,14 @@ class _AgentChatAppState extends State<AgentChatApp> {
           interfacePrefs: _interfacePrefs,
           feel: _feelService,
         );
+    _connectionController.onReconnectResumeAgent =
+        _chatController.reconnectActiveConversationForHost;
     _networkMonitor = NetworkMonitor(
-      onNetworkTransition: () =>
-          unawaited(_connectionController.handleAppResumed()),
+      onNetworkTransition: () => unawaited(
+        _connectionController.handleAppResumed(
+          preferredHostKey: _chatController.activeConversation?.hostKey,
+        ),
+      ),
     )..start();
 
     _chatController.onTurnCompleted = (conv, summary) {
@@ -267,35 +272,21 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   }
 
   Future<void> _autoReconnectOnLaunch() async {
-    final reconnected = await widget.connection.tryAutoReconnectLastHost();
-    if (!reconnected || !mounted) return;
-    final host = widget.connection.verifiedHost;
-    if (host == null) return;
     final activeConv = widget.chat.activeConversation;
-    if (activeConv != null &&
-        (activeConv.hostKey != host.hostKey || activeConv.executable == null)) {
-      return;
-    }
-    final agent = widget.connection.resolveBestAutoConnectAgent(
-      preferredProtocolWire: activeConv?.protocol.wireName,
-      preferredExecutable: activeConv?.executable,
-      preferredCwd: activeConv?.cwd,
-      preferredArgs: activeConv?.args,
+    final targetHostKey = await widget.connection
+        .resolveLaunchAutoReconnectHostKey(
+          preferredHostKey: activeConv?.hostKey,
+        );
+    if (targetHostKey == null || !mounted) return;
+    final ok = await widget.connection.autoReconnectHost(
+      targetHostKey,
+      resumeAgent: true,
     );
-    if (agent == null) return;
-    if (activeConv == null) {
-      final draft = widget.chat.openForAgent(
-        host,
-        agent,
-        currentDraft: _input.text,
-      );
-      if (_input.text.isEmpty && draft.isNotEmpty && mounted) {
-        _input.text = draft;
-      }
-    } else {
-      widget.connection.selectAgent(agent);
+    if (!ok || !mounted) return;
+    final draft = widget.chat.activeConversation?.draft ?? '';
+    if (_input.text.isEmpty && draft.isNotEmpty) {
+      _input.text = draft;
     }
-    await widget.chat.connectActiveAgent();
   }
 
   @override
@@ -308,7 +299,11 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       widget.workstationPrefs.setAppInBackground(false);
       widget.feelService.appInBackground = false;
-      unawaited(widget.connection.handleAppResumed());
+      unawaited(
+        widget.connection.handleAppResumed(
+          preferredHostKey: widget.chat.activeConversation?.hostKey,
+        ),
+      );
     }
   }
 
@@ -589,11 +584,32 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   }
 
   void _handleSelectConversation(String id) {
-    final draft = widget.chat.selectConversation(id, currentDraft: _input.text);
+    final draft = widget.chat.selectConversation(
+      id,
+      currentDraft: _input.text,
+      autoConnectIfOffline: true,
+    );
     _input.text = draft;
   }
 
   Future<void> _handleConnectOrSetup() async {
+    final activeConv = widget.chat.activeConversation;
+    final targetKey =
+        activeConv?.hostKey ??
+        widget.connection.reconnectHostKey ??
+        widget.connection.verifiedHost?.hostKey ??
+        widget.connection.lastHostKey;
+    if (targetKey != null &&
+        widget.connection.savedHosts.containsKey(targetKey) &&
+        !widget.connection.isHostConnected(targetKey) &&
+        widget.connection.hasAnyCredentialFor(targetKey)) {
+      await widget.connection.autoReconnectHost(
+        targetKey,
+        resumeAgent: true,
+        force: true,
+      );
+      return;
+    }
     if (widget.connection.verifiedHost == null ||
         widget.connection.selectedAgent == null) {
       _openSettings(route: SettingsRouteId.hostConnection);

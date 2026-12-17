@@ -277,6 +277,198 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Widget _buildConnectionBanner(
+    BuildContext context, {
+    required AppLocalizations l10n,
+    required ColorScheme colors,
+    required ConnectionController conn,
+    required ChatController chat,
+    required bool online,
+  }) {
+    final agent = conn.selectedAgent;
+    final hostLabel =
+        connectionHostLabel(conn, chat) ?? l10n.hostLabel;
+
+    if (conn.isAutoReconnecting) {
+      final attempt = conn.reconnectAttempt.clamp(1, conn.reconnectMaxAttempts);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Card(
+          key: const Key('autoReconnectingBanner'),
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    l10n.autoReconnectingBanner(
+                      hostLabel,
+                      attempt,
+                      conn.reconnectMaxAttempts,
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (conn.reconnectExhausted) {
+      final reason = explainStage(l10n, conn.statusStage);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Material(
+          key: const Key('autoReconnectFailedBanner'),
+          color: colors.errorContainer.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 20,
+                  color: colors.onErrorContainer,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.autoReconnectFailedBanner(
+                          conn.reconnectMaxAttempts,
+                          reason,
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                      Text(
+                        hostLabel,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onErrorContainer.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  key: const Key('retryReconnectButton'),
+                  onPressed: widget.onConnectOrSetup,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: colors.onErrorContainer,
+                  ),
+                  child: Text(l10n.retryReconnectAction),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: l10n.hostSettingsAction,
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    size: 18,
+                    color: colors.onErrorContainer,
+                  ),
+                  onPressed: widget.onOpenSettings,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // When SSH host & agent are already ready (lazy session on send) and there
+    // is no error, keep the chat header clean instead of nagging to tap Connect.
+    if (!conn.busy &&
+        conn.errorStage == null &&
+        conn.isSshVerified &&
+        agent != null) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                online
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.link_rounded,
+                size: 20,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      explainStage(l10n, conn.statusStage),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (connectionHostLabel(conn, chat) != null)
+                      Text(
+                        connectionHostLabel(conn, chat)!,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (conn.busy)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else if (!online)
+                FilledButton.tonal(
+                  key: const Key('connect'),
+                  onPressed: widget.onConnectOrSetup,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: Text(
+                    agent == null ? l10n.setUpAction : l10n.connectAction,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String? connectionHostLabel(ConnectionController conn, ChatController chat) {
+    if (conn.reconnectHostKey != null) {
+      return conn.hostDisplayLabel(conn.reconnectHostKey);
+    }
+    return chat.hostLabelFor(chat.activeConversation) ??
+        conn.verifiedHost?.displayLabel;
+  }
+
   @override
   void dispose() {
     _scroll.removeListener(_onScroll);
@@ -447,73 +639,17 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                     ),
                   ),
-                if (!online || conn.errorStage != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                    child: Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              online
-                                  ? Icons.check_circle_outline_rounded
-                                  : Icons.link_rounded,
-                              size: 20,
-                              color: colors.primary,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    explainStage(l10n, conn.statusStage),
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(fontWeight: FontWeight.w500),
-                                  ),
-                                  if (conn.verifiedHost != null)
-                                    Text(
-                                      conn.verifiedHost!.displayLabel,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (conn.busy)
-                              const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            else if (!online)
-                              FilledButton.tonal(
-                                key: const Key('connect'),
-                                onPressed: widget.onConnectOrSetup,
-                                style: FilledButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                child: Text(
-                                  agent == null
-                                      ? l10n.setUpAction
-                                      : l10n.connectAction,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+                if (!online ||
+                    conn.isAutoReconnecting ||
+                    conn.reconnectExhausted ||
+                    conn.errorStage != null)
+                  _buildConnectionBanner(
+                    context,
+                    l10n: l10n,
+                    colors: colors,
+                    conn: conn,
+                    chat: chat,
+                    online: online,
                   ),
                 Expanded(
                   child: Stack(
@@ -527,7 +663,9 @@ class _ChatPageState extends State<ChatPage> {
                               : l10n.connectAction,
                           showConnectAction: !canStartTurn,
                           onConnectAction: widget.onConnectOrSetup,
-                          hostLabel: conn.verifiedHost?.displayLabel,
+                          hostLabel:
+                              chat.hostLabelFor(chat.activeConversation) ??
+                              conn.verifiedHost?.displayLabel,
                           workspacePath:
                               chat.activeConversation?.cwd ?? agent?.cwd,
                           agentLabel: agent?.title,

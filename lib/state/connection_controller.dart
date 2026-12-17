@@ -24,6 +24,24 @@ import 'permission_policy_controller.dart';
 
 enum LinkStepStatus { pending, running, ok, failed }
 
+enum HostLinkState { offline, connecting, connected, reconnecting, error }
+
+class HostRuntime {
+  HostProfile host;
+  List<AgentProfile> candidates;
+  LatencySnapshot? latency;
+  HostLinkState state;
+  String? errorStage;
+
+  HostRuntime({
+    required this.host,
+    List<AgentProfile>? candidates,
+    this.latency,
+    this.state = HostLinkState.offline,
+    this.errorStage,
+  }) : candidates = candidates ?? [];
+}
+
 class LinkProgressStep {
   final String id;
   final LinkStepStatus status;
@@ -64,6 +82,9 @@ class ConnectionController extends ChangeNotifier {
   final List<CustomAgentConfig> customAgents = [];
   final Map<String, AgentBackendConfig> backendConfigs = {};
 
+  /// Per-host live runtime registry enabling concurrent multi-host sessions.
+  final Map<String, HostRuntime> _hostRuntimes = {};
+
   HostProfile? verifiedHost;
   AgentProfile? selectedAgent;
   AgentSession? activeSession;
@@ -78,6 +99,24 @@ class ConnectionController extends ChangeNotifier {
   String? lastHostKey;
   Map<String, String>? lastAgentHint;
 
+  // Automatic reconnection state (exponential backoff, bounded retries).
+  static const List<Duration> defaultReconnectDelays = [
+    Duration(milliseconds: 600),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+  ];
+
+  final List<Duration> reconnectDelays;
+  bool isAutoReconnecting = false;
+  int reconnectAttempt = 0;
+  String? reconnectHostKey;
+  bool reconnectExhausted = false;
+
+  /// Invoked after automatic SSH reconnection succeeds for [hostKey] so the
+  /// active conversation can automatically re-attach its Agent session.
+  Future<bool> Function(String hostKey)? onReconnectResumeAgent;
+
   String phase = 'offline';
   String? errorStage;
   String? observedFingerprint;
@@ -86,7 +125,11 @@ class ConnectionController extends ChangeNotifier {
   bool storageIssue = false;
 
   int _revision = 0;
+  int _reconnectGen = 0;
   bool _disposed = false;
+  String? _pausedHostKey;
+  bool _wasAgentOnlineBeforePause = false;
+  final Map<String, Future<bool>> _inflightReconnects = {};
   StreamSubscription<String>? _lostSub;
 
   // Short-lived workspace file cache for `@` mention picker (15s TTL).
@@ -103,6 +146,7 @@ class ConnectionController extends ChangeNotifier {
     SecureCredentialsStore? secureCredentials,
     CapabilitiesCacheStore? capabilitiesCache,
     PermissionPolicyController? permissionPolicy,
+    this.reconnectDelays = defaultReconnectDelays,
   }) : transports = transports ?? TransportRegistry(),
        adapters = adapters ?? BackendAdapterRegistry(),
        discovery = discovery ?? const DiscoveryRegistry(),
@@ -132,6 +176,95 @@ class ConnectionController extends ChangeNotifier {
 
   bool hasSavedCredentialFor(String hostKey) =>
       _storedCredentialKeys.contains(hostKey);
+
+  bool hasAnyCredentialFor(String hostKey) =>
+      hasCachedPassword(hostKey) || hasSavedCredentialFor(hostKey);
+
+  int get reconnectMaxAttempts => reconnectDelays.length;
+
+  bool isHostConnected(String hostKey) =>
+      _hostRuntimes[hostKey]?.state == HostLinkState.connected ||
+      (verifiedHost?.hostKey == hostKey && phase != 'offline');
+
+  bool isHostReconnecting(String hostKey) =>
+      (isAutoReconnecting && reconnectHostKey == hostKey) ||
+      _hostRuntimes[hostKey]?.state == HostLinkState.reconnecting;
+
+  HostLinkState hostLinkState(String hostKey) {
+    if (isAutoReconnecting && reconnectHostKey == hostKey) {
+      return HostLinkState.reconnecting;
+    }
+    final rt = _hostRuntimes[hostKey];
+    if (rt != null) return rt.state;
+    if (verifiedHost?.hostKey == hostKey) {
+      return phase == 'offline'
+          ? HostLinkState.offline
+          : HostLinkState.connected;
+    }
+    return HostLinkState.offline;
+  }
+
+  List<AgentProfile> candidatesForHost(String hostKey) {
+    final rt = _hostRuntimes[hostKey];
+    if (rt != null && rt.candidates.isNotEmpty) {
+      return List.unmodifiable(rt.candidates);
+    }
+    if (verifiedHost?.hostKey == hostKey) {
+      return List.unmodifiable(candidates);
+    }
+    return const [];
+  }
+
+  LatencySnapshot? latencyForHost(String hostKey) =>
+      _hostRuntimes[hostKey]?.latency ??
+      (verifiedHost?.hostKey == hostKey ? latency : null);
+
+  List<HostProfile> get connectedHosts {
+    final out = <HostProfile>[];
+    final seen = <String>{};
+    for (final rt in _hostRuntimes.values) {
+      if (rt.state == HostLinkState.connected && seen.add(rt.host.hostKey)) {
+        out.add(rt.host);
+      }
+    }
+    final active = verifiedHost;
+    if (active != null && phase != 'offline' && seen.add(active.hostKey)) {
+      out.add(active);
+    }
+    return out;
+  }
+
+  int get connectedHostCount => connectedHosts.length;
+
+  HostProfile? resolveHost(String? hostKey) {
+    if (hostKey == null || hostKey.isEmpty) return verifiedHost;
+    if (verifiedHost?.hostKey == hostKey) return verifiedHost;
+    return _hostRuntimes[hostKey]?.host ?? savedHosts[hostKey];
+  }
+
+  String? hostDisplayLabel(String? hostKey) {
+    final resolved = resolveHost(hostKey);
+    if (resolved != null) return resolved.displayLabel;
+    if (hostKey == null || hostKey.isEmpty) return null;
+    final hash = hostKey.indexOf('#');
+    return hash > 0 ? hostKey.substring(0, hash) : hostKey;
+  }
+
+  /// Finds an existing cached/saved credential sharing the exact same verified
+  /// SSH endpoint and fingerprint (`poolKey`) so sibling profiles on the same
+  /// physical host can safely reuse credentials without leaking to other hosts.
+  AuthCredential? credentialForMatchingPool(HostProfile target) {
+    if (target.fingerprint.isEmpty) return null;
+    final direct = _hostCredentials[target.hostKey];
+    if (direct != null && direct.hasSecret) return direct;
+    for (final host in savedHosts.values) {
+      if (host.poolKey == target.poolKey) {
+        final cred = _hostCredentials[host.hostKey];
+        if (cred != null && cred.hasSecret) return cred;
+      }
+    }
+    return null;
+  }
 
   bool get isAgentOnline => activeSession != null && !activeSession!.isClosed;
 
@@ -197,44 +330,382 @@ class ConnectionController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<bool> tryAutoReconnectLastHost() async {
+  Future<bool> tryAutoReconnectLastHost({String? preferredHostKey}) async {
     if (!autoReconnectLastHost || verifiedHost != null || busy) return false;
 
-    // 1. Try the explicitly remembered last host first.
-    HostProfile? target;
-    AuthCredential? cred;
+    final target = await _resolveAutoReconnectTarget(
+      preferredHostKey: preferredHostKey,
+    );
+    if (target == null) return false;
+    return testAndDiscoverWithCredential(target.$1, target.$2);
+  }
+
+  /// Resolves the best eligible saved host + stored credential for launch
+  /// auto-reconnect. Prefers [preferredHostKey] (e.g. active conversation's
+  /// host), then [lastHostKey], and falls back to an unambiguous single saved
+  /// host only when no preferred/last key is recorded.
+  Future<(HostProfile, AuthCredential)?> _resolveAutoReconnectTarget({
+    String? preferredHostKey,
+  }) async {
+    Future<(HostProfile, AuthCredential)?> tryKey(String? key) async {
+      if (key == null || key.isEmpty) return null;
+      final candidate = savedHosts[key];
+      if (candidate == null ||
+          !candidate.rememberCredentials ||
+          candidate.fingerprint.isEmpty) {
+        return null;
+      }
+      final c =
+          _hostCredentials[candidate.hostKey] ??
+          await secureCredentials.read(candidate.hostKey);
+      if (c != null && c.hasSecret) {
+        _hostCredentials[candidate.hostKey] = c;
+        _storedCredentialKeys.add(candidate.hostKey);
+        return (candidate, c);
+      }
+      return null;
+    }
+
+    if (preferredHostKey != null && preferredHostKey.isNotEmpty) {
+      final hit = await tryKey(preferredHostKey);
+      if (hit != null) return hit;
+    }
+
     final preferredKey = lastHostKey;
     if (preferredKey != null) {
-      final candidate = savedHosts[preferredKey];
-      if (candidate != null &&
-          candidate.rememberCredentials &&
-          candidate.fingerprint.isNotEmpty) {
-        final c = await secureCredentials.read(candidate.hostKey);
-        if (c != null && c.hasSecret) {
-          target = candidate;
-          cred = c;
-        }
-      }
+      final hit = await tryKey(preferredKey);
+      if (hit != null) return hit;
     }
 
     // Legacy profiles without a last host may restore only when unambiguous.
     // A failed or unavailable preferred host never silently selects another.
-    if ((target == null || cred == null) && preferredKey == null) {
+    if (preferredKey == null &&
+        (preferredHostKey == null || preferredHostKey.isEmpty)) {
       final eligible = savedHosts.values.where(
         (h) => h.rememberCredentials && h.fingerprint.isNotEmpty,
       );
       if (eligible.length == 1) {
-        final candidate = eligible.single;
-        final c = await secureCredentials.read(candidate.hostKey);
-        if (c != null && c.hasSecret) {
-          target = candidate;
-          cred = c;
+        return tryKey(eligible.single.hostKey);
+      }
+    }
+    return null;
+  }
+
+  /// Resolves the target hostKey for cold-start auto-reconnect without
+  /// connecting yet.
+  Future<String?> resolveLaunchAutoReconnectHostKey({
+    String? preferredHostKey,
+  }) async {
+    if (!autoReconnectLastHost) return null;
+    final target = await _resolveAutoReconnectTarget(
+      preferredHostKey: preferredHostKey,
+    );
+    return target?.$1.hostKey;
+  }
+
+  void cancelAutoReconnect() {
+    ++_reconnectGen;
+    _inflightReconnects.clear();
+    if (isAutoReconnecting || reconnectExhausted) {
+      isAutoReconnecting = false;
+      reconnectAttempt = 0;
+      reconnectHostKey = null;
+      reconnectExhausted = false;
+      notifyListeners();
+    }
+  }
+
+  bool _isNonRetryableReconnectStage(String? stage) => switch (stage) {
+    'authentication' ||
+    'privateKeyInvalid' ||
+    'mismatch' ||
+    'unverified' ||
+    'pin' => true,
+    _ => false,
+  };
+
+  /// Automatically reconnects [hostKey] using exponential backoff retries.
+  /// On SSH recovery, invokes [onReconnectResumeAgent] when [resumeAgent] is
+  /// true so the active conversation resumes seamlessly without a manual tap.
+  /// If all retries fail (or credentials/fingerprint are missing), sets
+  /// [reconnectExhausted] = true and preserves [errorStage] for UI display.
+  Future<bool> autoReconnectHost(
+    String hostKey, {
+    bool resumeAgent = true,
+    bool force = false,
+  }) async {
+    if (_disposed) return false;
+    if (!force && !autoReconnectLastHost) return false;
+
+    final existing = _inflightReconnects[hostKey];
+    if (existing != null) return existing;
+
+    final future = _runAutoReconnectHost(
+      hostKey,
+      resumeAgent: resumeAgent,
+    );
+    _inflightReconnects[hostKey] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inflightReconnects[hostKey], future)) {
+        _inflightReconnects.remove(hostKey);
+      }
+    }
+  }
+
+  Future<bool> _runAutoReconnectHost(
+    String hostKey, {
+    required bool resumeAgent,
+  }) async {
+    final gen = ++_reconnectGen;
+    final host = savedHosts[hostKey] ?? _hostRuntimes[hostKey]?.host;
+    if (host == null) return false;
+
+    if (host.fingerprint.isEmpty) {
+      isAutoReconnecting = false;
+      reconnectExhausted = true;
+      reconnectHostKey = hostKey;
+      errorStage = 'pin';
+      _setHostRuntimeState(host, HostLinkState.error, errorStage: 'pin');
+      notifyListeners();
+      return false;
+    }
+
+    var cred = _hostCredentials[hostKey];
+    if ((cred == null || !cred.hasSecret) && host.rememberCredentials) {
+      cred = await secureCredentials.read(hostKey);
+      if (cred != null && cred.hasSecret) {
+        _hostCredentials[hostKey] = cred;
+        _storedCredentialKeys.add(hostKey);
+      }
+    }
+    if (cred == null || !cred.hasSecret) {
+      cred = credentialForMatchingPool(host);
+    }
+    if (cred == null || !cred.hasSecret) {
+      isAutoReconnecting = false;
+      reconnectExhausted = true;
+      reconnectHostKey = hostKey;
+      errorStage = 'authentication';
+      _setHostRuntimeState(
+        host,
+        HostLinkState.error,
+        errorStage: 'authentication',
+      );
+      notifyListeners();
+      return false;
+    }
+
+    final maxAttempts = reconnectDelays.isEmpty ? 1 : reconnectDelays.length;
+    isAutoReconnecting = true;
+    reconnectExhausted = false;
+    reconnectHostKey = hostKey;
+    reconnectAttempt = 0;
+    errorStage = null;
+    _setHostRuntimeState(host, HostLinkState.reconnecting);
+    notifyListeners();
+
+    String? lastErr;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (_disposed || gen != _reconnectGen) {
+        if (!_disposed && reconnectHostKey == hostKey) {
+          isAutoReconnecting = false;
+          notifyListeners();
+        }
+        return false;
+      }
+
+      reconnectAttempt = attempt;
+      _setHostRuntimeState(host, HostLinkState.reconnecting);
+      notifyListeners();
+
+      final ok = await testAndDiscoverWithCredential(
+        host,
+        cred,
+        preserveOtherHosts: true,
+        fromAutoReconnect: true,
+      );
+      if (_disposed || gen != _reconnectGen) return false;
+
+      if (ok) {
+        var agentOk = true;
+        if (resumeAgent && onReconnectResumeAgent != null) {
+          try {
+            agentOk = await onReconnectResumeAgent!(hostKey);
+          } catch (_) {
+            agentOk = false;
+          }
+        }
+        if (_disposed || gen != _reconnectGen) return false;
+        if (agentOk) {
+          isAutoReconnecting = false;
+          reconnectAttempt = 0;
+          reconnectHostKey = null;
+          reconnectExhausted = false;
+          errorStage = null;
+          notifyListeners();
+          return true;
+        }
+        lastErr = errorStage ?? 'agent';
+      } else {
+        lastErr = errorStage ?? 'network';
+        if (_isNonRetryableReconnectStage(lastErr)) {
+          break;
+        }
+      }
+
+      if (attempt < maxAttempts) {
+        final delay = reconnectDelays[attempt - 1];
+        if (delay > Duration.zero) {
+          await Future<void>.delayed(delay);
         }
       }
     }
 
-    if (target == null || cred == null) return false;
-    return testAndDiscoverWithCredential(target, cred);
+    if (!_disposed && gen == _reconnectGen) {
+      isAutoReconnecting = false;
+      reconnectExhausted = true;
+      reconnectHostKey = hostKey;
+      errorStage = lastErr ?? 'network';
+      _setHostRuntimeState(
+        host,
+        HostLinkState.error,
+        errorStage: errorStage,
+      );
+      notifyListeners();
+    }
+    return false;
+  }
+
+  void _setHostRuntimeState(
+    HostProfile host,
+    HostLinkState state, {
+    String? errorStage,
+    LatencySnapshot? latencySnap,
+    List<AgentProfile>? hostCandidates,
+  }) {
+    final rt = _hostRuntimes.putIfAbsent(
+      host.hostKey,
+      () => HostRuntime(host: host),
+    );
+    rt.host = host;
+    rt.state = state;
+    rt.errorStage = errorStage;
+    if (latencySnap != null) rt.latency = latencySnap;
+    if (hostCandidates != null) {
+      rt.candidates = List<AgentProfile>.from(hostCandidates);
+    }
+  }
+
+  /// Persists a host profile (and optional credential) into [savedHosts]
+  /// without requiring an immediate SSH connection or dropping other hosts.
+  Future<void> saveHostProfile(
+    HostProfile target, {
+    AuthCredential? credential,
+  }) async {
+    if (!target.isValidEndpoint) return;
+    savedHosts[target.hostKey] = target;
+    if (verifiedHost?.hostKey == target.hostKey) {
+      verifiedHost = target;
+    }
+    if (_hostRuntimes.containsKey(target.hostKey)) {
+      _hostRuntimes[target.hostKey]!.host = target;
+    }
+    if (credential != null && credential.hasSecret) {
+      _hostCredentials[target.hostKey] = credential;
+    }
+    notifyListeners();
+    try {
+      await prefs.saveHosts(savedHosts.values);
+      if (target.rememberCredentials) {
+        final secret = credential ?? _hostCredentials[target.hostKey];
+        if (secret != null && secret.hasSecret) {
+          final ok = await secureCredentials.save(target.hostKey, secret);
+          if (ok) {
+            _storedCredentialKeys.add(target.hostKey);
+          } else {
+            storageIssue = true;
+          }
+        }
+      } else {
+        _storedCredentialKeys.remove(target.hostKey);
+        await secureCredentials.delete(target.hostKey);
+      }
+      notifyListeners();
+    } catch (_) {
+      storageIssue = true;
+      notifyListeners();
+    }
+  }
+
+  /// Focuses the foreground view onto an already-connected [host] without
+  /// disconnecting any other hosts or background conversations.
+  void focusHost(
+    HostProfile host, {
+    AgentProfile? agent,
+    AgentSession? session,
+  }) {
+    final rt = _hostRuntimes[host.hostKey];
+    verifiedHost = rt?.host ?? host;
+    lastHostKey = host.hostKey;
+    unawaited(prefs.saveLastHostKey(host.hostKey));
+    final cred = _hostCredentials[host.hostKey];
+    if (cred != null && cred.hasSecret) {
+      _activeCredential = cred;
+    }
+    candidates
+      ..clear()
+      ..addAll(rt?.candidates ?? const []);
+    latency = rt?.latency;
+    if (agent != null) {
+      selectedAgent = agent;
+    }
+    activeSession = session;
+    if (session != null && !session.isClosed) {
+      phase = 'online';
+      currentCapabilities = session.capabilities;
+    } else if (rt?.state == HostLinkState.connected) {
+      phase = 'ssh';
+    } else {
+      phase = 'offline';
+    }
+    errorStage = null;
+    notifyListeners();
+  }
+
+  /// Ensures [hostKey] has an active SSH connection, preserving other hosts.
+  Future<bool> ensureHostConnected(
+    String hostKey, {
+    bool focus = true,
+  }) async {
+    if (isHostConnected(hostKey)) {
+      final host = resolveHost(hostKey);
+      if (focus && host != null && verifiedHost?.hostKey != hostKey) {
+        focusHost(host);
+      }
+      return true;
+    }
+    final host = savedHosts[hostKey];
+    if (host == null) return false;
+    var cred = _hostCredentials[hostKey];
+    if ((cred == null || !cred.hasSecret) && host.rememberCredentials) {
+      cred = await secureCredentials.read(hostKey);
+      if (cred != null && cred.hasSecret) {
+        _hostCredentials[hostKey] = cred;
+        _storedCredentialKeys.add(hostKey);
+      }
+    }
+    cred ??= credentialForMatchingPool(host);
+    if (cred == null || !cred.hasSecret || host.fingerprint.isEmpty) {
+      return false;
+    }
+    return testAndDiscoverWithCredential(
+      host,
+      cred,
+      preserveOtherHosts: true,
+      focusResult: focus,
+    );
   }
 
   /// Resolves the best Agent to auto-connect after cold-start SSH discovery:
@@ -284,13 +755,17 @@ class ConnectionController extends ChangeNotifier {
 
   void invalidateSession({bool clearHost = true, bool disconnectPool = false}) {
     ++_revision;
+    cancelAutoReconnect();
+    final oldHost = verifiedHost;
     final oldSession = activeSession;
     activeSession = null;
     if (oldSession != null) unawaited(oldSession.close());
 
-    if (disconnectPool && verifiedHost != null) {
-      final transport = transports.resolve(verifiedHost!.transport);
-      unawaited(transport.disconnect(verifiedHost!.hostKey));
+    if (disconnectPool && oldHost != null) {
+      final transport = transports.resolve(oldHost.transport);
+      unawaited(transport.disconnect(oldHost.hostKey));
+      _hostRuntimes[oldHost.hostKey]?.state = HostLinkState.offline;
+      _hostRuntimes[oldHost.hostKey]?.latency = null;
     }
 
     if (clearHost) {
@@ -373,29 +848,40 @@ class ConnectionController extends ChangeNotifier {
 
   Future<bool> testAndDiscoverWithCredential(
     HostProfile target,
-    AuthCredential credential,
-  ) async {
+    AuthCredential credential, {
+    bool preserveOtherHosts = true,
+    bool focusResult = true,
+    bool fromAutoReconnect = false,
+  }) async {
     if (!target.isValidEndpoint ||
         busy ||
         target.fingerprint.isEmpty ||
         !credential.hasSecret) {
       return false;
     }
+    if (!fromAutoReconnect) {
+      cancelAutoReconnect();
+    }
     final rev = ++_revision;
-    _activeCredential = credential;
     _hostCredentials[target.hostKey] = credential;
-    busy = true;
-    phase = 'discovering';
-    errorStage = null;
-    observedFingerprint = null;
-    verifiedHost = null;
-    candidates.clear();
-    linkProgress = const [
-      LinkProgressStep(id: 'tcp', status: LinkStepStatus.running),
-      LinkProgressStep(id: 'fingerprint'),
-      LinkProgressStep(id: 'auth'),
-      LinkProgressStep(id: 'discovery'),
-    ];
+    if (focusResult) {
+      _activeCredential = credential;
+      busy = true;
+      phase = 'discovering';
+      errorStage = null;
+      observedFingerprint = null;
+      if (!preserveOtherHosts || verifiedHost?.hostKey == target.hostKey) {
+        verifiedHost = null;
+        candidates.clear();
+      }
+      linkProgress = const [
+        LinkProgressStep(id: 'tcp', status: LinkStepStatus.running),
+        LinkProgressStep(id: 'fingerprint'),
+        LinkProgressStep(id: 'auth'),
+        LinkProgressStep(id: 'discovery'),
+      ];
+    }
+    _setHostRuntimeState(target, HostLinkState.connecting);
     notifyListeners();
 
     final transport = transports.resolve(target.transport);
@@ -406,32 +892,43 @@ class ConnectionController extends ChangeNotifier {
       connectSw.stop();
       if (rev != _revision) return false;
 
-      linkProgress = [
-        LinkProgressStep(
-          id: 'tcp',
-          status: LinkStepStatus.ok,
-          elapsedMs: snap.rttMs,
-        ),
-        const LinkProgressStep(id: 'fingerprint', status: LinkStepStatus.ok),
-        LinkProgressStep(
-          id: 'auth',
-          status: LinkStepStatus.ok,
-          elapsedMs: connectSw.elapsedMilliseconds,
-        ),
-        const LinkProgressStep(id: 'discovery', status: LinkStepStatus.running),
-      ];
-
-      verifiedHost = target;
-      latency = snap;
-      phase = 'ssh';
+      if (focusResult) {
+        linkProgress = [
+          LinkProgressStep(
+            id: 'tcp',
+            status: LinkStepStatus.ok,
+            elapsedMs: snap.rttMs,
+          ),
+          const LinkProgressStep(id: 'fingerprint', status: LinkStepStatus.ok),
+          LinkProgressStep(
+            id: 'auth',
+            status: LinkStepStatus.ok,
+            elapsedMs: connectSw.elapsedMilliseconds,
+          ),
+          const LinkProgressStep(
+            id: 'discovery',
+            status: LinkStepStatus.running,
+          ),
+        ];
+        verifiedHost = target;
+        latency = snap;
+        phase = 'ssh';
+        lastHostKey = target.hostKey;
+      }
       savedHosts[target.hostKey] = target;
-      lastHostKey = target.hostKey;
+      _setHostRuntimeState(
+        target,
+        HostLinkState.connected,
+        latencySnap: snap,
+      );
       notifyListeners();
 
       try {
         _storedCredentialKeys.remove(target.hostKey);
         await prefs.saveHosts(savedHosts.values);
-        await prefs.saveLastHostKey(target.hostKey);
+        if (focusResult) {
+          await prefs.saveLastHostKey(target.hostKey);
+        }
         if (target.rememberCredentials) {
           final ok = await secureCredentials.save(target.hostKey, credential);
           if (ok) {
@@ -450,28 +947,51 @@ class ConnectionController extends ChangeNotifier {
       final found = await discovery.discover(transport, target, credential);
       discSw.stop();
       if (rev != _revision) return false;
-      _rebuildCandidates(target, found);
-      linkProgress = [
-        linkProgress[0],
-        linkProgress[1],
-        linkProgress[2],
-        LinkProgressStep(
-          id: 'discovery',
-          status: LinkStepStatus.ok,
-          elapsedMs: discSw.elapsedMilliseconds,
-        ),
-      ];
-      latency = transport.latestLatency(target) ?? latency;
+      final merged = _buildMergedCandidates(target, found);
+      _setHostRuntimeState(
+        target,
+        HostLinkState.connected,
+        latencySnap: transport.latestLatency(target) ?? snap,
+        hostCandidates: merged,
+      );
+      if (focusResult) {
+        candidates
+          ..clear()
+          ..addAll(merged);
+        linkProgress = [
+          linkProgress[0],
+          linkProgress[1],
+          linkProgress[2],
+          LinkProgressStep(
+            id: 'discovery',
+            status: LinkStepStatus.ok,
+            elapsedMs: discSw.elapsedMilliseconds,
+          ),
+        ];
+        latency = transport.latestLatency(target) ?? latency;
+        reconnectExhausted = false;
+      }
       return true;
     } catch (error) {
       if (rev != _revision) return false;
-      phase = verifiedHost == null ? 'offline' : 'ssh';
+      if (focusResult) {
+        phase = verifiedHost == null ? 'offline' : 'ssh';
+      }
       _captureError(error, fallback: 'discovery');
-      _markProgressFailed(errorStage ?? 'network');
+      _setHostRuntimeState(
+        target,
+        HostLinkState.error,
+        errorStage: errorStage ?? 'network',
+      );
+      if (focusResult) {
+        _markProgressFailed(errorStage ?? 'network');
+      }
       return false;
     } finally {
       if (rev == _revision) {
-        busy = false;
+        if (focusResult) {
+          busy = false;
+        }
         notifyListeners();
       }
     }
@@ -499,7 +1019,10 @@ class ConnectionController extends ChangeNotifier {
     ];
   }
 
-  void _rebuildCandidates(HostProfile host, List<AgentProfile> discovered) {
+  List<AgentProfile> _buildMergedCandidates(
+    HostProfile host,
+    List<AgentProfile> discovered,
+  ) {
     final fallbackCwd = host.defaultCwd.trim().isNotEmpty
         ? host.defaultCwd.trim()
         : (discovered.isNotEmpty ? discovered.first.cwd : '/');
@@ -509,9 +1032,17 @@ class ConnectionController extends ChangeNotifier {
       if (profile.executable.isEmpty) continue;
       merged.add(profile);
     }
-    candidates
-      ..clear()
-      ..addAll(merged);
+    return merged;
+  }
+
+  void _rebuildCandidates(HostProfile host, List<AgentProfile> discovered) {
+    final merged = _buildMergedCandidates(host, discovered);
+    _hostRuntimes[host.hostKey]?.candidates = List<AgentProfile>.from(merged);
+    if (verifiedHost?.hostKey == host.hostKey) {
+      candidates
+        ..clear()
+        ..addAll(merged);
+    }
   }
 
   Future<void> saveCustomAgent(CustomAgentConfig config) async {
@@ -720,18 +1251,24 @@ class ConnectionController extends ChangeNotifier {
 
   /// Opens an independent [AgentSession] over the multiplexed transport pool
   /// without tearing down other conversations' active sessions.
+  /// Supports targeting any connected host via [hostOverride].
   Future<AgentSession?> openIndependentSession({
+    HostProfile? hostOverride,
     AgentProfile? agentOverride,
     String? resumeSessionId,
     BackendDefaults? conversationOverrides,
+    bool updateForeground = true,
   }) async {
-    final host = verifiedHost;
+    final host = hostOverride ?? verifiedHost;
     final agent = agentOverride ?? selectedAgent;
     if (host == null || agent == null) return null;
 
     final transport = transports.resolve(host.transport);
     final adapter = adapters.resolve(agent.protocol);
-    final credential = currentCredential;
+    final credential =
+        _hostCredentials[host.hostKey] ??
+        credentialForMatchingPool(host) ??
+        currentCredential;
     final effectiveDefaults = BackendDefaults(
       modelId: conversationOverrides?.modelId ?? currentDefaults.modelId,
       effortId: conversationOverrides?.effortId ?? currentDefaults.effortId,
@@ -748,10 +1285,17 @@ class ConnectionController extends ChangeNotifier {
         defaults: effectiveDefaults,
         strictDenyPermissions: permissionPolicy.isStrictDeny,
       );
-      activeSession = session;
-      latency = transport.latestLatency(host) ?? latency;
-      phase = 'online';
-      onCapabilitiesUpdated(session.capabilities);
+      if (updateForeground && verifiedHost?.hostKey == host.hostKey) {
+        activeSession = session;
+        latency = transport.latestLatency(host) ?? latency;
+        phase = 'online';
+        onCapabilitiesUpdated(session.capabilities);
+      }
+      _setHostRuntimeState(
+        host,
+        HostLinkState.connected,
+        latencySnap: transport.latestLatency(host),
+      );
       return session;
     } catch (error) {
       _captureError(error, fallback: 'agent');
@@ -937,16 +1481,22 @@ class ConnectionController extends ChangeNotifier {
     required Uint8List bytes,
     bool isImage = false,
     String? localCachePath,
+    HostProfile? hostOverride,
+    String? cwdOverride,
   }) async {
-    final host = verifiedHost;
-    final agent = selectedAgent;
-    if (host == null || agent == null) throw const LinkIssue('closed');
+    final host = hostOverride ?? verifiedHost;
+    final cwd = cwdOverride ?? selectedAgent?.cwd;
+    if (host == null || cwd == null) throw const LinkIssue('closed');
     final transport = transports.resolve(host.transport);
+    final credential =
+        _hostCredentials[host.hostKey] ??
+        credentialForMatchingPool(host) ??
+        currentCredential;
     return fileStaging.stageBytes(
       transport: transport,
       host: host,
-      credential: currentCredential,
-      cwd: agent.cwd,
+      credential: credential,
+      cwd: cwd,
       fileName: fileName,
       bytes: bytes,
       isImage: isImage,
@@ -990,15 +1540,35 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
-  Future<void> handleAppResumed() async {
-    final host = verifiedHost;
+  Future<void> handleAppResumed({String? preferredHostKey}) async {
+    final targetKey =
+        preferredHostKey ?? _pausedHostKey ?? verifiedHost?.hostKey ?? lastHostKey;
+    final shouldResumeAgent = _wasAgentOnlineBeforePause;
+    _pausedHostKey = null;
+    _wasAgentOnlineBeforePause = false;
+
+    final host = resolveHost(targetKey);
     if (host == null) return;
+
     final transport = transports.resolve(host.transport);
     await transport.probeAllNow();
     final updated = transport.latestLatency(host);
-    if (updated != null) {
+    if (updated != null && !isAutoReconnecting) {
       latency = updated;
+      _setHostRuntimeState(host, HostLinkState.connected, latencySnap: updated);
       notifyListeners();
+      // Transport is still healthy, but if agent closed during pause, resume it.
+      if (shouldResumeAgent && !isAgentOnline && onReconnectResumeAgent != null) {
+        unawaited(onReconnectResumeAgent!(host.hostKey));
+      }
+      return;
+    }
+
+    // Socket was closed while backgrounded or network transitioned: auto-reconnect!
+    if (autoReconnectLastHost &&
+        host.fingerprint.isNotEmpty &&
+        hasAnyCredentialFor(host.hostKey)) {
+      unawaited(autoReconnectHost(host.hostKey, resumeAgent: true));
     }
   }
 
@@ -1007,6 +1577,12 @@ class ConnectionController extends ChangeNotifier {
     String? password,
     AuthCredential? credential,
   }) async {
+    if (isHostConnected(target.hostKey) &&
+        password == null &&
+        credential == null) {
+      focusHost(target);
+      return true;
+    }
     final cred =
         credential ??
         (password != null && password.isNotEmpty
@@ -1014,13 +1590,17 @@ class ConnectionController extends ChangeNotifier {
             : _hostCredentials[target.hostKey]) ??
         (target.rememberCredentials
             ? await secureCredentials.read(target.hostKey)
-            : null);
+            : null) ??
+        credentialForMatchingPool(target);
     if (cred == null || !cred.hasSecret) return false;
     final stored = savedHosts[target.hostKey] ?? target;
     final effective = stored.fingerprint.isNotEmpty ? stored : target;
     if (effective.fingerprint.isEmpty) return false;
-    invalidateSession(clearHost: true, disconnectPool: false);
-    return testAndDiscoverWithCredential(effective, cred);
+    return testAndDiscoverWithCredential(
+      effective,
+      cred,
+      preserveOtherHosts: true,
+    );
   }
 
   Future<void> renameHostLabel(HostProfile target, String label) async {
@@ -1028,6 +1608,9 @@ class ConnectionController extends ChangeNotifier {
     savedHosts[updated.hostKey] = updated;
     if (verifiedHost?.hostKey == updated.hostKey) {
       verifiedHost = updated;
+    }
+    if (_hostRuntimes.containsKey(updated.hostKey)) {
+      _hostRuntimes[updated.hostKey]!.host = updated;
     }
     notifyListeners();
     try {
@@ -1041,6 +1624,7 @@ class ConnectionController extends ChangeNotifier {
   Future<void> forgetHost(HostProfile target) async {
     final id = target.hostKey;
     savedHosts.remove(id);
+    _hostRuntimes.remove(id);
     _hostCredentials.remove(id);
     _storedCredentialKeys.remove(id);
     await secureCredentials.delete(id);
@@ -1060,13 +1644,26 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
-  void markUnconfirmedDisconnect() {
+  void markUnconfirmedDisconnect({String? hostKey}) {
+    final targetKey = hostKey ?? verifiedHost?.hostKey;
     final old = activeSession;
     activeSession = null;
     if (old != null) unawaited(old.close());
     phase = verifiedHost == null ? 'offline' : 'ssh';
     errorStage = 'unconfirmed';
+    if (targetKey != null) {
+      final h = resolveHost(targetKey);
+      if (h != null) {
+        _setHostRuntimeState(h, HostLinkState.offline, errorStage: 'unconfirmed');
+      }
+    }
     notifyListeners();
+    if (targetKey != null &&
+        autoReconnectLastHost &&
+        hasAnyCredentialFor(targetKey) &&
+        (resolveHost(targetKey)?.fingerprint.isNotEmpty ?? false)) {
+      unawaited(autoReconnectHost(targetKey, resumeAgent: true));
+    }
   }
 
   void markStopped(bool confirmed) {
@@ -1075,16 +1672,24 @@ class ConnectionController extends ChangeNotifier {
   }
 
   void clearError() {
-    if (errorStage == null) return;
+    if (errorStage == null && !reconnectExhausted) return;
     errorStage = null;
+    reconnectExhausted = false;
     notifyListeners();
   }
 
   void handleAppPaused() {
     ++_revision;
+    cancelAutoReconnect();
+    _pausedHostKey = verifiedHost?.hostKey ?? lastHostKey;
+    _wasAgentOnlineBeforePause = isAgentOnline;
     final old = activeSession;
     activeSession = null;
     if (old != null) unawaited(old.close());
+    for (final rt in _hostRuntimes.values) {
+      rt.state = HostLinkState.offline;
+      rt.latency = null;
+    }
     unawaited(transports.disconnectAll());
     busy = false;
     latency = null;
@@ -1093,15 +1698,26 @@ class ConnectionController extends ChangeNotifier {
   }
 
   void _handleTransportDrop(String hostKey) {
-    if (verifiedHost?.hostKey != hostKey) return;
-    final old = activeSession;
-    activeSession = null;
-    if (old != null) unawaited(old.close());
-    latency = null;
-    if (phase == 'online') {
-      phase = 'ssh';
-      errorStage = 'network';
-      notifyListeners();
+    final host = resolveHost(hostKey);
+    if (host != null) {
+      _setHostRuntimeState(host, HostLinkState.offline, errorStage: 'network');
+    }
+    if (verifiedHost?.hostKey == hostKey) {
+      final old = activeSession;
+      activeSession = null;
+      if (old != null) unawaited(old.close());
+      latency = null;
+      if (phase == 'online') {
+        phase = 'ssh';
+        errorStage = 'network';
+        notifyListeners();
+      }
+    }
+    if (autoReconnectLastHost &&
+        host != null &&
+        host.fingerprint.isNotEmpty &&
+        hasAnyCredentialFor(hostKey)) {
+      unawaited(autoReconnectHost(hostKey, resumeAgent: true));
     }
   }
 

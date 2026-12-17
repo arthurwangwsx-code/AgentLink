@@ -45,17 +45,47 @@ class FloatingChatHeader extends StatelessWidget {
     );
 
     final online = chat.isActiveConversationOnline;
+    final activeConv = chat.activeConversation;
     final host = connection.verifiedHost;
+    final displayHostLabel =
+        chat.hostLabelFor(activeConv) ?? host?.displayLabel;
     final agent = connection.selectedAgent;
-    final title = (chat.activeConversation != null && chat.entries.isNotEmpty)
-        ? chat.activeConversation!.title
+    final title = (activeConv != null && chat.entries.isNotEmpty)
+        ? activeConv.title
         : l10n.headerNewChatTitle;
-    final statusText = host != null
-        ? l10n.headerConnectedLine(host.displayLabel)
-        : l10n.headerDisconnectedLine;
+    final String statusText;
+    final Color statusDotColor;
+    if (connection.isAutoReconnecting) {
+      final targetLabel =
+          connection.hostDisplayLabel(connection.reconnectHostKey) ??
+          displayHostLabel ??
+          l10n.hostLabel;
+      statusText = l10n.headerReconnectingLine(
+        connection.reconnectAttempt.clamp(1, connection.reconnectMaxAttempts),
+        connection.reconnectMaxAttempts,
+        targetLabel,
+      );
+      statusDotColor = Colors.amber.shade500;
+    } else if (online && displayHostLabel != null) {
+      statusText = l10n.headerConnectedLine(displayHostLabel);
+      statusDotColor = const Color(0xFF4ADE80);
+    } else if (connection.reconnectExhausted && displayHostLabel != null) {
+      statusText = l10n.headerReconnectFailedLine(displayHostLabel);
+      statusDotColor = colors.error;
+    } else if (host != null &&
+        (activeConv?.hostKey == null || activeConv?.hostKey == host.hostKey)) {
+      statusText = l10n.headerConnectedLine(host.displayLabel);
+      statusDotColor = Colors.amber.shade500;
+    } else if (displayHostLabel != null) {
+      statusText = l10n.headerOfflineHostLine(displayHostLabel);
+      statusDotColor = colors.outline;
+    } else {
+      statusText = l10n.headerDisconnectedLine;
+      statusDotColor = colors.outline;
+    }
     final modelLabel =
         connection.currentCapabilities.currentModelLabel ??
-        chat.activeConversation?.modelId ??
+        activeConv?.modelId ??
         l10n.modelChipDefault;
     final runningBg = chat.runningCount;
 
@@ -112,11 +142,7 @@ class FloatingChatHeader extends StatelessWidget {
                               height: 6.5,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: online
-                                    ? const Color(0xFF4ADE80)
-                                    : host != null || connection.busy
-                                    ? Colors.amber.shade500
-                                    : colors.outline,
+                                color: statusDotColor,
                               ),
                             ),
                             const SizedBox(width: 5),

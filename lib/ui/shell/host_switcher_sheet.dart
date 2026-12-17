@@ -121,9 +121,31 @@ class _HostSwitcherSheet extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final host = hosts[index];
                       final isActive = host.hostKey == activeKey;
-                      final hasCached = connection.hasCachedPassword(
+                      final linkState = connection.hostLinkState(host.hostKey);
+                      final hostLatency = connection.latencyForHost(
                         host.hostKey,
                       );
+                      final hasCreds = connection.hasAnyCredentialFor(
+                        host.hostKey,
+                      );
+                      final statusColor = switch (linkState) {
+                        HostLinkState.connected => const Color(0xFF4ADE80),
+                        HostLinkState.connecting ||
+                        HostLinkState.reconnecting => Colors.amber.shade600,
+                        HostLinkState.error => colors.error,
+                        HostLinkState.offline => colors.outline,
+                      };
+                      final statusTag = switch (linkState) {
+                        HostLinkState.connected =>
+                          hostLatency != null
+                              ? '${l10n.hostStatusOnline} · ${l10n.latencyMs(hostLatency.rttMs)}'
+                              : l10n.hostStatusOnline,
+                        HostLinkState.connecting ||
+                        HostLinkState.reconnecting =>
+                          l10n.hostStatusReconnecting,
+                        HostLinkState.error => l10n.hostStatusError,
+                        HostLinkState.offline => l10n.hostStatusOffline,
+                      };
                       return ListTile(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -136,13 +158,34 @@ class _HostSwitcherSheet extends StatelessWidget {
                         tileColor: isActive
                             ? colors.primaryContainer.withValues(alpha: 0.3)
                             : colors.surfaceContainerLow,
-                        leading: Icon(
-                          isActive
-                              ? Icons.check_circle_rounded
-                              : Icons.dns_outlined,
-                          color: isActive
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
+                        leading: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Icon(
+                              isActive
+                                  ? Icons.check_circle_rounded
+                                  : Icons.dns_outlined,
+                              color: isActive
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                width: 8.5,
+                                height: 8.5,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: statusColor,
+                                  border: Border.all(
+                                    color: colors.surface,
+                                    width: 1.3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         title: Text(
                           host.displayLabel,
@@ -151,7 +194,7 @@ class _HostSwitcherSheet extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          '${host.user}@${host.host}:${host.port}',
+                          '${host.user}@${host.host}:${host.port} · $statusTag',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -163,7 +206,8 @@ class _HostSwitcherSheet extends StatelessWidget {
                         onTap: () async {
                           Navigator.of(context).pop();
                           if (isActive) return;
-                          if (hasCached) {
+                          if (linkState == HostLinkState.connected ||
+                              hasCreds) {
                             await connection.switchHost(host);
                           } else {
                             onOpenHostConfig(host);

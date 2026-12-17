@@ -1,8 +1,6 @@
 {
   "@@locale": "zh",
   "appTitle": "AgentLink",
-  "channelHttpsRequired": "请输入不含凭据、查询或片段的 HTTPS API 地址。",
-  "channelSecureStorageError": "无法安全保存 API 密钥，未添加此渠道。",
   "chatsTab": "聊天",
   "settingsTitle": "设置",
   "hostsAndChats": "主机与会话",
@@ -91,7 +89,6 @@
   "drawerHostsHeader": "主机",
   "switchAgentTitle": "切换 Agent 或主机",
   "currentHostLabel": "主机：{host}",
-
   "settingsGroupConnections": "连接与后端",
   "settingsGroupPreferences": "通用偏好",
   "settingsGroupAbout": "关于与合规",
@@ -113,13 +110,11 @@
   "settingsProtocolAcpDesc": "ACP v1 JSON-RPC 协议（支持 Antigravity、Hermes、OpenClaw 及 ACP 包装器）。",
   "settingsProtocolCodexDesc": "Codex CLI JSONL 流式协议，支持自动 thread 续聊。",
   "settingsProtocolClaudeDesc": "Claude Code stream-json NDJSON 流式协议，支持 session 续聊。",
-
   "themeSystem": "跟随系统",
   "themeLight": "浅色",
   "themeDark": "深色",
   "appearanceDescription": "选择应用在此设备上的显示外观，跟随系统将自动适配浅色与深色模式。",
   "languageDescription": "选择应用界面显示语言，切换后立即生效。",
-
   "diagnosticsOverviewSection": "连接状态",
   "diagnosticsTransportLabel": "传输协议",
   "diagnosticsPhaseLabel": "当前阶段",
@@ -136,7 +131,6 @@
   "diagnosticsTailscaleTip1": "确认手机与目标电脑的 Tailscale 均已开启并在线。",
   "diagnosticsTailscaleTip2": "若 RTT 延迟高于 250 ms，可检查是否经过 DERP 中继而非直连 P2P。",
   "diagnosticsTailscaleTip3": "切换 Wi-Fi 或蜂窝网络会安全断开空闲 SSH 连接，点击重连即可恢复。",
-
   "storageSummaryTitle": "本地存档",
   "storageConversationsLabel": "本机对话数",
   "storageMessagesLabel": "存储消息数",
@@ -158,7 +152,6 @@
   "storageResetPrefsConfirmBody": "外观主题和界面语言将恢复为系统默认设置。",
   "storageResetPrefsDone": "已恢复系统默认偏好",
   "confirmAction": "确认",
-
   "aboutVersionLabel": "版本",
   "aboutTagline": "面向私网 SSH 与多协议 AI Agent 的跨平台通用聊天前端。",
   "aboutSupportedStack": "传输协议：SSH（可扩展） · 后端：ACP、Codex、Claude Code",
@@ -173,11 +166,9 @@
   "aboutHomepageLabel": "官方网站",
   "aboutSupportLabel": "反馈支持",
   "aboutLegalLabel": "合规与备案说明",
-
   "changelogV030": "重构为通用多后端聊天架构：新增 SSH 单主机连接复用、Codex/Claude Code/ACP 适配器、对齐 Codex 的滑动抽屉、正式多语言与可扩展设置中心。",
   "changelogV020": "新增本机原子持久化存档、多会话搜索与管理、受控 Markdown 渲染与自动化 QA 门禁。",
   "changelogV010": "首个面向 Android 与 iOS 的私网 Tailscale SSH + ACP v1 流式聊天 MVP。",
-
   "privacyCardCredTitle": "密码仅驻留内存",
   "privacyCardCredBody": "SSH 登录密码仅在当前运行期保存于内存中，绝不写入本机磁盘、日志或诊断信息，也绝不发送给任何 AI 模型。",
   "privacyCardTrustTitle": "强制 SHA256 主机指纹钉扎",
@@ -186,7 +177,6 @@
   "privacyCardLocalBody": "对话内容与草稿仅保存在设备私有的应用支持目录中，采用原子写入并保护损坏存档，不主动上传或云同步。",
   "privacyCardRenderTitle": "安全回复渲染与默认拒权",
   "privacyCardRenderBody": "Markdown 回复屏蔽远程图片拉取以防追踪，点击外链不会自动打开外部浏览器；远端 Agent 权限请求默认拒绝。",
-
   "modelSheetTitle": "模型与思考强度",
   "modelSectionTitle": "选择模型",
   "reasoningEffortSectionTitle": "思考深度（Effort）",
@@ -195,7 +185,6 @@
   "noDynamicModelsHint": "连接后将自动读取该后端支持的模型列表，或直接使用其默认模型。",
   "effortNotSupportedHint": "当前后端或所选模型暂未暴露可调思考深度。",
   "modelChipDefault": "模型",
-
   "plusPanelTitle": "添加附件或操作",
   "attachPhotos": "相册图片",
   "attachCamera": "拍照",
@@ -209,8 +198,7 @@
   "sendModeInterrupt": "停止当前回复并立即发送",
   "queuedCountLabel": "待发送 {count} 条",
   "quoteAction": "引用",
-  "regenerateAction": "重新生成",
-
+  "regenerateAction": "重新回答",
   "thinkingLabel": "思考过程",
   "turnProcessSummary": "共 {steps} 个步骤",
   "toolGroupSummary": "{count} 次工具调用",
@@ -229,19 +217,16 @@
   "viewDiffAction": "查看 Diff",
   "diffViewerTitle": "代码变更",
   "copyPatchAction": "复制补丁",
-
   "settingsEntryPermissionPolicy": "工具权限策略",
   "permissionPolicyAsk": "每次询问（推荐）",
   "permissionPolicyAskDesc": "远端 Agent 请求敏感操作时，在聊天中弹出审批卡片由你决定。",
   "permissionPolicyStrictDeny": "严格只读（自动拒绝）",
   "permissionPolicyStrictDenyDesc": "不弹窗提示，自动拒绝远端 Agent 发来的全部工具权限请求。",
   "permissionPolicyPageHint": "用于设置新会话的默认权限策略；在对话过程中你仍可按单次或当前对话灵活调整。",
-
   "tofuConnectAction": "直接连接（首次核验指纹）",
   "tofuDialogTitle": "信任此 SSH 主机？",
   "tofuDialogBody": "首次连接该主机。请核对下方 SHA256 指纹与你的电脑一致后再信任：",
   "tofuTrustAndContinue": "信任并连接",
-
   "stageFileUpload": "附件处理或上传失败，请重试。",
   "slashCommandsHeader": "快捷命令",
   "workspaceFilesHeader": "工作区文件",
@@ -249,7 +234,6 @@
   "slashModelDesc": "切换模型与思考深度",
   "slashModeDesc": "切换权限模式或计划模式",
   "slashClearDesc": "清空当前输入草稿",
-
   "selectRemoteDirectory": "选择远端目录",
   "toggleHiddenFiles": "显示/隐藏隐藏文件",
   "parentDirectory": "上级目录",
@@ -265,7 +249,6 @@
   "pinAction": "置顶",
   "unpinAction": "取消置顶",
   "removeAction": "移除",
-  "confirmAction": "确认",
   "workspaceFilesTitle": "工作区文件",
   "workspaceFilesShort": "文件",
   "searchWorkspaceFilesHint": "按文件名搜索…",
@@ -278,17 +261,14 @@
   "switchHostTitle": "切换主机",
   "noSavedHostsYet": "暂无已保存的 SSH 主机",
   "renameHostAction": "重命名主机",
-
   "terminalTitle": "终端",
   "pasteAction": "粘贴",
   "copySelectionAction": "复制选中",
-  "reconnectAction": "重新连接",
   "clearAction": "清屏",
   "fontSizeIncrease": "放大字号",
   "fontSizeDecrease": "缩小字号",
   "terminalPreferTmux": "优先用 tmux 保持会话",
   "newTerminalTabAction": "新建标签页",
-
   "searchChatsAndMessagesHint": "搜索对话标题与消息内容…",
   "showArchivedLabel": "包含已归档",
   "noMatchingChats": "没有匹配的对话",
@@ -305,14 +285,12 @@
   "hostLabel": "主机",
   "workspaceLabel": "工作区",
   "backendLabel": "后端",
-
   "exportAndShareTitle": "本地脱敏导出与分享",
   "exportRedactionNotice": "导出时自动遮罩 API Key、Token、私钥及本机主目录用户名，不经过任何云端。",
   "exportScopeSingle": "仅此条回复",
   "exportScopeConversation": "整段对话",
   "includeThinkingLabel": "包含思考过程",
   "includeToolsLabel": "包含工具调用摘要",
-
   "filterAll": "全部",
   "filterRunning": "运行中",
   "filterNeedsApproval": "待审批",
@@ -326,12 +304,9 @@
   "undoAction": "撤销",
   "selectMultipleAction": "多选",
   "selectedCountLabel": "已选 {count} 项",
-  "quoteAction": "引用",
-  "regenerateAction": "重新回答",
   "editAndResendAction": "编辑并重发",
   "forkFromHereAction": "从此处分叉",
   "wrapCodeLabel": "换行",
-
   "settingsEntryShortcutsNotifications": "键盘与通知",
   "hardwareKeyboardSection": "外接键盘",
   "hardwareEnterSendsTitle": "按 Enter 直接发送",
@@ -342,7 +317,6 @@
   "turnNotificationsDesc": "App 切到后台运行长任务时，完成后或等待工具审批时发送脱敏本地通知。",
   "turnCompletedNotificationTitle": "Agent 回复已完成",
   "approvalNeededNotificationTitle": "Agent 等待工具权限审批",
-
   "stagePrivateKeyInvalid": "SSH 私钥格式或口令无效，请检查后重试。",
   "hostDisplayNameOptional": "主机备注名（可选）",
   "authMethodLabel": "认证方式",
@@ -368,7 +342,6 @@
   "latencyLabel": "网络延迟",
   "freshConnectionLabel": "新建连接",
   "measureLatencyAction": "测量延迟",
-
   "customAgentsTitle": "自定义 Agent",
   "customAgentsCountSubtitle": "当前主机已配置 {count} 个自定义 CLI",
   "addCustomAgentAction": "添加自定义 Agent",
@@ -390,7 +363,6 @@
   "instructionFileSaved": "指令文件已保存到远端主机",
   "instructionFileSaveFailed": "保存指令文件失败",
   "extraCliArgsLabel": "附加启动参数（可选）",
-
   "handoffTitle": "换个 Agent 接着做",
   "handoffSubtitle": "选择同一主机上的另一个 Agent，带走当前上下文无缝续聊。",
   "handoffNoOtherAgents": "当前主机暂无其他可用的 Agent 后端。",
@@ -405,7 +377,6 @@
   "compactContextAction": "压缩上下文（/compact）",
   "slashHandoffDesc": "把当前对话交接给另一个 Agent 继续",
   "slashCompactDesc": "让 Agent 汇总并压缩当前上下文",
-
   "copyFullOutputAction": "复制完整输出",
   "stepArgsHeader": "调用参数",
   "stepOutputHeader": "执行输出",
@@ -424,7 +395,6 @@
   "starterRunTests": "运行测试并定位潜在问题",
   "previewCodeAction": "预览",
   "askAgentFixPreview": "让 Agent 调整",
-
   "commandRulesTitle": "命令保护规则与审计",
   "rulesTabLabel": "保护规则",
   "auditLogTabLabel": "审计日志",
@@ -439,7 +409,6 @@
   "builtInGuardrailsSection": "内置高危命令硬保护（不可绕过）",
   "customRulesSection": "自定义规则",
   "auditLogEmpty": "暂无工具审批审计记录。",
-
   "generateEd25519KeyAction": "本机生成 Ed25519 密钥",
   "generatedPublicKeyTitle": "已生成 Ed25519 密钥对",
   "generatedPublicKeyHint": "私钥已自动填入表单。请在目标电脑运行下方命令添加公钥授权：",
@@ -476,7 +445,6 @@
   "channelModelsCsvLabel": "模型 ID（英文逗号分隔）",
   "autoResumeBannerText": "上一轮因断线中断，是否直接续接继续执行？",
   "alternateEndpointsHint": "备用地址（可选，每行 host:port，如局域网/Tailscale）",
-
   "greetingMorning": "早上好",
   "greetingNoon": "中午好",
   "greetingAfternoon": "下午好",
@@ -512,7 +480,6 @@
   "headerNewChatTitle": "新对话",
   "headerConnectedLine": "已连接 · {host} · SSH",
   "headerDisconnectedLine": "未连接",
-
   "interfaceSettingsTitle": "界面",
   "interfaceSettingsSubtitle": "声音触感、左滑入口、表格底色与交互显示",
   "feelSectionTitle": "声音与触感",
@@ -569,7 +536,6 @@
   "linkOpenExternal": "默认浏览器",
   "maxConcurrentUploadsTitle": "同时上传的文件数",
   "concurrentUploadsValue": "{count} 个",
-
   "systemPermissionsTitle": "系统权限",
   "systemPermissionsSubtitle": "各项功能用到的系统权限",
   "permGroupAlerts": "回复提醒",
@@ -588,5 +554,28 @@
   "cloneAndCreateAgentTitle": "复制并创建 Agent",
   "quickAddAgentOnHostAction": "在此主机快速添加其他 Agent",
   "saveAndConnectAction": "保存并立即连接",
-  "copySuffixLabel": "副本"
+  "copySuffixLabel": "副本",
+  "allHostsFilter": "全部主机",
+  "addNewHostTitle": "新增主机",
+  "editingHostTitle": "编辑主机：{host}",
+  "cloningHostTitle": "复制并新建主机",
+  "saveHostOnlyAction": "仅保存主机配置",
+  "hostSavedNotice": "已保存主机配置。",
+  "reuseSameHostCredsTitle": "沿用原主机凭据",
+  "reuseSameHostCredsDesc": "仅在地址、端口、用户名与指纹完全一致时生效。",
+  "hostStatusOnline": "在线",
+  "hostStatusReconnecting": "重连中",
+  "hostStatusError": "连接异常",
+  "hostStatusOffline": "未连接",
+  "currentHostBadge": "当前",
+  "connectedHostsCount": "已连接 {count} 台",
+  "autoReconnectingBanner": "正在自动重连 {host}（第 {attempt}/{max} 次）…",
+  "autoReconnectFailedBanner": "自动重连失败（已尝试 {max} 次）：{reason}",
+  "headerReconnectingLine": "自动重连中 ({attempt}/{max}) · {host}",
+  "headerReconnectFailedLine": "重连失败 · {host}",
+  "headerOfflineHostLine": "未连接 · {host}",
+  "retryReconnectAction": "重试",
+  "hostSettingsAction": "主机配置",
+  "channelHttpsRequired": "请输入不含凭据、查询或片段的 HTTPS API 地址。",
+  "channelSecureStorageError": "无法安全保存 API 密钥，未添加此渠道。"
 }

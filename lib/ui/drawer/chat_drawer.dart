@@ -46,6 +46,7 @@ class _ChatDrawerState extends State<ChatDrawer> {
   String _query = '';
   ConversationFilter _filter = ConversationFilter.all;
   String? _selectedFolderId;
+  String? _selectedHostKey;
   bool _multiSelect = false;
   final Set<String> _selectedIds = {};
 
@@ -326,9 +327,11 @@ class _ChatDrawerState extends State<ChatDrawer> {
       query: _query,
       filter: _filter,
       folderId: _selectedFolderId,
+      hostKey: _selectedHostKey,
     );
 
-    final filteredHosts = widget.connection.savedHosts.values.where((h) {
+    final allSavedHosts = widget.connection.savedHosts.values.toList();
+    final filteredHosts = allSavedHosts.where((h) {
       if (_query.isEmpty) return true;
       return '${h.displayLabel} ${h.host} ${h.user}'
           .toLowerCase()
@@ -455,6 +458,57 @@ class _ChatDrawerState extends State<ChatDrawer> {
               ),
             ),
           ),
+          // Multi-host filter bar when 2+ hosts are configured
+          if (allSavedHosts.length >= 2) ...[
+            SizedBox(
+              height: 34,
+              child: ListView(
+                key: const Key('drawerHostFilterBar'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      key: const Key('drawerHostFilter_all'),
+                      visualDensity: VisualDensity.compact,
+                      selected: _selectedHostKey == null,
+                      label: Text(l10n.allHostsFilter),
+                      onSelected: (_) =>
+                          setState(() => _selectedHostKey = null),
+                    ),
+                  ),
+                  for (final host in allSavedHosts)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        key: Key('drawerHostFilter_${host.hostKey}'),
+                        visualDensity: VisualDensity.compact,
+                        selected: _selectedHostKey == host.hostKey,
+                        avatar: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _hostStatusColor(
+                              colors,
+                              widget.connection.hostLinkState(host.hostKey),
+                            ),
+                          ),
+                        ),
+                        label: Text(host.displayLabel),
+                        onSelected: (_) => setState(() {
+                          _selectedHostKey = _selectedHostKey == host.hostKey
+                              ? null
+                              : host.hostKey;
+                        }),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
           // Status & folder filter bar
           SizedBox(
             height: 36,
@@ -516,9 +570,15 @@ class _ChatDrawerState extends State<ChatDrawer> {
                         item.id,
                       ),
                       hasUnread: widget.chat.hasUnreadReply(item.id),
-                      protocolLabel: protocolDisplayName(l10n, item.protocol),
-                      subtitle:
-                          item.cwd ?? item.hostKey ?? l10n.viewLocalConversation,
+                      hostLabel: widget.chat.hostLabelFor(item),
+                      hostOnline:
+                          item.hostKey != null &&
+                          widget.connection.isHostConnected(item.hostKey!),
+                      protocolLabel:
+                          item.agentTitle?.trim().isNotEmpty == true
+                          ? item.agentTitle!
+                          : protocolDisplayName(l10n, item.protocol),
+                      subtitle: item.cwd ?? l10n.viewLocalConversation,
                       deleteTooltip: l10n.deleteLocalChatTooltip,
                       onTap: () {
                         if (_multiSelect) {
@@ -552,26 +612,75 @@ class _ChatDrawerState extends State<ChatDrawer> {
                 ],
                 if (filteredHosts.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  _SectionLabel(label: l10n.drawerHostsHeader),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SectionLabel(
+                          label:
+                              '${l10n.drawerHostsHeader} (${filteredHosts.length})',
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('drawerAddHostButton'),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: l10n.addNewHostTitle,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        onPressed: () {
+                          widget.onClose();
+                          (widget.onAddNewHost ?? widget.onOpenSettings)();
+                        },
+                      ),
+                    ],
+                  ),
                   for (final host in filteredHosts)
                     ListTile(
                       dense: true,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      leading: Icon(
-                        Icons.dns_outlined,
-                        size: 20,
-                        color: widget.connection.verifiedHost?.hostKey ==
-                                host.hostKey
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
+                      leading: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            Icons.dns_outlined,
+                            size: 20,
+                            color: widget.connection.verifiedHost?.hostKey ==
+                                    host.hostKey
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _hostStatusColor(
+                                  colors,
+                                  widget.connection.hostLinkState(host.hostKey),
+                                ),
+                                border: Border.all(
+                                  color: colors.surface,
+                                  width: 1.2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       title: Text(
                         host.displayLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
+                        style: TextStyle(
+                          fontWeight:
+                              widget.connection.verifiedHost?.hostKey ==
+                                  host.hostKey
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                       subtitle: Text(
                         '${host.user}@${host.host}:${host.port}',
@@ -688,6 +797,15 @@ class _ChatDrawerState extends State<ChatDrawer> {
     );
   }
 
+  Color _hostStatusColor(ColorScheme colors, HostLinkState state) =>
+      switch (state) {
+        HostLinkState.connected => const Color(0xFF4ADE80),
+        HostLinkState.connecting || HostLinkState.reconnecting =>
+          Colors.amber.shade600,
+        HostLinkState.error => colors.error,
+        HostLinkState.offline => colors.outline,
+      };
+
   String _filterLabel(AppLocalizations l10n, ConversationFilter f) =>
       switch (f) {
         ConversationFilter.all => l10n.filterAll,
@@ -725,6 +843,8 @@ class _ConversationTile extends StatelessWidget {
   final bool isRunning;
   final bool hasPendingApproval;
   final bool hasUnread;
+  final String? hostLabel;
+  final bool hostOnline;
   final String protocolLabel;
   final String subtitle;
   final String deleteTooltip;
@@ -740,6 +860,8 @@ class _ConversationTile extends StatelessWidget {
     required this.isRunning,
     required this.hasPendingApproval,
     required this.hasUnread,
+    required this.hostLabel,
+    required this.hostOnline,
     required this.protocolLabel,
     required this.subtitle,
     required this.deleteTooltip,
@@ -803,6 +925,49 @@ class _ConversationTile extends StatelessWidget {
       ),
       subtitle: Row(
         children: [
+          if (hostLabel != null && hostLabel!.isNotEmpty)
+            Container(
+              key: Key('convHostBadge_${record.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              margin: const EdgeInsets.only(right: 5),
+              decoration: BoxDecoration(
+                color: hostOnline
+                    ? colors.primaryContainer.withValues(alpha: 0.65)
+                    : colors.surfaceContainerHighest.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 5.5,
+                    height: 5.5,
+                    margin: const EdgeInsets.only(right: 4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: hostOnline
+                          ? const Color(0xFF4ADE80)
+                          : colors.outline,
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 84),
+                    child: Text(
+                      hostLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: hostOnline
+                            ? colors.onPrimaryContainer
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             margin: const EdgeInsets.only(right: 6),

@@ -108,8 +108,24 @@ class _NetworkDetailsSheetState extends State<_NetworkDetailsSheet> {
                       ),
                       _MetricRow(
                         label: l10n.connectionStatusLabel,
-                        value: explainStage(l10n, conn.statusStage),
+                        value: conn.isAutoReconnecting
+                            ? l10n.autoReconnectingBanner(
+                                conn.hostDisplayLabel(conn.reconnectHostKey) ??
+                                    l10n.hostLabel,
+                                conn.reconnectAttempt.clamp(
+                                  1,
+                                  conn.reconnectMaxAttempts,
+                                ),
+                                conn.reconnectMaxAttempts,
+                              )
+                            : explainStage(l10n, conn.statusStage),
                       ),
+                      if (conn.savedHosts.length > 1)
+                        _MetricRow(
+                          label: l10n.savedHostsSection,
+                          value:
+                              '${l10n.connectedHostsCount(conn.connectedHostCount)} / ${conn.savedHosts.length}',
+                        ),
                       _MetricRow(
                         label: l10n.latencyLabel,
                         value: latency != null

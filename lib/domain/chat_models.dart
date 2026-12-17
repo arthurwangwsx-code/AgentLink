@@ -218,6 +218,7 @@ class ConversationRecord {
   String title;
   final String route;
   final String? hostKey;
+  String? hostLabel;
   final String? workspaceId;
   String? folderId;
   bool isPinned;
@@ -242,6 +243,7 @@ class ConversationRecord {
     required this.title,
     required this.route,
     this.hostKey,
+    this.hostLabel,
     this.workspaceId,
     this.folderId,
     this.isPinned = false,
@@ -287,6 +289,7 @@ class ConversationRecord {
     'title': title,
     'route': route,
     if (hostKey != null) 'hostKey': hostKey,
+    if (hostLabel != null && hostLabel!.isNotEmpty) 'hostLabel': hostLabel,
     if (workspaceId != null) 'workspaceId': workspaceId,
     if (folderId != null) 'folderId': folderId,
     if (isPinned) 'isPinned': true,
@@ -322,6 +325,7 @@ class ConversationRecord {
       title: data['title'] as String,
       route: data['route'] as String,
       hostKey: data['hostKey'] as String?,
+      hostLabel: data['hostLabel'] as String?,
       workspaceId: data['workspaceId'] as String?,
       folderId: data['folderId'] as String?,
       isPinned: data['isPinned'] == true,

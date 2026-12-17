@@ -1,8 +1,6 @@
 {
   "@@locale": "en",
   "appTitle": "AgentLink",
-  "channelHttpsRequired": "Use an HTTPS API URL without credentials, a query, or a fragment.",
-  "channelSecureStorageError": "The API key could not be saved securely. The channel was not added.",
   "chatsTab": "Chats",
   "settingsTitle": "Settings",
   "hostsAndChats": "Hosts & chats",
@@ -105,7 +103,6 @@
       }
     }
   },
-
   "settingsGroupConnections": "Connections & Agents",
   "settingsGroupPreferences": "Preferences",
   "settingsGroupAbout": "About & Legal",
@@ -144,13 +141,11 @@
   "settingsProtocolAcpDesc": "ACP v1 JSON-RPC over stdio (Antigravity, Hermes, OpenClaw, and ACP wrappers).",
   "settingsProtocolCodexDesc": "Codex CLI JSONL streaming with automatic thread resume.",
   "settingsProtocolClaudeDesc": "Claude Code stream-json NDJSON streaming with session resume.",
-
   "themeSystem": "Follow system",
   "themeLight": "Light",
   "themeDark": "Dark",
   "appearanceDescription": "Choose how AgentLink looks on this device. System mode adapts automatically.",
   "languageDescription": "Choose the interface language. Changes apply immediately.",
-
   "diagnosticsOverviewSection": "Connection status",
   "diagnosticsTransportLabel": "Transport protocol",
   "diagnosticsPhaseLabel": "Current phase",
@@ -167,7 +162,6 @@
   "diagnosticsTailscaleTip1": "Ensure Tailscale is active on both this phone and the target computer.",
   "diagnosticsTailscaleTip2": "If RTT exceeds 250 ms, check whether Tailscale is routing via a DERP relay instead of direct P2P.",
   "diagnosticsTailscaleTip3": "Switching Wi-Fi/cellular closes idle SSH links safely; tap Reconnect to resume.",
-
   "storageSummaryTitle": "Local archive",
   "storageConversationsLabel": "Local conversations",
   "storageMessagesLabel": "Stored messages",
@@ -189,7 +183,6 @@
   "storageResetPrefsConfirmBody": "Appearance and language will return to system defaults.",
   "storageResetPrefsDone": "Preferences reset to system defaults",
   "confirmAction": "Confirm",
-
   "aboutVersionLabel": "Version",
   "aboutTagline": "Universal cross-platform frontend for private SSH and multi-protocol AI agents.",
   "aboutSupportedStack": "Transports: SSH (extensible) · Backends: ACP, Codex, Claude Code",
@@ -204,11 +197,9 @@
   "aboutHomepageLabel": "Homepage",
   "aboutSupportLabel": "Support",
   "aboutLegalLabel": "Compliance notice",
-
   "changelogV030": "Modular universal architecture with SSH connection pooling, Codex/Claude Code/ACP adapters, Codex-aligned swipe drawer, full i18n, and extensible Settings Hub.",
   "changelogV020": "Added persistent atomic local archive, multi-conversation search/management, safe Markdown preview, and automated QA gates.",
   "changelogV010": "Initial private Tailscale SSH + ACP v1 streaming chat MVP for Android and iOS.",
-
   "privacyCardCredTitle": "Memory-only credentials",
   "privacyCardCredBody": "SSH passwords live only in active memory for the current run. They are never written to disk, logs, diagnostics, or sent to any AI model.",
   "privacyCardTrustTitle": "Mandatory SHA256 host pinning",
@@ -217,7 +208,6 @@
   "privacyCardLocalBody": "Conversations and drafts stay in your device's private application support storage with atomic writes and no background cloud sync.",
   "privacyCardRenderTitle": "Safe reply rendering",
   "privacyCardRenderBody": "Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled.",
-
   "modelSheetTitle": "Model & reasoning",
   "modelSectionTitle": "Model",
   "reasoningEffortSectionTitle": "Reasoning effort",
@@ -226,7 +216,6 @@
   "noDynamicModelsHint": "Connect to inspect models advertised by this backend, or use its default model.",
   "effortNotSupportedHint": "This backend or model does not expose adjustable reasoning effort.",
   "modelChipDefault": "Model",
-
   "plusPanelTitle": "Add to message",
   "attachPhotos": "Photos",
   "attachCamera": "Camera",
@@ -248,7 +237,6 @@
   },
   "quoteAction": "Quote",
   "regenerateAction": "Regenerate",
-
   "thinkingLabel": "Thinking",
   "turnProcessSummary": "{steps} steps",
   "@turnProcessSummary": {
@@ -288,19 +276,16 @@
   "viewDiffAction": "View diff",
   "diffViewerTitle": "Changes",
   "copyPatchAction": "Copy patch",
-
   "settingsEntryPermissionPolicy": "Tool permissions",
   "permissionPolicyAsk": "Ask every time",
   "permissionPolicyAskDesc": "Show an approval card in chat before a remote agent runs privileged actions (recommended).",
   "permissionPolicyStrictDeny": "Strict read-only",
   "permissionPolicyStrictDenyDesc": "Automatically decline all remote agent permission requests without prompting.",
   "permissionPolicyPageHint": "Sets the default permission policy for new sessions. You can still allow or decline individual requests inside a chat.",
-
   "tofuConnectAction": "Connect (verify on first use)",
   "tofuDialogTitle": "Trust this SSH host?",
   "tofuDialogBody": "First time connecting to this host. Verify the SHA256 fingerprint below matches your computer before trusting:",
   "tofuTrustAndContinue": "Trust & connect",
-
   "stageFileUpload": "Attachment upload or image processing failed.",
   "slashCommandsHeader": "Commands",
   "workspaceFilesHeader": "Workspace files",
@@ -308,7 +293,6 @@
   "slashModelDesc": "Switch model and reasoning effort",
   "slashModeDesc": "Switch permission or plan mode",
   "slashClearDesc": "Clear current composer draft",
-
   "selectRemoteDirectory": "Select remote directory",
   "toggleHiddenFiles": "Toggle hidden files",
   "parentDirectory": "Parent directory",
@@ -324,7 +308,6 @@
   "pinAction": "Pin",
   "unpinAction": "Unpin",
   "removeAction": "Remove",
-  "confirmAction": "Confirm",
   "workspaceFilesTitle": "Workspace files",
   "workspaceFilesShort": "Files",
   "searchWorkspaceFilesHint": "Search files by name…",
@@ -337,17 +320,14 @@
   "switchHostTitle": "Switch host",
   "noSavedHostsYet": "No saved SSH hosts yet",
   "renameHostAction": "Rename host",
-
   "terminalTitle": "Terminal",
   "pasteAction": "Paste",
   "copySelectionAction": "Copy selection",
-  "reconnectAction": "Reconnect",
   "clearAction": "Clear",
   "fontSizeIncrease": "Larger text",
   "fontSizeDecrease": "Smaller text",
   "terminalPreferTmux": "Persist session with tmux",
   "newTerminalTabAction": "New tab",
-
   "searchChatsAndMessagesHint": "Search chats & messages…",
   "showArchivedLabel": "Show archived",
   "noMatchingChats": "No matching conversations",
@@ -364,14 +344,12 @@
   "hostLabel": "Host",
   "workspaceLabel": "Workspace",
   "backendLabel": "Backend",
-
   "exportAndShareTitle": "Export & share locally",
   "exportRedactionNotice": "API keys, tokens, private keys, and local home usernames are automatically redacted.",
   "exportScopeSingle": "This reply",
   "exportScopeConversation": "Full chat",
   "includeThinkingLabel": "Include thinking",
   "includeToolsLabel": "Include tool summaries",
-
   "filterAll": "All",
   "filterRunning": "Running",
   "filterNeedsApproval": "Approval",
@@ -392,12 +370,9 @@
       }
     }
   },
-  "quoteAction": "Quote",
-  "regenerateAction": "Regenerate",
   "editAndResendAction": "Edit & resend",
   "forkFromHereAction": "Fork from here",
   "wrapCodeLabel": "Wrap",
-
   "settingsEntryShortcutsNotifications": "Keyboard & notifications",
   "hardwareKeyboardSection": "External keyboard",
   "hardwareEnterSendsTitle": "Enter sends message",
@@ -408,7 +383,6 @@
   "turnNotificationsDesc": "Send a redacted local notification if the app is backgrounded while an agent is working.",
   "turnCompletedNotificationTitle": "Agent reply finished",
   "approvalNeededNotificationTitle": "Agent awaiting tool approval",
-
   "stagePrivateKeyInvalid": "Private key format or passphrase is invalid.",
   "hostDisplayNameOptional": "Display name (optional)",
   "authMethodLabel": "Authentication",
@@ -434,7 +408,6 @@
   "latencyLabel": "Latency",
   "freshConnectionLabel": "Fresh",
   "measureLatencyAction": "Measure latency",
-
   "customAgentsTitle": "Custom agents",
   "customAgentsCountSubtitle": "{count} custom CLI(s) on this host",
   "@customAgentsCountSubtitle": {
@@ -463,7 +436,6 @@
   "instructionFileSaved": "Instruction file saved to remote host",
   "instructionFileSaveFailed": "Failed to save instruction file",
   "extraCliArgsLabel": "Extra CLI arguments (optional)",
-
   "handoffTitle": "Continue in another Agent",
   "handoffSubtitle": "Pick another Agent on this host to hand over the current context.",
   "handoffNoOtherAgents": "No other Agent backends available on this host yet.",
@@ -478,7 +450,6 @@
   "compactContextAction": "Compact context (/compact)",
   "slashHandoffDesc": "Hand off this conversation to another Agent",
   "slashCompactDesc": "Ask the Agent to summarize & compact context",
-
   "copyFullOutputAction": "Copy full output",
   "stepArgsHeader": "Arguments",
   "stepOutputHeader": "Output",
@@ -497,7 +468,6 @@
   "starterRunTests": "Run tests and diagnose any issues",
   "previewCodeAction": "Preview",
   "askAgentFixPreview": "Ask Agent to adjust",
-
   "commandRulesTitle": "Command guardrails & audit",
   "rulesTabLabel": "Rules",
   "auditLogTabLabel": "Audit log",
@@ -512,7 +482,6 @@
   "builtInGuardrailsSection": "Mandatory destructive guardrails",
   "customRulesSection": "Custom rules",
   "auditLogEmpty": "No tool permission decisions recorded yet.",
-
   "generateEd25519KeyAction": "Generate Ed25519 key",
   "generatedPublicKeyTitle": "Ed25519 key generated",
   "generatedPublicKeyHint": "Private key filled into form. Run this command on your computer to authorize the public key:",
@@ -556,7 +525,6 @@
   "channelModelsCsvLabel": "Model IDs (comma separated)",
   "autoResumeBannerText": "Turn was interrupted by disconnect. Continue from where it stopped?",
   "alternateEndpointsHint": "Alternate endpoints (optional, host:port per line, e.g. LAN/Tailscale)",
-
   "greetingMorning": "Good morning",
   "greetingNoon": "Good afternoon",
   "greetingAfternoon": "Good afternoon",
@@ -606,7 +574,6 @@
     }
   },
   "headerDisconnectedLine": "Not connected",
-
   "interfaceSettingsTitle": "Interface",
   "interfaceSettingsSubtitle": "Haptics, sounds, swipe panel, tables & display",
   "feelSectionTitle": "Sound & haptics",
@@ -670,7 +637,6 @@
       }
     }
   },
-
   "systemPermissionsTitle": "System permissions",
   "systemPermissionsSubtitle": "Permissions used by app features",
   "permGroupAlerts": "Reply alerts",
@@ -689,5 +655,92 @@
   "cloneAndCreateAgentTitle": "Clone & create Agent",
   "quickAddAgentOnHostAction": "Quick add another Agent on this host",
   "saveAndConnectAction": "Save & connect",
-  "copySuffixLabel": "Copy"
+  "copySuffixLabel": "Copy",
+  "allHostsFilter": "All hosts",
+  "addNewHostTitle": "New host",
+  "editingHostTitle": "Editing: {host}",
+  "@editingHostTitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "cloningHostTitle": "New host (copied)",
+  "saveHostOnlyAction": "Save host profile",
+  "hostSavedNotice": "Host profile saved.",
+  "reuseSameHostCredsTitle": "Reuse credentials from original host",
+  "reuseSameHostCredsDesc": "Only applies when address, port, user and fingerprint match.",
+  "hostStatusOnline": "Online",
+  "hostStatusReconnecting": "Reconnecting",
+  "hostStatusError": "Error",
+  "hostStatusOffline": "Offline",
+  "currentHostBadge": "Active",
+  "connectedHostsCount": "{count} connected",
+  "@connectedHostsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "autoReconnectingBanner": "Reconnecting to {host} (attempt {attempt}/{max})…",
+  "@autoReconnectingBanner": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "attempt": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "autoReconnectFailedBanner": "Auto-reconnect failed after {max} attempts: {reason}",
+  "@autoReconnectFailedBanner": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "headerReconnectingLine": "Reconnecting ({attempt}/{max}) · {host}",
+  "@headerReconnectingLine": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "headerReconnectFailedLine": "Reconnect failed · {host}",
+  "@headerReconnectFailedLine": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "headerOfflineHostLine": "Offline · {host}",
+  "@headerOfflineHostLine": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "retryReconnectAction": "Retry",
+  "hostSettingsAction": "Host setup",
+  "channelHttpsRequired": "Use an HTTPS API URL without credentials, a query, or a fragment.",
+  "channelSecureStorageError": "The API key could not be saved securely. The channel was not added."
 }
