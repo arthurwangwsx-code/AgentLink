@@ -31,3 +31,5 @@ flutter test
 ```
 
 See [local build and release instructions](release/README.md) for testing, coverage, Android preview APKs and unsigned iOS IPAs.
+
+[Quality checks and gaps](docs/quality.md) records the measured baseline and what's not yet covered. Source is publicly visible; this project does not currently grant a general open-source license.

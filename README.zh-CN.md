@@ -31,3 +31,5 @@ flutter test
 ```
 
 [本机构建与发布说明](release/README.md)包含测试、覆盖率、Android 预览 APK 和未签名 iOS IPA 的操作步骤。
+
+[质量检查](docs/quality.md)记录当前基线和待补场景。源码公开可读；项目目前未授予通用开源许可证。
