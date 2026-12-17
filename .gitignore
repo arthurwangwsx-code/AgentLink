@@ -7,6 +7,7 @@ build/
 ios/Pods/
 ios/Flutter/ephemeral/
 android/.gradle/
+__pycache__/
 .env
 .env.*
 !.env.example

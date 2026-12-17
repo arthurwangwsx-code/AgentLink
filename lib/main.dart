@@ -4,9 +4,12 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'archive.dart';
 import 'link.dart';
+import 'reply_text.dart';
 
 void main() => runApp(const AgentChatApp());
 
@@ -34,13 +37,35 @@ class _Message {
   final bool user;
   String body;
   _Message(this.user, this.body);
+  Map<String, dynamic> snapshot() => {'user': user, 'body': body};
+  factory _Message.restore(Map<String, dynamic> data) =>
+      _Message(data['user'] as bool, data['body'] as String);
 }
 
 class _Conversation {
-  final String title;
+  String title;
+  final String route;
   final List<_Message> entries = [];
   String draft = '';
-  _Conversation(this.title);
+  _Conversation(this.title, this.route);
+  Map<String, dynamic> snapshot() => {
+    'title': title,
+    'route': route,
+    'draft': draft,
+    'entries': entries
+        .where((m) => m.body.isNotEmpty)
+        .map((m) => m.snapshot())
+        .toList(),
+  };
+  factory _Conversation.restore(Map<String, dynamic> data) {
+    return _Conversation(data['title'] as String, data['route'] as String)
+      ..draft = data['draft'] as String
+      ..entries.addAll(
+        (data['entries'] as List).map(
+          (m) => _Message.restore(m as Map<String, dynamic>),
+        ),
+      );
+  }
 }
 
 class ChatHome extends StatefulWidget {
@@ -66,6 +91,11 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   String _phase = 'offline', _active = '';
   int _tab = 0, _revision = 0;
   bool _busy = false, _running = false, _manual = false;
+  bool _archiveIssue = false;
+  ArchiveStore? _archive;
+  double? _edgeStart;
+  double _edgeTravel = 0;
+  Timer? _draftSave;
   Timer? _flush;
   String _pending = '';
   String _t(String zh, String en) =>
@@ -91,6 +121,62 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       }
       if (mounted) setState(() {});
     } catch (_) {}
+    if (const String.fromEnvironment('QA_HOST') != '') return;
+    try {
+      final folder = await getApplicationSupportDirectory();
+      final store = ArchiveStore(
+        File('${folder.path}/agent-chat/history.json'),
+      );
+      _archive = store;
+      final archive = await store.read();
+      if (archive == null || !mounted) return;
+      final records = (archive['chats'] as Map<String, dynamic>).map(
+        (id, value) =>
+            MapEntry(id, _Conversation.restore(value as Map<String, dynamic>)),
+      );
+      final selected = archive['selected'];
+      setState(() {
+        for (final entry in records.entries) {
+          _conversations.putIfAbsent(entry.key, () => entry.value);
+        }
+        if (_active.isEmpty &&
+            selected is String &&
+            _conversations.containsKey(selected)) {
+          _active = selected;
+          _input.text = _conversations[selected]!.draft;
+        }
+      });
+    } catch (_) {
+      _archive?.preserveExisting();
+      if (mounted) setState(() => _archiveIssue = true);
+    }
+  }
+
+  void _persistArchive() {
+    final archive = _archive;
+    if (archive == null || archive.readOnly) return;
+    final selected = _conversations[_active];
+    if (selected != null) selected.draft = _input.text;
+    final snapshot = <String, dynamic>{
+      'version': 1,
+      'selected': _active,
+      'chats': _conversations.map((id, c) => MapEntry(id, c.snapshot())),
+    };
+    unawaited(
+      archive
+          .write(snapshot)
+          .then<void>(
+            (_) {},
+            onError: (Object _) {
+              if (mounted) setState(() => _archiveIssue = true);
+            },
+          ),
+    );
+  }
+
+  void _draftChanged(String _) {
+    _draftSave?.cancel();
+    _draftSave = Timer(const Duration(milliseconds: 550), _persistArchive);
   }
 
   String _key(HostTarget h) => '${h.host}:${h.port}/${h.user}';
@@ -127,6 +213,55 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       _password.clear();
     }
     setState(_invalidate);
+  }
+
+  Future<void> _storeHosts() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      'verifiedHosts',
+      _saved.values.map((h) => jsonEncode(h.toJson())).toList(),
+    );
+  }
+
+  Future<bool> _forgetHost(BuildContext route, HostTarget target) async {
+    final yes = await showDialog<bool>(
+      context: route,
+      builder: (dialog) => AlertDialog(
+        title: Text(_t('从此设备移除此主机？', 'Forget this host on this device?')),
+        content: Text(
+          _t(
+            '不影响远端主机，已有聊天仍保留。',
+            'The remote host is unchanged. Existing chats are kept.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(_t('取消', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(_t('移除', 'Forget')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || yes != true) return false;
+    final id = _key(target);
+    setState(() {
+      _saved.remove(id);
+      if (_key(_target) == id || (_checked != null && _key(_checked!) == id)) {
+        _invalidate();
+        _password.clear();
+        _pinText.clear();
+      }
+    });
+    try {
+      await _storeHosts();
+    } catch (_) {
+      if (mounted) setState(() => _archiveIssue = true);
+    }
+    return true;
   }
 
   String _explain(String stage) => switch (stage) {
@@ -205,11 +340,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
         _phase = 'ssh';
         _saved[_key(target)] = target;
       });
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        'verifiedHosts',
-        _saved.values.map((x) => jsonEncode(x.toJson())).toList(),
-      );
+      await _storeHosts();
       final agents = await SshLink.discover(target, password);
       if (mounted && rev == _revision) {
         setState(() => _candidates.addAll(agents));
@@ -248,11 +379,46 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       _tab = 0;
       _phase = 'ssh';
       _error = null;
-      _active = '${_key(_checked!)}|${agent.executable}|${agent.cwd}';
-      _input.text = _conversations
-          .putIfAbsent(_active, () => _Conversation(agent.title))
-          .draft;
+      final route = _route(_checked!, agent);
+      final matching = _conversations.entries
+          .where((x) => x.value.route == route)
+          .lastOrNull;
+      if (matching == null) {
+        _active = _makeConversation(agent.title, route);
+      } else {
+        _active = matching.key;
+      }
+      _input.text = _conversations[_active]!.draft;
     });
+    _persistArchive();
+  }
+
+  String _route(HostTarget host, AgentTarget agent) => jsonEncode([
+    _key(host),
+    host.fingerprint,
+    agent.executable,
+    agent.cwd,
+    agent.args,
+  ]);
+  String _makeConversation(String title, String route) {
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    _conversations[id] = _Conversation(title, route);
+    return id;
+  }
+
+  void _newConversation() {
+    if (_running || _busy || _agent == null || _checked == null) return;
+    setState(() {
+      final previous = _conversations[_active];
+      if (previous != null) previous.draft = _input.text;
+      _link?.close();
+      _link = null;
+      _phase = 'ssh';
+      _error = null;
+      _active = _makeConversation(_agent!.title, _route(_checked!, _agent!));
+      _input.clear();
+    });
+    _persistArchive();
   }
 
   Future<void> _connect() async {
@@ -318,8 +484,12 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       _running = true;
       _error = null;
       _input.clear();
+      if (conversation.entries.isEmpty) {
+        conversation.title = String.fromCharCodes(written.runes.take(36));
+      }
       conversation.entries.addAll([_Message(true, written), answer]);
     });
+    _persistArchive();
     try {
       await current.send(written, (text) {
         _pending += text;
@@ -341,6 +511,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       _flush = null;
       _paint(answer);
       if (mounted) setState(() => _running = false);
+      _persistArchive();
     }
   }
 
@@ -358,6 +529,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       ++_revision;
+      _persistArchive();
       _link?.close();
       _link = null;
       if (mounted) {
@@ -373,6 +545,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flush?.cancel();
+    _draftSave?.cancel();
     _link?.close();
     _scroll.dispose();
     for (final c in [
@@ -393,62 +566,137 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   void _history() {
     if (_running) return;
     FocusScope.of(context).unfocus();
+    var query = '';
     Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: true,
         pageBuilder: (_, _, _) => Scaffold(
           appBar: AppBar(title: Text(_t('主机与会话', 'Hosts & chats'))),
           body: SafeArea(
-            child: ListView(
-              children: [
-                for (final target in _saved.values)
+            child: StatefulBuilder(
+              builder: (historyContext, updatePage) => ListView(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: TextField(
+                      onChanged: (text) =>
+                          updatePage(() => query = text.trim().toLowerCase()),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        labelText: _t('搜索主机和会话', 'Search hosts and chats'),
+                      ),
+                    ),
+                  ),
+                  for (final target in _saved.values)
+                    if (query.isEmpty ||
+                        '${target.host} ${target.user}'.toLowerCase().contains(
+                          query,
+                        ))
+                      ListTile(
+                        leading: const Icon(Icons.computer_outlined),
+                        title: Text(target.host),
+                        subtitle: Text(target.user),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.link_off_outlined),
+                          tooltip: _t('移除主机', 'Forget host'),
+                          onPressed: () async {
+                            if (await _forgetHost(historyContext, target) &&
+                                historyContext.mounted) {
+                              updatePage(() {});
+                            }
+                          },
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          setState(() {
+                            _invalidate();
+                            _tab = 1;
+                            _host.text = target.host;
+                            _port.text = '${target.port}';
+                            _user.text = target.user;
+                            _pinText.text = target.fingerprint;
+                            _password.clear();
+                          });
+                        },
+                      ),
+                  for (final item in _conversations.entries.toList().reversed)
+                    if (query.isEmpty ||
+                        item.value.title.toLowerCase().contains(query))
+                      ListTile(
+                        leading: const Icon(Icons.chat_bubble_outline),
+                        title: Text(item.value.title),
+                        subtitle: Text(_t('查看本机对话', 'View local conversation')),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: _t('删除本机对话', 'Delete local chat'),
+                          onPressed: () async {
+                            final yes = await showDialog<bool>(
+                              context: historyContext,
+                              builder: (dialog) => AlertDialog(
+                                title: Text(
+                                  _t('只删除这条本机对话？', 'Delete this local chat?'),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialog, false),
+                                    child: Text(_t('取消', 'Cancel')),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialog, true),
+                                    child: Text(_t('删除', 'Delete')),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (yes != true ||
+                                !mounted ||
+                                !historyContext.mounted) {
+                              return;
+                            }
+                            setState(() {
+                              _conversations.remove(item.key);
+                              if (_active == item.key) {
+                                _active = '';
+                                _link?.close();
+                                _link = null;
+                                _agent = null;
+                                _phase = 'offline';
+                                _input.clear();
+                              }
+                            });
+                            updatePage(() {});
+                            _persistArchive();
+                          },
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          setState(() {
+                            if (_active.isNotEmpty) {
+                              _conversations[_active]!.draft = _input.text;
+                            }
+                            _link?.close();
+                            _link = null;
+                            _active = item.key;
+                            _agent = null;
+                            _tab = 0;
+                            _phase = 'offline';
+                            _input.text = item.value.draft;
+                          });
+                          _persistArchive();
+                        },
+                      ),
                   ListTile(
-                    leading: const Icon(Icons.computer_outlined),
-                    title: Text(target.host),
-                    subtitle: Text(target.user),
+                    leading: const Icon(Icons.add),
+                    title: Text(_t('配置 SSH 主机', 'Set up SSH host')),
                     onTap: () {
                       Navigator.of(context).pop();
-                      setState(() {
-                        _invalidate();
-                        _tab = 1;
-                        _host.text = target.host;
-                        _port.text = '${target.port}';
-                        _user.text = target.user;
-                        _pinText.text = target.fingerprint;
-                        _password.clear();
-                      });
+                      setState(() => _tab = 1);
                     },
                   ),
-                for (final item in _conversations.entries)
-                  ListTile(
-                    leading: const Icon(Icons.chat_bubble_outline),
-                    title: Text(item.value.title),
-                    subtitle: Text(_t('查看本机对话', 'View local conversation')),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      setState(() {
-                        if (_active.isNotEmpty) {
-                          _conversations[_active]!.draft = _input.text;
-                        }
-                        _link?.close();
-                        _link = null;
-                        _active = item.key;
-                        _agent = null;
-                        _tab = 0;
-                        _phase = 'offline';
-                        _input.text = item.value.draft;
-                      });
-                    },
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.add),
-                  title: Text(_t('配置 SSH 主机', 'Set up SSH host')),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    setState(() => _tab = 1);
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -493,12 +741,34 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
               )
             : null,
         title: Text(_tab == 0 ? 'Agent Chat' : _t('设置', 'Settings')),
+        actions: _tab == 0 && _agent != null
+            ? [
+                IconButton(
+                  icon: const Icon(Icons.edit_square),
+                  tooltip: _t('新对话', 'New chat'),
+                  onPressed: _running ? null : _newConversation,
+                ),
+              ]
+            : null,
       ),
       body: SafeArea(
         bottom: false,
         child: IndexedStack(
           index: _tab,
-          children: [_chat(colors), _settings()],
+          children: [
+            GestureDetector(
+              onHorizontalDragStart: (d) {
+                _edgeStart = d.localPosition.dx;
+                _edgeTravel = 0;
+              },
+              onHorizontalDragUpdate: (d) => _edgeTravel += d.delta.dx,
+              onHorizontalDragEnd: (_) {
+                if ((_edgeStart ?? 999) < 48 && _edgeTravel > 64) _history();
+              },
+              child: _chat(colors),
+            ),
+            _settings(),
+          ],
         ),
       ),
       bottomNavigationBar: ios
@@ -517,6 +787,16 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   Widget _chat(ColorScheme colors) {
     return Column(
       children: [
+        if (_archiveIssue)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              _t(
+                '本机历史读取或保存失败；已保留既有存档。',
+                'Local history could not be loaded or saved. Existing archive retained.',
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
           child: Card(
@@ -623,11 +903,15 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
                           vertical: 10,
                           horizontal: 14,
                         ),
-                        child: SelectableText(
-                          message.body.isEmpty && _running
-                              ? _t('等待回复…', 'Waiting…')
-                              : message.body,
-                        ),
+                        child: message.user
+                            ? SelectableText(message.body)
+                            : ReplyText(
+                                message.body.isEmpty && _running
+                                    ? _t('等待回复…', 'Waiting…')
+                                    : message.body,
+                                streaming:
+                                    _running && index == _entries.length - 1,
+                              ),
                       ),
                     );
                   },
@@ -641,6 +925,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
                 child: TextField(
                   key: const Key('chatInput'),
                   controller: _input,
+                  onChanged: _draftChanged,
                   minLines: 1,
                   maxLines: 4,
                   enabled: _link != null && !_link!.closed,
@@ -681,6 +966,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       _field(
         _host,
         _t('Tailscale 地址', 'Tailscale address'),
+        fieldId: 'host',
         onChange: (_) => _changed(clearPin: true),
       ),
       const SizedBox(height: 8),
@@ -691,6 +977,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
             child: _field(
               _user,
               _t('SSH 用户名', 'SSH username'),
+              fieldId: 'user',
               onChange: (_) => _changed(clearPin: true),
             ),
           ),
@@ -699,6 +986,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
             child: _field(
               _port,
               _t('端口', 'Port'),
+              fieldId: 'port',
               number: true,
               onChange: (_) => _changed(clearPin: true),
             ),
@@ -729,12 +1017,14 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       _field(
         _pinText,
         _t('已核对的 SHA256 指纹', 'Verified SHA256 fingerprint'),
+        fieldId: 'pin',
         onChange: (_) => _changed(),
       ),
       const SizedBox(height: 8),
       _field(
         _password,
         _t('SSH 密码（仅当前运行）', 'SSH password (this run only)'),
+        fieldId: 'password',
         secret: true,
         onChange: (_) => _changed(),
       ),
@@ -790,8 +1080,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       const Divider(),
       Text(
         _t(
-          '密码不会保存或发送给聊天模型；对话暂保存在本次运行中。',
-          'Passwords are not saved or sent to the model. Chats are kept for this run.',
+          '密码不会保存或发送给聊天模型；聊天历史不会由 App 主动同步。',
+          'Passwords are not saved or sent to the model. The app does not sync chat history.',
         ),
       ),
     ],
@@ -799,10 +1089,12 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   Widget _field(
     TextEditingController c,
     String text, {
+    String? fieldId,
     bool secret = false,
     bool number = false,
     void Function(String)? onChange,
   }) => TextField(
+    key: fieldId == null ? null : ValueKey(fieldId),
     controller: c,
     onChanged: onChange,
     enabled: !_running,

@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "criteria": [
+    {
+      "id": "SSH-01",
+      "platform": "shared",
+      "target": "unit",
+      "assertions": [
+        "fingerprint_missing_denied",
+        "fingerprint_mismatch_denied",
+        "command_quote"
+      ],
+      "reportKinds": [
+        "flutter-machine"
+      ],
+      "scopes": [
+        "dev",
+        "android",
+        "ios",
+        "release"
+      ]
+    },
+    {
+      "id": "ACP-01",
+      "platform": "shared",
+      "target": "unit",
+      "assertions": [
+        "split_utf8_frames",
+        "frame_bounds",
+        "unsafe_command_rejected"
+      ],
+      "reportKinds": [
+        "flutter-machine"
+      ],
+      "scopes": [
+        "dev",
+        "android",
+        "ios",
+        "release"
+      ]
+    },
+    {
+      "id": "UX-01",
+      "platform": "shared",
+      "target": "widget",
+      "assertions": [
+        "fullscreen_history",
+        "settings_ssh_gate"
+      ],
+      "reportKinds": [
+        "flutter-machine"
+      ],
+      "scopes": [
+        "dev",
+        "android",
+        "ios",
+        "release"
+      ]
+    },
+    {
+      "id": "HIST-01",
+      "platform": "shared",
+      "target": "unit",
+      "assertions": [
+        "ordered_atomic_archive",
+        "preserve_corrupt_or_future_archive"
+      ],
+      "reportKinds": [
+        "flutter-machine"
+      ],
+      "scopes": [
+        "dev",
+        "android",
+        "ios",
+        "release"
+      ]
+    },
+    {
+      "id": "MD-01",
+      "platform": "shared",
+      "target": "widget",
+      "assertions": [
+        "images_do_not_fetch",
+        "stream_plain_preview_bounded"
+      ],
+      "reportKinds": [
+        "flutter-machine"
+      ],
+      "scopes": [
+        "dev",
+        "android",
+        "ios",
+        "release"
+      ]
+    },
+    {
+      "id": "ANDROID-01",
+      "platform": "android",
+      "target": "physical",
+      "assertions": [
+        "tailnet",
+        "fingerprint",
+        "real_agent_pong"
+      ],
+      "reportKinds": [
+        "on-device-test",
+        "fixture-identity"
+      ],
+      "scopes": [
+        "android"
+      ]
+    },
+    {
+      "id": "ANDROID-REL",
+      "platform": "android",
+      "target": "physical",
+      "assertions": [
+        "signed_candidate",
+        "installed_version",
+        "real_agent_pong"
+      ],
+      "reportKinds": [
+        "owner-run",
+        "artifact-audit"
+      ],
+      "ownerInitiated": true,
+      "nonFixture": true,
+      "exactBuild": true,
+      "scopes": [
+        "release"
+      ]
+    },
+    {
+      "id": "IOS-REL",
+      "platform": "ios",
+      "target": "physical",
+      "assertions": [
+        "signed_candidate",
+        "installed_version",
+        "real_agent_pong"
+      ],
+      "reportKinds": [
+        "owner-run",
+        "artifact-audit"
+      ],
+      "ownerInitiated": true,
+      "nonFixture": true,
+      "exactBuild": true,
+      "scopes": [
+        "ios",
+        "release"
+      ]
+    }
+  ]
+}
