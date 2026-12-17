@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:agent_chat_flutter/backends/agent_adapter.dart';
 import 'package:agent_chat_flutter/backends/discovery_registry.dart';
@@ -218,229 +219,280 @@ void main() {
     true,
     '/srv/gpu',
   );
-  const codex = AgentProfile('Codex', '/usr/local/bin/codex', '/home/demo/work', [
-    'exec',
-    '--json',
-  ], BackendProtocol.codexJsonl);
-  const claude = AgentProfile('Claude Code', '/usr/local/bin/claude', '/srv/gpu', [
-    '-p',
-  ], BackendProtocol.claudeStreamJson);
+  const codex = AgentProfile(
+    'Codex',
+    '/usr/local/bin/codex',
+    '/home/demo/work',
+    ['exec', '--json'],
+    BackendProtocol.codexJsonl,
+  );
+  const claude = AgentProfile(
+    'Claude Code',
+    '/usr/local/bin/claude',
+    '/srv/gpu',
+    ['-p'],
+    BackendProtocol.claudeStreamJson,
+  );
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('Multi-Host Management & Cross-Host Conversations', () {
-    test(
-      'HostProfile.cloneAsNew coexists alongside original host even on same IP/user/port',
-      () async {
-        final secure = SecureCredentialsStore(backend: _MemSecureBackend());
-        final conn = ConnectionController(secureCredentials: secure);
-        addTearDown(conn.dispose);
-
-        await conn.saveHostProfile(
+  test(
+    'an orphaned conversation never falls back to an unrelated live host',
+    () async {
+      final transport = _FlakyMultiHostTransport();
+      addTearDown(transport.dispose);
+      final adapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {BackendProtocol.codexJsonl: adapter},
+        ),
+        discovery: _PerHostDiscovery(fallback: const [codex]),
+        secureCredentials: SecureCredentialsStore(backend: _MemSecureBackend()),
+      );
+      addTearDown(conn.dispose);
+      final chat = ChatController(connection: conn);
+      addTearDown(chat.dispose);
+      expect(
+        await conn.testAndDiscoverWithCredential(
           hostA,
-          credential: const AuthCredential.password('pw-mac'),
-        );
-        final sibling = hostA
-            .cloneAsNew(copySuffix: '副本', newProfileId: 'p_claude')
-            .withLabel('Claude Mac');
-        expect(sibling.hostKey, isNot(hostA.hostKey));
-        expect(sibling.poolKey, hostA.poolKey);
+          const AuthCredential.password('fixture'),
+        ),
+        isTrue,
+      );
+      conn.selectAgent(codex);
+      chat.openForAgent(hostB, codex);
+      final id = chat.activeId;
+      expect(await chat.connectConversation(id), isFalse);
+      await chat.sendMessage('local-only', targetConversationId: id);
+      expect(adapter.opens, isEmpty);
+      expect(chat.activeConversation?.entries, isEmpty);
+      expect(
+        await conn.resolveLaunchAutoReconnectHostKey(
+          preferredHostKey: hostB.hostKey,
+        ),
+        isNull,
+      );
+      expect(
+        await conn.openIndependentSession(
+          hostOverride: hostB,
+          agentOverride: codex,
+        ),
+        isNull,
+      );
+      await expectLater(
+        conn.stageFile(
+          hostOverride: hostB,
+          cwdOverride: '/demo',
+          fileName: 'fixture.txt',
+          bytes: Uint8List(1),
+        ),
+        throwsA(
+          isA<LinkIssue>().having((e) => e.stage, 'stage', 'authentication'),
+        ),
+      );
+      expect(transport.connectCalls.length, 1);
+    },
+  );
 
-        await conn.saveHostProfile(
-          sibling,
-          credential: conn.credentialForMatchingPool(sibling),
-        );
-        expect(conn.savedHosts.length, 2);
-        expect(conn.savedHosts[hostA.hostKey]?.displayLabel, 'Codex Mac');
-        expect(conn.savedHosts[sibling.hostKey]?.displayLabel, 'Claude Mac');
+  group('Multi-Host Management & Cross-Host Conversations', () {
+    test('HostProfile.cloneAsNew coexists alongside original host even on same IP/user/port', () async {
+      final secure = SecureCredentialsStore(backend: _MemSecureBackend());
+      final conn = ConnectionController(secureCredentials: secure);
+      addTearDown(conn.dispose);
 
-        // Verify persistence across reload.
-        final conn2 = ConnectionController(secureCredentials: secure);
-        addTearDown(conn2.dispose);
-        await conn2.loadHosts();
-        expect(conn2.savedHosts.length, 2);
-        expect(conn2.hasSavedCredentialFor(hostA.hostKey), isTrue);
-        expect(conn2.hasSavedCredentialFor(sibling.hostKey), isTrue);
-      },
-    );
+      await conn.saveHostProfile(
+        hostA,
+        credential: const AuthCredential.password('pw-mac'),
+      );
+      final sibling = hostA
+          .cloneAsNew(copySuffix: '副本', newProfileId: 'p_claude')
+          .withLabel('Claude Mac');
+      expect(sibling.hostKey, isNot(hostA.hostKey));
+      expect(sibling.poolKey, hostA.poolKey);
 
-    test(
-      'Maintains concurrent connections across multiple hosts and routes chats to their bound host',
-      () async {
-        final transport = _FlakyMultiHostTransport();
-        addTearDown(transport.dispose);
-        final codexAdapter = _RecordingAdapter(BackendProtocol.codexJsonl);
-        final claudeAdapter = _RecordingAdapter(
-          BackendProtocol.claudeStreamJson,
-        );
-        final secure = SecureCredentialsStore(backend: _MemSecureBackend());
+      await conn.saveHostProfile(
+        sibling,
+        credential: conn.credentialForMatchingPool(sibling),
+      );
+      expect(conn.savedHosts.length, 2);
+      expect(conn.savedHosts[hostA.hostKey]?.displayLabel, 'Codex Mac');
+      expect(conn.savedHosts[sibling.hostKey]?.displayLabel, 'Claude Mac');
 
-        final conn = ConnectionController(
-          transports: TransportRegistry(
-            transports: {TransportKind.ssh: transport},
-          ),
-          adapters: BackendAdapterRegistry(
-            adapters: {
-              BackendProtocol.codexJsonl: codexAdapter,
-              BackendProtocol.claudeStreamJson: claudeAdapter,
-            },
-          ),
-          discovery: _PerHostDiscovery(
-            byHost: {
-              hostA.hostKey: [codex],
-              hostB.hostKey: [claude],
-            },
-          ),
-          secureCredentials: secure,
-          reconnectDelays: const [Duration.zero, Duration.zero],
-        );
-        addTearDown(conn.dispose);
-        final chat = ChatController(connection: conn);
-        addTearDown(chat.dispose);
-        conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
+      // Verify persistence across reload.
+      final conn2 = ConnectionController(secureCredentials: secure);
+      addTearDown(conn2.dispose);
+      await conn2.loadHosts();
+      expect(conn2.savedHosts.length, 2);
+      expect(conn2.hasSavedCredentialFor(hostA.hostKey), isTrue);
+      expect(conn2.hasSavedCredentialFor(sibling.hostKey), isTrue);
+    });
 
-        // Connect both hosts and verify both stay live concurrently.
-        expect(
-          await conn.testAndDiscoverWithCredential(
-            hostA,
-            const AuthCredential.password('pw-a'),
-          ),
-          isTrue,
-        );
-        expect(
-          await conn.testAndDiscoverWithCredential(
-            hostB,
-            const AuthCredential.password('pw-b'),
-            preserveOtherHosts: true,
-          ),
-          isTrue,
-        );
-        expect(conn.connectedHostCount, 2);
-        expect(conn.isHostConnected(hostA.hostKey), isTrue);
-        expect(conn.isHostConnected(hostB.hostKey), isTrue);
+    test('Maintains concurrent connections across multiple hosts and routes chats to their bound host', () async {
+      final transport = _FlakyMultiHostTransport();
+      addTearDown(transport.dispose);
+      final codexAdapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final claudeAdapter = _RecordingAdapter(BackendProtocol.claudeStreamJson);
+      final secure = SecureCredentialsStore(backend: _MemSecureBackend());
 
-        // Create one conversation on Host A and one on Host B.
-        chat.openForAgent(hostA, codex);
-        final convAId = chat.activeId;
-        await chat.sendMessage('Hello Mac');
-        expect(codexAdapter.opens.last.host.hostKey, hostA.hostKey);
+      final conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {
+            BackendProtocol.codexJsonl: codexAdapter,
+            BackendProtocol.claudeStreamJson: claudeAdapter,
+          },
+        ),
+        discovery: _PerHostDiscovery(
+          byHost: {
+            hostA.hostKey: [codex],
+            hostB.hostKey: [claude],
+          },
+        ),
+        secureCredentials: secure,
+        reconnectDelays: const [Duration.zero, Duration.zero],
+      );
+      addTearDown(conn.dispose);
+      final chat = ChatController(connection: conn);
+      addTearDown(chat.dispose);
+      conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
 
-        chat.openForAgent(hostB, claude);
-        final convBId = chat.activeId;
-        await chat.sendMessage('Hello GPU');
-        expect(claudeAdapter.opens.last.host.hostKey, hostB.hostKey);
-
-        // Both conversations retain their own host labels and filtering works.
-        expect(chat.hostLabelFor(chat.conversations[convAId]), 'Codex Mac');
-        expect(chat.hostLabelFor(chat.conversations[convBId]), 'GPU Linux');
-        expect(chat.filteredConversations(hostKey: hostA.hostKey), hasLength(1));
-        expect(chat.filteredConversations(hostKey: hostB.hostKey), hasLength(1));
-
-        // Switching back to Host A conversation focuses Host A without dropping Host B.
-        chat.selectConversation(convAId, autoConnectIfOffline: true);
-        expect(conn.verifiedHost?.hostKey, hostA.hostKey);
-        expect(conn.isHostConnected(hostB.hostKey), isTrue);
-      },
-    );
-  });
-
-  group('Automatic Reconnection & Cold-Start Conversation Resume', () {
-    test(
-      'Retries automatically with backoff and resumes active conversation with remoteSessionId',
-      () async {
-        final transport = _FlakyMultiHostTransport();
-        addTearDown(transport.dispose);
-        final codexAdapter = _RecordingAdapter(BackendProtocol.codexJsonl);
-        final secure = SecureCredentialsStore(backend: _MemSecureBackend());
-
-        final conn = ConnectionController(
-          transports: TransportRegistry(
-            transports: {TransportKind.ssh: transport},
-          ),
-          adapters: BackendAdapterRegistry(
-            adapters: {BackendProtocol.codexJsonl: codexAdapter},
-          ),
-          discovery: _PerHostDiscovery(fallback: [codex]),
-          secureCredentials: secure,
-          reconnectDelays: const [
-            Duration.zero,
-            Duration.zero,
-            Duration.zero,
-            Duration.zero,
-          ],
-        );
-        addTearDown(conn.dispose);
-        final chat = ChatController(connection: conn);
-        addTearDown(chat.dispose);
-        conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
-
+      // Connect both hosts and verify both stay live concurrently.
+      expect(
         await conn.testAndDiscoverWithCredential(
           hostA,
           const AuthCredential.password('pw-a'),
-        );
-        chat.openForAgent(hostA, codex);
-        chat.activeConversation!.remoteSessionId = 'sess_resume_42';
-        await chat.connectActiveAgent();
-        expect(chat.isActiveConversationOnline, isTrue);
+        ),
+        isTrue,
+      );
+      expect(
+        await conn.testAndDiscoverWithCredential(
+          hostB,
+          const AuthCredential.password('pw-b'),
+          preserveOtherHosts: true,
+        ),
+        isTrue,
+      );
+      expect(conn.connectedHostCount, 2);
+      expect(conn.isHostConnected(hostA.hostKey), isTrue);
+      expect(conn.isHostConnected(hostB.hostKey), isTrue);
 
-        // Script 2 transient failures followed by recovery on attempt 3.
-        transport.scriptedOutcomes[hostA.hostKey] = [
-          const LinkIssue('network'),
-          const LinkIssue('network'),
-          null,
-        ];
+      // Create one conversation on Host A and one on Host B.
+      chat.openForAgent(hostA, codex);
+      final convAId = chat.activeId;
+      await chat.sendMessage('Hello Mac');
+      expect(codexAdapter.opens.last.host.hostKey, hostA.hostKey);
 
-        final ok = await conn.autoReconnectHost(
-          hostA.hostKey,
-          resumeAgent: true,
-        );
-        expect(ok, isTrue);
-        expect(conn.isAutoReconnecting, isFalse);
-        expect(conn.reconnectExhausted, isFalse);
-        expect(chat.isActiveConversationOnline, isTrue);
-        // 1 initial + 3 reconnect attempts = 4 transport connect calls.
-        expect(transport.connectCalls.length, 4);
-        expect(codexAdapter.opens.last.resumeSessionId, 'sess_resume_42');
-      },
-    );
+      chat.openForAgent(hostB, claude);
+      final convBId = chat.activeId;
+      await chat.sendMessage('Hello GPU');
+      expect(claudeAdapter.opens.last.host.hostKey, hostB.hostKey);
 
-    test(
-      'Surfaces explicit error state when all auto-reconnect retries are exhausted',
-      () async {
-        final transport = _FlakyMultiHostTransport();
-        addTearDown(transport.dispose);
-        final secure = SecureCredentialsStore(backend: _MemSecureBackend());
-        await secure.save(hostA.hostKey, const AuthCredential.password('pw-a'));
+      // Both conversations retain their own host labels and filtering works.
+      expect(chat.hostLabelFor(chat.conversations[convAId]), 'Codex Mac');
+      expect(chat.hostLabelFor(chat.conversations[convBId]), 'GPU Linux');
+      expect(chat.filteredConversations(hostKey: hostA.hostKey), hasLength(1));
+      expect(chat.filteredConversations(hostKey: hostB.hostKey), hasLength(1));
 
-        final conn = ConnectionController(
-          transports: TransportRegistry(
-            transports: {TransportKind.ssh: transport},
-          ),
-          discovery: _PerHostDiscovery(fallback: [codex]),
-          secureCredentials: secure,
-          reconnectDelays: const [Duration.zero, Duration.zero, Duration.zero],
-        );
-        addTearDown(conn.dispose);
-        await conn.prefs.saveHosts([hostA]);
-        await conn.loadHosts();
+      // Switching back to Host A conversation focuses Host A without dropping Host B.
+      chat.selectConversation(convAId, autoConnectIfOffline: true);
+      expect(conn.verifiedHost?.hostKey, hostA.hostKey);
+      expect(conn.isHostConnected(hostB.hostKey), isTrue);
+    });
+  });
 
-        transport.scriptedOutcomes[hostA.hostKey] = [
-          const LinkIssue('network'),
-          const LinkIssue('network'),
-          const LinkIssue('network'),
-        ];
+  group('Automatic Reconnection & Cold-Start Conversation Resume', () {
+    test('Retries automatically with backoff and resumes active conversation with remoteSessionId', () async {
+      final transport = _FlakyMultiHostTransport();
+      addTearDown(transport.dispose);
+      final codexAdapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final secure = SecureCredentialsStore(backend: _MemSecureBackend());
 
-        final ok = await conn.autoReconnectHost(hostA.hostKey);
-        expect(ok, isFalse);
-        expect(conn.isAutoReconnecting, isFalse);
-        expect(conn.reconnectExhausted, isTrue);
-        expect(conn.errorStage, 'network');
-        expect(conn.hostLinkState(hostA.hostKey), HostLinkState.error);
-        expect(transport.connectCalls.length, 3);
-      },
-    );
+      final conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {BackendProtocol.codexJsonl: codexAdapter},
+        ),
+        discovery: _PerHostDiscovery(fallback: [codex]),
+        secureCredentials: secure,
+        reconnectDelays: const [
+          Duration.zero,
+          Duration.zero,
+          Duration.zero,
+          Duration.zero,
+        ],
+      );
+      addTearDown(conn.dispose);
+      final chat = ChatController(connection: conn);
+      addTearDown(chat.dispose);
+      conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
+
+      await conn.testAndDiscoverWithCredential(
+        hostA,
+        const AuthCredential.password('pw-a'),
+      );
+      chat.openForAgent(hostA, codex);
+      chat.activeConversation!.remoteSessionId = 'sess_resume_42';
+      await chat.connectActiveAgent();
+      expect(chat.isActiveConversationOnline, isTrue);
+
+      // Script 2 transient failures followed by recovery on attempt 3.
+      transport.scriptedOutcomes[hostA.hostKey] = [
+        const LinkIssue('network'),
+        const LinkIssue('network'),
+        null,
+      ];
+
+      final ok = await conn.autoReconnectHost(hostA.hostKey, resumeAgent: true);
+      expect(ok, isTrue);
+      expect(conn.isAutoReconnecting, isFalse);
+      expect(conn.reconnectExhausted, isFalse);
+      expect(chat.isActiveConversationOnline, isTrue);
+      // 1 initial + 3 reconnect attempts = 4 transport connect calls.
+      expect(transport.connectCalls.length, 4);
+      expect(codexAdapter.opens.last.resumeSessionId, 'sess_resume_42');
+    });
+
+    test('Surfaces explicit error state when all auto-reconnect retries are exhausted', () async {
+      final transport = _FlakyMultiHostTransport();
+      addTearDown(transport.dispose);
+      final secure = SecureCredentialsStore(backend: _MemSecureBackend());
+      await secure.save(hostA.hostKey, const AuthCredential.password('pw-a'));
+
+      final conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        discovery: _PerHostDiscovery(fallback: [codex]),
+        secureCredentials: secure,
+        reconnectDelays: const [Duration.zero, Duration.zero, Duration.zero],
+      );
+      addTearDown(conn.dispose);
+      await conn.prefs.saveHosts([hostA]);
+      await conn.loadHosts();
+
+      transport.scriptedOutcomes[hostA.hostKey] = [
+        const LinkIssue('network'),
+        const LinkIssue('network'),
+        const LinkIssue('network'),
+      ];
+
+      final ok = await conn.autoReconnectHost(hostA.hostKey);
+      expect(ok, isFalse);
+      expect(conn.isAutoReconnecting, isFalse);
+      expect(conn.reconnectExhausted, isTrue);
+      expect(conn.errorStage, 'network');
+      expect(conn.hostLinkState(hostA.hostKey), HostLinkState.error);
+      expect(transport.connectCalls.length, 3);
+    });
 
     test(
       'Fails fast on non-retryable authentication errors instead of looping',
@@ -474,138 +526,132 @@ void main() {
       },
     );
 
-    test(
-      'Cold-start restores previous active conversation on its bound host (even with custom cwd)',
-      () async {
-        final tmpDir = await Directory.systemTemp.createTemp('acf_cold_resume');
-        addTearDown(() async => tmpDir.delete(recursive: true));
-        final archiveFile = File('${tmpDir.path}/history.json');
+    test('Cold-start restores previous active conversation on its bound host (even with custom cwd)', () async {
+      final tmpDir = await Directory.systemTemp.createTemp('acf_cold_resume');
+      addTearDown(() async => tmpDir.delete(recursive: true));
+      final archiveFile = File('${tmpDir.path}/history.json');
 
-        final secureBackend = _MemSecureBackend();
-        final secure = SecureCredentialsStore(backend: secureBackend);
-        final transport1 = _FlakyMultiHostTransport();
-        addTearDown(transport1.dispose);
-        final adapter1 = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final secureBackend = _MemSecureBackend();
+      final secure = SecureCredentialsStore(backend: secureBackend);
+      final transport1 = _FlakyMultiHostTransport();
+      addTearDown(transport1.dispose);
+      final adapter1 = _RecordingAdapter(BackendProtocol.codexJsonl);
 
-        final conn1 = ConnectionController(
-          transports: TransportRegistry(
-            transports: {TransportKind.ssh: transport1},
-          ),
-          adapters: BackendAdapterRegistry(
-            adapters: {BackendProtocol.codexJsonl: adapter1},
-          ),
-          discovery: _PerHostDiscovery(fallback: [codex]),
-          secureCredentials: secure,
-          reconnectDelays: const [Duration.zero, Duration.zero],
-        );
-        addTearDown(conn1.dispose);
-        final chat1 = ChatController(
-          connection: conn1,
-          archiveStore: ArchiveStore(archiveFile),
-        );
-        addTearDown(chat1.dispose);
+      final conn1 = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport1},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {BackendProtocol.codexJsonl: adapter1},
+        ),
+        discovery: _PerHostDiscovery(fallback: [codex]),
+        secureCredentials: secure,
+        reconnectDelays: const [Duration.zero, Duration.zero],
+      );
+      addTearDown(conn1.dispose);
+      final chat1 = ChatController(
+        connection: conn1,
+        archiveStore: ArchiveStore(archiveFile),
+      );
+      addTearDown(chat1.dispose);
 
-        await conn1.testAndDiscoverWithCredential(
-          hostA,
-          const AuthCredential.password('pw-a'),
-        );
-        const customCwdAgent = AgentProfile(
-          'Codex',
-          '/usr/local/bin/codex',
-          '/home/demo/custom-repo',
-          ['exec', '--json'],
-          BackendProtocol.codexJsonl,
-        );
-        chat1.openForAgent(hostA, customCwdAgent);
-        chat1.activeConversation!.remoteSessionId = 'remote_custom_99';
-        chat1.persistNow();
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+      await conn1.testAndDiscoverWithCredential(
+        hostA,
+        const AuthCredential.password('pw-a'),
+      );
+      const customCwdAgent = AgentProfile(
+        'Codex',
+        '/usr/local/bin/codex',
+        '/home/demo/custom-repo',
+        ['exec', '--json'],
+        BackendProtocol.codexJsonl,
+      );
+      chat1.openForAgent(hostA, customCwdAgent);
+      chat1.activeConversation!.remoteSessionId = 'remote_custom_99';
+      chat1.persistNow();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-        // Simulate full app close & cold restart.
-        final transport2 = _FlakyMultiHostTransport();
-        addTearDown(transport2.dispose);
-        final adapter2 = _RecordingAdapter(BackendProtocol.codexJsonl);
-        final conn2 = ConnectionController(
-          transports: TransportRegistry(
-            transports: {TransportKind.ssh: transport2},
-          ),
-          adapters: BackendAdapterRegistry(
-            adapters: {BackendProtocol.codexJsonl: adapter2},
-          ),
-          discovery: _PerHostDiscovery(fallback: [codex]),
-          secureCredentials: SecureCredentialsStore(backend: secureBackend),
-          reconnectDelays: const [Duration.zero, Duration.zero],
-        );
-        addTearDown(conn2.dispose);
-        final chat2 = ChatController(
-          connection: conn2,
-          archiveStore: ArchiveStore(archiveFile),
-        );
-        addTearDown(chat2.dispose);
-        conn2.onReconnectResumeAgent = chat2.reconnectActiveConversationForHost;
+      // Simulate full app close & cold restart.
+      final transport2 = _FlakyMultiHostTransport();
+      addTearDown(transport2.dispose);
+      final adapter2 = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final conn2 = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport2},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {BackendProtocol.codexJsonl: adapter2},
+        ),
+        discovery: _PerHostDiscovery(fallback: [customCwdAgent]),
+        secureCredentials: SecureCredentialsStore(backend: secureBackend),
+        reconnectDelays: const [Duration.zero, Duration.zero],
+      );
+      addTearDown(conn2.dispose);
+      final chat2 = ChatController(
+        connection: conn2,
+        archiveStore: ArchiveStore(archiveFile),
+      );
+      addTearDown(chat2.dispose);
+      conn2.onReconnectResumeAgent = chat2.reconnectActiveConversationForHost;
 
-        await conn2.loadHosts();
-        await chat2.loadArchive();
-        expect(chat2.activeConversation?.cwd, '/home/demo/custom-repo');
+      await conn2.loadHosts();
+      await chat2.loadArchive();
+      expect(chat2.activeConversation?.cwd, '/home/demo/custom-repo');
 
-        final launchKey = await conn2.resolveLaunchAutoReconnectHostKey(
-          preferredHostKey: chat2.activeConversation?.hostKey,
-        );
-        expect(launchKey, hostA.hostKey);
+      final launchKey = await conn2.resolveLaunchAutoReconnectHostKey(
+        preferredHostKey: chat2.activeConversation?.hostKey,
+      );
+      expect(launchKey, hostA.hostKey);
 
-        final restored = await conn2.autoReconnectHost(
-          launchKey!,
-          resumeAgent: true,
-        );
-        expect(restored, isTrue);
-        expect(chat2.isActiveConversationOnline, isTrue);
-        expect(adapter2.opens, hasLength(1));
-        expect(adapter2.opens.first.agent.cwd, '/home/demo/custom-repo');
-        expect(adapter2.opens.first.resumeSessionId, 'remote_custom_99');
-      },
-    );
+      final restored = await conn2.autoReconnectHost(
+        launchKey!,
+        resumeAgent: true,
+      );
+      expect(restored, isTrue);
+      expect(chat2.isActiveConversationOnline, isTrue);
+      expect(adapter2.opens, hasLength(1));
+      expect(adapter2.opens.first.agent.cwd, '/home/demo/custom-repo');
+      expect(adapter2.opens.first.resumeSessionId, 'remote_custom_99');
+    });
 
-    test(
-      'App pause followed by resume automatically reconnects SSH and restores conversation',
-      () async {
-        final transport = _FlakyMultiHostTransport();
-        addTearDown(transport.dispose);
-        final adapter = _RecordingAdapter(BackendProtocol.codexJsonl);
-        final secure = SecureCredentialsStore(backend: _MemSecureBackend());
+    test('App pause followed by resume automatically reconnects SSH and restores conversation', () async {
+      final transport = _FlakyMultiHostTransport();
+      addTearDown(transport.dispose);
+      final adapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final secure = SecureCredentialsStore(backend: _MemSecureBackend());
 
-        final conn = ConnectionController(
-          transports: TransportRegistry(
-            transports: {TransportKind.ssh: transport},
-          ),
-          adapters: BackendAdapterRegistry(
-            adapters: {BackendProtocol.codexJsonl: adapter},
-          ),
-          discovery: _PerHostDiscovery(fallback: [codex]),
-          secureCredentials: secure,
-          reconnectDelays: const [Duration.zero, Duration.zero],
-        );
-        addTearDown(conn.dispose);
-        final chat = ChatController(connection: conn);
-        addTearDown(chat.dispose);
-        conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
+      final conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {BackendProtocol.codexJsonl: adapter},
+        ),
+        discovery: _PerHostDiscovery(fallback: [codex]),
+        secureCredentials: secure,
+        reconnectDelays: const [Duration.zero, Duration.zero],
+      );
+      addTearDown(conn.dispose);
+      final chat = ChatController(connection: conn);
+      addTearDown(chat.dispose);
+      conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
 
-        await conn.testAndDiscoverWithCredential(
-          hostA,
-          const AuthCredential.password('pw-a'),
-        );
-        chat.openForAgent(hostA, codex);
-        await chat.connectActiveAgent();
-        expect(chat.isActiveConversationOnline, isTrue);
+      await conn.testAndDiscoverWithCredential(
+        hostA,
+        const AuthCredential.password('pw-a'),
+      );
+      chat.openForAgent(hostA, codex);
+      await chat.connectActiveAgent();
+      expect(chat.isActiveConversationOnline, isTrue);
 
-        chat.handleAppPaused();
-        expect(conn.isAgentOnline, isFalse);
+      chat.handleAppPaused();
+      expect(conn.isAgentOnline, isFalse);
 
-        await conn.handleAppResumed(preferredHostKey: hostA.hostKey);
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-        expect(conn.isHostConnected(hostA.hostKey), isTrue);
-        expect(chat.isActiveConversationOnline, isTrue);
-      },
-    );
+      await conn.handleAppResumed(preferredHostKey: hostA.hostKey);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(conn.isHostConnected(hostA.hostKey), isTrue);
+      expect(chat.isActiveConversationOnline, isTrue);
+    });
   });
 
   group('Multi-Host & Auto-Reconnect UI Flows', () {

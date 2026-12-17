@@ -50,12 +50,15 @@ class ChatController extends ChangeNotifier {
   final Map<String, ConversationRecord> conversations = {};
   final List<ChatFolder> folders = [];
 
-  void Function(ConversationRecord conversation, String summary)? onTurnCompleted;
+  void Function(ConversationRecord conversation, String summary)?
+  onTurnCompleted;
   void Function(ConversationRecord conversation, PendingPermission request)?
   onPermissionRequested;
 
   final ValueNotifier<String> _idleStreamingText = ValueNotifier<String>('');
-  final ValueNotifier<String> _idleStreamingThinking = ValueNotifier<String>('');
+  final ValueNotifier<String> _idleStreamingThinking = ValueNotifier<String>(
+    '',
+  );
 
   final List<ComposerAttachment> pendingAttachments = [];
 
@@ -223,8 +226,9 @@ class ChatController extends ChangeNotifier {
   List<ConversationRecord> get archivedConversations {
     final list = conversations.values.where((c) => c.isArchived).toList();
     list.sort(
-      (a, b) =>
-          (b.archivedAtMs ?? b.updatedAtMs).compareTo(a.archivedAtMs ?? a.updatedAtMs),
+      (a, b) => (b.archivedAtMs ?? b.updatedAtMs).compareTo(
+        a.archivedAtMs ?? a.updatedAtMs,
+      ),
     );
     return list;
   }
@@ -644,8 +648,9 @@ class ChatController extends ChangeNotifier {
         .where((c) => c.route == route)
         .fold<ConversationRecord?>(
           null,
-          (best, item) =>
-              best == null || item.updatedAtMs >= best.updatedAtMs ? item : best,
+          (best, item) => best == null || item.updatedAtMs >= best.updatedAtMs
+              ? item
+              : best,
         );
     if (matching != null) {
       activeId = matching.id;
@@ -761,7 +766,9 @@ class ChatController extends ChangeNotifier {
       if (agent != null) {
         connection.focusSessionView(agent: agent, session: null);
       }
-      unawaited(connection.autoReconnectHost(convHost.hostKey, resumeAgent: true));
+      unawaited(
+        connection.autoReconnectHost(convHost.hostKey, resumeAgent: true),
+      );
       return;
     }
 
@@ -1006,13 +1013,15 @@ class ChatController extends ChangeNotifier {
       'chats': conversations.map((id, c) => MapEntry(id, c.toJson())),
     };
     unawaited(
-      store.write(snapshot).then<void>(
-        (_) {},
-        onError: (Object _) {
-          archiveIssue = true;
-          _notify();
-        },
-      ),
+      store
+          .write(snapshot)
+          .then<void>(
+            (_) {},
+            onError: (Object _) {
+              archiveIssue = true;
+              _notify();
+            },
+          ),
     );
   }
 
@@ -1034,9 +1043,9 @@ class ChatController extends ChangeNotifier {
       effortId: conv.effortId,
       modeId: conv.modeId,
     );
-    final convHost =
-        connection.resolveHost(conv.hostKey) ?? connection.verifiedHost;
-    if (convHost != null && !connection.isHostConnected(convHost.hostKey)) {
+    final convHost = connection.resolveHost(conv.hostKey);
+    if (convHost == null) return false;
+    if (!connection.isHostConnected(convHost.hostKey)) {
       final hostOk = await connection.ensureHostConnected(
         convHost.hostKey,
         focus: conversationId == activeId,
@@ -1045,8 +1054,9 @@ class ChatController extends ChangeNotifier {
     }
 
     final agent =
-        _agentProfileForConversation(conv) ?? connection.selectedAgent;
-    if (convHost == null || agent == null) return false;
+        _agentProfileForConversation(conv) ??
+        ((conv.hostKey?.isNotEmpty ?? false) ? null : connection.selectedAgent);
+    if (agent == null) return false;
 
     if (anyRunning ||
         (connection.verifiedHost != null &&
@@ -1097,14 +1107,13 @@ class ChatController extends ChangeNotifier {
     if (conv != null && conv.hostKey == hostKey) {
       final rt = runtimes.existing(conv.id);
       if (rt != null && rt.hasLiveSession) return true;
-      final matched =
-          connection.resolveBestAutoConnectAgent(
-            preferredProtocolWire: conv.protocol.wireName,
-            preferredExecutable: conv.executable,
-            preferredCwd: conv.cwd,
-            preferredArgs: conv.args,
-          ) ??
-          conv.agentProfile;
+      if (conv.executable == null) return false;
+      final matched = connection.resolveBestAutoConnectAgent(
+        preferredProtocolWire: conv.protocol.wireName,
+        preferredExecutable: conv.executable,
+        preferredCwd: conv.cwd,
+        preferredArgs: conv.args,
+      );
       if (matched == null) return true;
       connection.focusHost(host, agent: matched, session: null);
       return connectConversation(conv.id);
@@ -1124,14 +1133,13 @@ class ChatController extends ChangeNotifier {
     ConversationRuntime rt,
   ) {
     if (rt.hasLiveSession) return rt.session;
+    if (conv.hostKey?.isNotEmpty ?? false) return null;
     final shared = connection.activeSession;
     if (shared != null && !shared.isClosed) {
       // Only claim the shared session if no other running runtime already owns it.
       final claimedByOther = runtimes.all.any(
         (other) =>
-            other.conversationId != conv.id &&
-            identical(other.session, shared) &&
-            other.running,
+            other.conversationId != conv.id && identical(other.session, shared),
       );
       if (!claimedByOther) {
         rt.bindSession(
@@ -1195,7 +1203,8 @@ class ChatController extends ChangeNotifier {
             rt.permissionPreset == ChatPermissionPreset.readOnly;
         final eval = commandPolicy.evaluate(
           cmd,
-          strictDeny: connection.permissionPolicy.isStrictDeny || isReadOnlyChat,
+          strictDeny:
+              connection.permissionPolicy.isStrictDeny || isReadOnlyChat,
           chatAutoApprove:
               rt.autoApproveForChat ||
               rt.permissionPreset == ChatPermissionPreset.fullAccess,
@@ -1316,6 +1325,8 @@ class ChatController extends ChangeNotifier {
     final convId = targetConversationId ?? activeId;
     final conversation = conversations[convId];
     if (conversation == null) return;
+    final convHost = connection.resolveHost(conversation.hostKey);
+    if (convHost == null) return;
     final rt = runtimes.runtimeFor(conversation.id);
 
     final attachments = overrideAttachments ?? List.of(pendingAttachments);
@@ -1332,10 +1343,8 @@ class ChatController extends ChangeNotifier {
 
     // Resolve or lazily open an independent session for this conversation on
     // its bound host so multiple conversations & hosts can run concurrently.
-    final convHost =
-        connection.resolveHost(conversation.hostKey) ?? connection.verifiedHost;
     var session = _resolveSessionFor(conversation, rt);
-    if (session == null && convHost != null) {
+    if (session == null) {
       if (!connection.isHostConnected(convHost.hostKey)) {
         await connection.ensureHostConnected(
           convHost.hostKey,
@@ -1346,7 +1355,9 @@ class ChatController extends ChangeNotifier {
           connection.verifiedHost?.hostKey == convHost.hostKey) {
         final agent =
             _agentProfileForConversation(conversation) ??
-            connection.selectedAgent;
+            ((conversation.hostKey?.isNotEmpty ?? false)
+                ? null
+                : connection.selectedAgent);
         if (agent != null) {
           session = await connection.openIndependentSession(
             hostOverride: convHost,
@@ -1385,11 +1396,15 @@ class ChatController extends ChangeNotifier {
       uploadingAttachments = true;
       notifyListeners();
       try {
-        final imageInputs = <({String name, Uint8List bytes, String? localPath})>[];
+        final imageInputs =
+            <({String name, Uint8List bytes, String? localPath})>[];
         final fileInputs = <ComposerAttachment>[];
         for (final item in attachments) {
-          final bytes = item.bytes ??
-              (item.localPath != null ? await File(item.localPath!).readAsBytes() : null);
+          final bytes =
+              item.bytes ??
+              (item.localPath != null
+                  ? await File(item.localPath!).readAsBytes()
+                  : null);
           if (bytes == null) continue;
           if (item.isImage) {
             imageInputs.add((

@@ -105,6 +105,7 @@ void main() {
       final convA = chat.activeId;
       final sessionA = _ControlledFakeSession();
       conn.activeSession = sessionA;
+      chat.runtimes.runtimeFor(convA).bindSession(sessionA, (_) {});
       conn.phase = 'online';
 
       final futureA = chat.sendMessage('Run task A');
@@ -122,6 +123,7 @@ void main() {
 
       final sessionB = _ControlledFakeSession();
       conn.activeSession = sessionB;
+      chat.runtimes.runtimeFor(convB).bindSession(sessionB, (_) {});
       final futureB = chat.sendMessage('Run task B');
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(chat.isConversationRunning(convA), isTrue);
@@ -172,6 +174,7 @@ void main() {
       final convA = chat.activeId;
       final sessionA = _ControlledFakeSession();
       conn.activeSession = sessionA;
+      chat.runtimes.runtimeFor(convA).bindSession(sessionA, (_) {});
       conn.phase = 'online';
 
       await tester.pumpWidget(
