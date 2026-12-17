@@ -16,7 +16,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatsTab => '聊天';
 
   @override
-  String get settingsTitle => '连接与设置';
+  String get settingsTitle => '设置';
 
   @override
   String get hostsAndChats => '主机与会话';
@@ -265,7 +265,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stageUnconfirmed => '结果未确认，不会重发。';
 
   @override
-  String get stageDefault => '连接未完成，请查看连接与设置。';
+  String get stageDefault => '连接未完成，请查看设置。';
 
   @override
   String get recentChatsHeader => '近期对话';
@@ -280,4 +280,285 @@ class AppLocalizationsZh extends AppLocalizations {
   String currentHostLabel(String host) {
     return '主机：$host';
   }
+
+  @override
+  String get settingsGroupConnections => '连接与后端';
+
+  @override
+  String get settingsGroupPreferences => '通用偏好';
+
+  @override
+  String get settingsGroupAbout => '关于与合规';
+
+  @override
+  String get settingsEntryHostConnection => 'SSH 主机与连接';
+
+  @override
+  String get settingsEntryAgentsBackends => 'Agent 与后端';
+
+  @override
+  String get settingsEntryDiagnostics => '网络与诊断';
+
+  @override
+  String get settingsEntryAppearance => '外观主题';
+
+  @override
+  String get settingsEntryLanguage => '语言设置';
+
+  @override
+  String get settingsEntryDataStorage => '数据与存储';
+
+  @override
+  String get settingsEntryAbout => '关于 Agent Chat';
+
+  @override
+  String get settingsHostSummaryNone => '尚未配置';
+
+  @override
+  String settingsAgentsSummaryCount(int count) {
+    return '已发现 $count 个';
+  }
+
+  @override
+  String get settingsAgentsSummaryUnverified => '请先验证 SSH 主机';
+
+  @override
+  String settingsStorageSummary(int chats, int hosts) {
+    return '$chats 条对话 · $hosts 台主机';
+  }
+
+  @override
+  String get settingsManageAllBackends => '管理全部后端与手动配置';
+
+  @override
+  String get settingsAgentsNeedHostHint =>
+      '请先在「SSH 主机与连接」完成主机验证，即可自动探测已安装的 Agent 或手动指定后端路径。';
+
+  @override
+  String get settingsGoToHostSetup => '前往配置 SSH 主机';
+
+  @override
+  String get settingsProtocolGuideTitle => '支持的后端协议';
+
+  @override
+  String get settingsProtocolAcpDesc =>
+      'ACP v1 JSON-RPC 协议（支持 Antigravity、Hermes、OpenClaw 及 ACP 包装器）。';
+
+  @override
+  String get settingsProtocolCodexDesc =>
+      'Codex CLI JSONL 流式协议，支持自动 thread 续聊。';
+
+  @override
+  String get settingsProtocolClaudeDesc =>
+      'Claude Code stream-json NDJSON 流式协议，支持 session 续聊。';
+
+  @override
+  String get themeSystem => '跟随系统';
+
+  @override
+  String get themeLight => '浅色';
+
+  @override
+  String get themeDark => '深色';
+
+  @override
+  String get appearanceDescription => '选择应用在此设备上的显示外观，跟随系统将自动适配浅色与深色模式。';
+
+  @override
+  String get languageDescription => '选择应用界面显示语言，切换后立即生效。';
+
+  @override
+  String get diagnosticsOverviewSection => '连接状态';
+
+  @override
+  String get diagnosticsTransportLabel => '传输协议';
+
+  @override
+  String get diagnosticsPhaseLabel => '当前阶段';
+
+  @override
+  String get diagnosticsPoolingLabel => '连接复用';
+
+  @override
+  String get diagnosticsPoolingReused => '已启用 SSH 长连接复用';
+
+  @override
+  String get diagnosticsPoolingFresh => '直连 / 空闲';
+
+  @override
+  String get diagnosticsLatencyLabel => '最近 RTT 延迟';
+
+  @override
+  String get diagnosticsLatencyUnknown => '暂未测速';
+
+  @override
+  String get diagnosticsPingAction => '测量延迟（Ping）';
+
+  @override
+  String get diagnosticsCopyAction => '复制脱敏诊断信息';
+
+  @override
+  String get diagnosticsCopiedSnack => '已复制脱敏诊断信息';
+
+  @override
+  String get diagnosticsSanitizedNote => '复制的诊断摘要不包含密码、主机指纹、主机地址或任何聊天原文。';
+
+  @override
+  String get diagnosticsTailscaleTipsTitle => '私网连接排查建议';
+
+  @override
+  String get diagnosticsTailscaleTip1 => '确认手机与目标电脑的 Tailscale 均已开启并在线。';
+
+  @override
+  String get diagnosticsTailscaleTip2 =>
+      '若 RTT 延迟高于 250 ms，可检查是否经过 DERP 中继而非直连 P2P。';
+
+  @override
+  String get diagnosticsTailscaleTip3 =>
+      '切换 Wi-Fi 或蜂窝网络会安全断开空闲 SSH 连接，点击重连即可恢复。';
+
+  @override
+  String get storageSummaryTitle => '本地存档';
+
+  @override
+  String get storageConversationsLabel => '本机对话数';
+
+  @override
+  String get storageMessagesLabel => '存储消息数';
+
+  @override
+  String get storageSizeLabel => '存档文件大小';
+
+  @override
+  String get storageSavedHostsLabel => '已保存 SSH 主机';
+
+  @override
+  String get storageStatusLabel => '存档状态';
+
+  @override
+  String get storageStatusHealthy => '正常（原子写入 v2）';
+
+  @override
+  String get storageStatusReadOnly => '只读保护中';
+
+  @override
+  String get storageReadOnlyHint => '现有存档无法解析或来自更高版本，已禁止清空/覆盖以保护原始数据。';
+
+  @override
+  String get storageActionsSection => '数据管理';
+
+  @override
+  String get storageClearChatsAction => '清空本机对话历史';
+
+  @override
+  String get storageClearChatsSubtitle => '仅清除此设备上的对话记录，保留已保存主机。';
+
+  @override
+  String get storageClearChatsConfirmTitle => '清空全部本机对话？';
+
+  @override
+  String get storageClearChatsConfirmBody =>
+      '此操作将永久删除本机全部聊天记录，不会影响已保存的 SSH 主机和远端电脑。';
+
+  @override
+  String get storageClearChatsDone => '已清空本机对话历史';
+
+  @override
+  String get storageResetPrefsAction => '重置外观与语言偏好';
+
+  @override
+  String get storageResetPrefsSubtitle => '将外观主题和界面语言恢复为跟随系统。';
+
+  @override
+  String get storageResetPrefsConfirmTitle => '重置偏好设置？';
+
+  @override
+  String get storageResetPrefsConfirmBody => '外观主题和界面语言将恢复为系统默认设置。';
+
+  @override
+  String get storageResetPrefsDone => '已恢复系统默认偏好';
+
+  @override
+  String get confirmAction => '确认';
+
+  @override
+  String get aboutVersionLabel => '版本';
+
+  @override
+  String get aboutTagline => '面向私网 SSH 与多协议 AI Agent 的跨平台通用聊天前端。';
+
+  @override
+  String get aboutSupportedStack => '传输协议：SSH（可扩展） · 后端：ACP、Codex、Claude Code';
+
+  @override
+  String get aboutLinksSection => '说明与合规';
+
+  @override
+  String get aboutChangelogTitle => '更新说明';
+
+  @override
+  String get aboutChangelogSubtitle => '版本历史与核心能力演进';
+
+  @override
+  String get aboutPrivacyTitle => '隐私与安全说明';
+
+  @override
+  String get aboutPrivacySubtitle => '凭据策略、主机指纹校验与本地存储边界';
+
+  @override
+  String get aboutLicensesTitle => '开源许可';
+
+  @override
+  String get aboutLicensesSubtitle => '第三方依赖库与开源协议声明';
+
+  @override
+  String get aboutReleaseInfoSection => '支持与上线信息';
+
+  @override
+  String get aboutHomepageLabel => '官方网站';
+
+  @override
+  String get aboutSupportLabel => '反馈支持';
+
+  @override
+  String get aboutLegalLabel => '合规与备案说明';
+
+  @override
+  String get changelogV030 =>
+      '重构为通用多后端聊天架构：新增 SSH 单主机连接复用、Codex/Claude Code/ACP 适配器、对齐 Codex 的滑动抽屉、正式多语言与可扩展设置中心。';
+
+  @override
+  String get changelogV020 => '新增本机原子持久化存档、多会话搜索与管理、受控 Markdown 渲染与自动化 QA 门禁。';
+
+  @override
+  String get changelogV010 =>
+      '首个面向 Android 与 iOS 的私网 Tailscale SSH + ACP v1 流式聊天 MVP。';
+
+  @override
+  String get privacyCardCredTitle => '密码仅驻留内存';
+
+  @override
+  String get privacyCardCredBody =>
+      'SSH 登录密码仅在当前运行期保存于内存中，绝不写入本机磁盘、日志或诊断信息，也绝不发送给任何 AI 模型。';
+
+  @override
+  String get privacyCardTrustTitle => '强制 SHA256 主机指纹钉扎';
+
+  @override
+  String get privacyCardTrustBody =>
+      '认证前强制核验远端主机密钥指纹；指纹缺失或不匹配时会立即中止连接，不发送登录凭据。';
+
+  @override
+  String get privacyCardLocalTitle => '聊天历史仅存本机';
+
+  @override
+  String get privacyCardLocalBody =>
+      '对话内容与草稿仅保存在设备私有的应用支持目录中，采用原子写入并保护损坏存档，不主动上传或云同步。';
+
+  @override
+  String get privacyCardRenderTitle => '安全回复渲染与默认拒权';
+
+  @override
+  String get privacyCardRenderBody =>
+      'Markdown 回复屏蔽远程图片拉取以防追踪，点击外链不会自动打开外部浏览器；远端 Agent 权限请求默认拒绝。';
 }

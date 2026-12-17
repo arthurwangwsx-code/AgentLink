@@ -2,7 +2,7 @@
   "@@locale": "en",
   "appTitle": "Agent Chat",
   "chatsTab": "Chats",
-  "settingsTitle": "Connections & Settings",
+  "settingsTitle": "Settings",
   "hostsAndChats": "Hosts & chats",
   "newChat": "New chat",
   "searchChatsHint": "Search chats or hosts",
@@ -91,7 +91,7 @@
   "stageReconnecting": "Reconnecting SSH…",
   "stageStopped": "Stopped",
   "stageUnconfirmed": "Result unconfirmed; nothing was resent.",
-  "stageDefault": "Connection incomplete. Check Connections & Settings.",
+  "stageDefault": "Connection incomplete. Check Settings.",
   "recentChatsHeader": "Recent chats",
   "drawerHostsHeader": "Hosts",
   "switchAgentTitle": "Switch agent or host",
@@ -102,5 +102,117 @@
         "type": "String"
       }
     }
-  }
+  },
+
+  "settingsGroupConnections": "Connections & Agents",
+  "settingsGroupPreferences": "Preferences",
+  "settingsGroupAbout": "About & Legal",
+  "settingsEntryHostConnection": "SSH Hosts & Connection",
+  "settingsEntryAgentsBackends": "Agents & Backends",
+  "settingsEntryDiagnostics": "Network & Diagnostics",
+  "settingsEntryAppearance": "Appearance",
+  "settingsEntryLanguage": "Language",
+  "settingsEntryDataStorage": "Data & Storage",
+  "settingsEntryAbout": "About Agent Chat",
+  "settingsHostSummaryNone": "Not configured",
+  "settingsAgentsSummaryCount": "{count} discovered",
+  "@settingsAgentsSummaryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAgentsSummaryUnverified": "Verify SSH host first",
+  "settingsStorageSummary": "{chats} chats · {hosts} hosts",
+  "@settingsStorageSummary": {
+    "placeholders": {
+      "chats": {
+        "type": "int"
+      },
+      "hosts": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsManageAllBackends": "Manage all backends & manual setup",
+  "settingsAgentsNeedHostHint": "Verify an SSH host first to automatically discover installed agents or configure one manually.",
+  "settingsGoToHostSetup": "Open SSH host setup",
+  "settingsProtocolGuideTitle": "Supported protocols",
+  "settingsProtocolAcpDesc": "ACP v1 JSON-RPC over stdio (Antigravity, Hermes, OpenClaw, and ACP wrappers).",
+  "settingsProtocolCodexDesc": "Codex CLI JSONL streaming with automatic thread resume.",
+  "settingsProtocolClaudeDesc": "Claude Code stream-json NDJSON streaming with session resume.",
+
+  "themeSystem": "Follow system",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "appearanceDescription": "Choose how Agent Chat looks on this device. System mode adapts automatically.",
+  "languageDescription": "Choose the interface language. Changes apply immediately.",
+
+  "diagnosticsOverviewSection": "Connection status",
+  "diagnosticsTransportLabel": "Transport protocol",
+  "diagnosticsPhaseLabel": "Current phase",
+  "diagnosticsPoolingLabel": "Connection reuse",
+  "diagnosticsPoolingReused": "Active pooled SSH channel",
+  "diagnosticsPoolingFresh": "Direct / idle",
+  "diagnosticsLatencyLabel": "Latest RTT",
+  "diagnosticsLatencyUnknown": "Not measured",
+  "diagnosticsPingAction": "Measure RTT (Ping)",
+  "diagnosticsCopyAction": "Copy sanitized diagnostics",
+  "diagnosticsCopiedSnack": "Sanitized diagnostics copied",
+  "diagnosticsSanitizedNote": "Copied diagnostics exclude passwords, fingerprints, hostnames, and chat messages.",
+  "diagnosticsTailscaleTipsTitle": "Private network tips",
+  "diagnosticsTailscaleTip1": "Ensure Tailscale is active on both this phone and the target computer.",
+  "diagnosticsTailscaleTip2": "If RTT exceeds 250 ms, check whether Tailscale is routing via a DERP relay instead of direct P2P.",
+  "diagnosticsTailscaleTip3": "Switching Wi-Fi/cellular closes idle SSH links safely; tap Reconnect to resume.",
+
+  "storageSummaryTitle": "Local archive",
+  "storageConversationsLabel": "Local conversations",
+  "storageMessagesLabel": "Stored messages",
+  "storageSizeLabel": "Archive size",
+  "storageSavedHostsLabel": "Saved SSH hosts",
+  "storageStatusLabel": "Archive integrity",
+  "storageStatusHealthy": "Healthy (atomic v2)",
+  "storageStatusReadOnly": "Read-only protection active",
+  "storageReadOnlyHint": "Existing archive could not be parsed or is from a newer version. Clearing is disabled to avoid overwriting your original data.",
+  "storageActionsSection": "Management",
+  "storageClearChatsAction": "Clear local chat history",
+  "storageClearChatsSubtitle": "Removes conversations on this device only. Saved hosts remain.",
+  "storageClearChatsConfirmTitle": "Clear all local conversations?",
+  "storageClearChatsConfirmBody": "All local chat history on this device will be permanently removed. Your saved SSH hosts and remote computers are unaffected.",
+  "storageClearChatsDone": "Local chat history cleared",
+  "storageResetPrefsAction": "Reset theme & language",
+  "storageResetPrefsSubtitle": "Restore appearance and language to follow system.",
+  "storageResetPrefsConfirmTitle": "Reset preferences?",
+  "storageResetPrefsConfirmBody": "Appearance and language will return to system defaults.",
+  "storageResetPrefsDone": "Preferences reset to system defaults",
+  "confirmAction": "Confirm",
+
+  "aboutVersionLabel": "Version",
+  "aboutTagline": "Universal cross-platform frontend for private SSH and multi-protocol AI agents.",
+  "aboutSupportedStack": "Transports: SSH (extensible) · Backends: ACP, Codex, Claude Code",
+  "aboutLinksSection": "Documentation & legal",
+  "aboutChangelogTitle": "Release notes",
+  "aboutChangelogSubtitle": "Version history and recent highlights",
+  "aboutPrivacyTitle": "Privacy & security",
+  "aboutPrivacySubtitle": "Credentials, host verification, and local-only storage",
+  "aboutLicensesTitle": "Open-source licenses",
+  "aboutLicensesSubtitle": "Third-party libraries and attributions",
+  "aboutReleaseInfoSection": "Support & compliance",
+  "aboutHomepageLabel": "Homepage",
+  "aboutSupportLabel": "Support",
+  "aboutLegalLabel": "Compliance notice",
+
+  "changelogV030": "Modular universal architecture with SSH connection pooling, Codex/Claude Code/ACP adapters, Codex-aligned swipe drawer, full i18n, and extensible Settings Hub.",
+  "changelogV020": "Added persistent atomic local archive, multi-conversation search/management, safe Markdown preview, and automated QA gates.",
+  "changelogV010": "Initial private Tailscale SSH + ACP v1 streaming chat MVP for Android and iOS.",
+
+  "privacyCardCredTitle": "Memory-only credentials",
+  "privacyCardCredBody": "SSH passwords live only in active memory for the current run. They are never written to disk, logs, diagnostics, or sent to any AI model.",
+  "privacyCardTrustTitle": "Mandatory SHA256 host pinning",
+  "privacyCardTrustBody": "Host keys are checked before authentication. Missing or mismatched fingerprints immediately abort connection without transmitting credentials.",
+  "privacyCardLocalTitle": "Local-only chat history",
+  "privacyCardLocalBody": "Conversations and drafts stay in your device's private application support storage with atomic writes and no background cloud sync.",
+  "privacyCardRenderTitle": "Safe reply rendering",
+  "privacyCardRenderBody": "Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled."
 }

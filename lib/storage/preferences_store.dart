@@ -7,6 +7,7 @@ import '../domain/host_profile.dart';
 class PreferencesStore {
   static const _hostsKey = 'verifiedHosts';
   static const _localeKey = 'appLocale';
+  static const _themeKey = 'themeMode';
 
   Future<Map<String, HostProfile>> loadHosts() async {
     final prefs = await SharedPreferences.getInstance();
@@ -44,6 +45,22 @@ class PreferencesStore {
       await prefs.remove(_localeKey);
     } else {
       await prefs.setString(_localeKey, code);
+    }
+  }
+
+  Future<String?> loadThemeModeCode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_themeKey);
+    if (raw == null || raw.isEmpty) return null;
+    return raw;
+  }
+
+  Future<void> saveThemeModeCode(String? code) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (code == null || code.isEmpty || code == 'system') {
+      await prefs.remove(_themeKey);
+    } else {
+      await prefs.setString(_themeKey, code);
     }
   }
 }

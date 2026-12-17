@@ -1,44 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../domain/agent_profile.dart';
-import '../../domain/host_profile.dart';
-import '../../l10n/app_localizations.dart';
-import '../../state/connection_controller.dart';
-import '../../state/locale_controller.dart';
-import '../theme/app_theme.dart';
+import '../../../domain/agent_profile.dart';
+import '../../../domain/host_profile.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../state/connection_controller.dart';
+import '../../theme/app_theme.dart';
+import '../settings_router.dart';
+import '../settings_widgets.dart';
+import 'agents_backends_page.dart';
 
-class SettingsPage extends StatefulWidget {
+class HostConnectionPage extends StatefulWidget {
   final ConnectionController connection;
-  final LocaleController localeController;
   final bool chatRunning;
   final HostProfile? initialHost;
   final ValueChanged<AgentProfile> onOpenAgent;
 
-  const SettingsPage({
+  const HostConnectionPage({
     super.key,
     required this.connection,
-    required this.localeController,
     required this.chatRunning,
     required this.onOpenAgent,
     this.initialHost,
   });
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
+  State<HostConnectionPage> createState() => _HostConnectionPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _HostConnectionPageState extends State<HostConnectionPage> {
   final _host = TextEditingController();
   final _port = TextEditingController(text: '22');
   final _user = TextEditingController();
   final _pin = TextEditingController();
   final _password = TextEditingController();
-  final _exe = TextEditingController();
-  final _cwd = TextEditingController();
-
-  bool _manualExpanded = false;
-  BackendProtocol _manualProtocol = BackendProtocol.acp;
 
   @override
   void initState() {
@@ -107,30 +102,9 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  void _openManualAgent() {
-    final l10n = AppLocalizations.of(context);
-    final agent = AgentProfile(
-      l10n.customBackendTitle,
-      _exe.text.trim(),
-      _cwd.text.trim(),
-      _manualProtocol.defaultArgs,
-      _manualProtocol,
-    );
-    try {
-      agent.validatePaths();
-    } catch (_) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.stageInvalidAgent)));
-      return;
-    }
-    widget.onOpenAgent(agent);
-    Navigator.of(context).pop();
-  }
-
   @override
   void dispose() {
-    for (final c in [_host, _port, _user, _pin, _password, _exe, _cwd]) {
+    for (final c in [_host, _port, _user, _pin, _password]) {
       c.dispose();
     }
     super.dispose();
@@ -141,7 +115,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.connection, widget.localeController]),
+      listenable: widget.connection,
       builder: (context, _) {
         final conn = widget.connection;
         final valid = _target.isValidEndpoint;
@@ -153,39 +127,49 @@ class _SettingsPageState extends State<SettingsPage> {
             _password.text.isNotEmpty;
 
         return Scaffold(
-          appBar: AppBar(title: Text(l10n.settingsTitle)),
+          appBar: AppBar(title: Text(l10n.settingsEntryHostConnection)),
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
               children: [
                 if (conn.savedHosts.isNotEmpty) ...[
-                  _SectionHeader(title: l10n.savedHostsSection),
-                  for (final host in conn.savedHosts.values)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.dns_outlined,
-                          color: conn.verifiedHost?.hostKey == host.hostKey
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
+                  SettingsSectionGroup(
+                    title: l10n.savedHostsSection,
+                    children: [
+                      for (final host in conn.savedHosts.values)
+                        ListTile(
+                          leading: Icon(
+                            Icons.dns_outlined,
+                            color: conn.verifiedHost?.hostKey == host.hostKey
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
+                          title: Text(host.host),
+                          subtitle: Text('${host.user}:${host.port}'),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.link_off_outlined),
+                            tooltip: l10n.forgetHostTooltip,
+                            onPressed: () => _confirmForgetHost(host),
+                          ),
+                          onTap: () {
+                            conn.invalidateSession(clearHost: true);
+                            setState(() => _applyHostToFields(host));
+                          },
                         ),
-                        title: Text(host.host),
-                        subtitle: Text('${host.user}:${host.port}'),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.link_off_outlined),
-                          tooltip: l10n.forgetHostTooltip,
-                          onPressed: () => _confirmForgetHost(host),
-                        ),
-                        onTap: () {
-                          conn.invalidateSession(clearHost: true);
-                          setState(() => _applyHostToFields(host));
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 12),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                 ],
-                _SectionHeader(title: l10n.configureHostSection),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
+                  child: Text(
+                    l10n.configureHostSection,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
                 Card(
                   margin: EdgeInsets.zero,
                   child: Padding(
@@ -338,166 +322,53 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 if (conn.verifiedHost != null) ...[
                   const SizedBox(height: 18),
-                  _SectionHeader(title: l10n.discoveredAgentsSection),
-                  if (conn.candidates.isEmpty && !conn.busy)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        l10n.noAgentsFoundHint,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  for (final agent in conn.candidates)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: Icon(
-                          _iconForProtocol(agent.protocol),
-                          color: colors.primary,
-                        ),
-                        title: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                agent.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.secondaryContainer,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                protocolDisplayName(l10n, agent.protocol),
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colors.onSecondaryContainer,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          agent.executable,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 12,
+                  SettingsSectionGroup(
+                    title: l10n.discoveredAgentsSection,
+                    children: [
+                      if (conn.candidates.isEmpty && !conn.busy)
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            l10n.noAgentsFoundHint,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        )
+                      else
+                        for (final agent in conn.candidates)
+                          AgentCandidateRow(
+                            agent: agent,
+                            onTap: () {
+                              widget.onOpenAgent(agent);
+                              SettingsRouter.returnToChat(context);
+                            },
+                          ),
+                      ListTile(
+                        key: const Key('openAgentsBackendsFromHost'),
+                        leading: Icon(Icons.tune_rounded, color: colors.primary),
+                        title: Text(l10n.settingsManageAllBackends),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => SettingsRouter.pushPage(
+                          context,
+                          AgentsBackendsPage(
+                            connection: conn,
+                            chatRunning: widget.chatRunning,
+                            onOpenAgent: widget.onOpenAgent,
                           ),
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () {
-                          widget.onOpenAgent(agent);
-                          Navigator.of(context).pop();
-                        },
                       ),
-                    ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const Key('manualBackendToggle'),
-                      onPressed: () =>
-                          setState(() => _manualExpanded = !_manualExpanded),
-                      icon: Icon(
-                        _manualExpanded
-                            ? Icons.expand_less_rounded
-                            : Icons.tune_rounded,
-                      ),
-                      label: Text(l10n.manualBackendToggle),
-                    ),
+                    ],
                   ),
-                  if (_manualExpanded)
-                    Card(
-                      margin: const EdgeInsets.only(top: 4),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              l10n.protocolLabel,
-                              style: Theme.of(context).textTheme.labelMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            SegmentedButton<BackendProtocol>(
-                              segments: [
-                                ButtonSegment(
-                                  value: BackendProtocol.acp,
-                                  label: Text(l10n.protocolAcp),
-                                ),
-                                ButtonSegment(
-                                  value: BackendProtocol.codexJsonl,
-                                  label: Text(l10n.protocolCodex),
-                                ),
-                                ButtonSegment(
-                                  value: BackendProtocol.claudeStreamJson,
-                                  label: Text(l10n.protocolClaude),
-                                ),
-                              ],
-                              selected: {_manualProtocol},
-                              onSelectionChanged: (set) =>
-                                  setState(() => _manualProtocol = set.first),
-                            ),
-                            const SizedBox(height: 10),
-                            _field(_exe, l10n.executablePathLabel),
-                            const SizedBox(height: 10),
-                            _field(_cwd, l10n.workingDirLabel),
-                            const SizedBox(height: 10),
-                            FilledButton.tonal(
-                              onPressed: _openManualAgent,
-                              child: Text(l10n.openChatAction),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                 ],
-                const SizedBox(height: 18),
-                _SectionHeader(title: l10n.appearanceAndLanguageSection),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: SegmentedButton<String>(
-                      key: const Key('languageSelector'),
-                      segments: [
-                        ButtonSegment(
-                          value: 'system',
-                          label: Text(l10n.languageSystem),
-                        ),
-                        ButtonSegment(
-                          value: 'zh',
-                          label: Text(l10n.languageChinese),
-                        ),
-                        ButtonSegment(
-                          value: 'en',
-                          label: Text(l10n.languageEnglish),
-                        ),
-                      ],
-                      selected: {widget.localeController.selectionCode},
-                      onSelectionChanged: (selected) {
-                        widget.localeController.setLocaleCode(selected.first);
-                      },
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    l10n.privacyNotice,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.45,
                     ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  l10n.privacyNotice,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    height: 1.45,
                   ),
                 ),
               ],
@@ -507,12 +378,6 @@ class _SettingsPageState extends State<SettingsPage> {
       },
     );
   }
-
-  IconData _iconForProtocol(BackendProtocol protocol) => switch (protocol) {
-    BackendProtocol.acp => Icons.auto_awesome_rounded,
-    BackendProtocol.codexJsonl => Icons.terminal_rounded,
-    BackendProtocol.claudeStreamJson => Icons.psychology_outlined,
-  };
 
   Widget _field(
     TextEditingController controller,
@@ -532,23 +397,4 @@ class _SettingsPageState extends State<SettingsPage> {
     keyboardType: number ? TextInputType.number : TextInputType.text,
     decoration: InputDecoration(labelText: label),
   );
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  const _SectionHeader({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
 }

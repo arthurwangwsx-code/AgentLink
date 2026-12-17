@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -11,9 +9,11 @@ import 'l10n/app_localizations.dart';
 import 'state/chat_controller.dart';
 import 'state/connection_controller.dart';
 import 'state/locale_controller.dart';
+import 'state/theme_controller.dart';
 import 'ui/chat/chat_page.dart';
 import 'ui/drawer/chat_drawer.dart';
-import 'ui/settings/settings_page.dart';
+import 'ui/settings/settings_registry.dart';
+import 'ui/settings/settings_router.dart';
 import 'ui/shell/edge_drawer_scaffold.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -23,12 +23,16 @@ class AgentChatApp extends StatefulWidget {
   final ConnectionController? connectionController;
   final ChatController? chatController;
   final LocaleController? localeController;
+  final ThemeController? themeController;
+  final SettingsRegistry? settingsRegistry;
 
   const AgentChatApp({
     super.key,
     this.connectionController,
     this.chatController,
     this.localeController,
+    this.themeController,
+    this.settingsRegistry,
   });
 
   @override
@@ -37,9 +41,11 @@ class AgentChatApp extends StatefulWidget {
 
 class _AgentChatAppState extends State<AgentChatApp> {
   late final LocaleController _localeController;
+  late final ThemeController _themeController;
   late final ConnectionController _connectionController;
   late final ChatController _chatController;
   late final bool _ownsLocale;
+  late final bool _ownsTheme;
   late final bool _ownsConnection;
   late final bool _ownsChat;
 
@@ -47,10 +53,12 @@ class _AgentChatAppState extends State<AgentChatApp> {
   void initState() {
     super.initState();
     _ownsLocale = widget.localeController == null;
+    _ownsTheme = widget.themeController == null;
     _ownsConnection = widget.connectionController == null;
     _ownsChat = widget.chatController == null;
 
     _localeController = widget.localeController ?? LocaleController();
+    _themeController = widget.themeController ?? ThemeController();
     _connectionController =
         widget.connectionController ?? ConnectionController();
     _chatController =
@@ -58,12 +66,14 @@ class _AgentChatAppState extends State<AgentChatApp> {
         ChatController(connection: _connectionController);
 
     unawaited(_localeController.load());
+    unawaited(_themeController.load());
   }
 
   @override
   void dispose() {
     if (_ownsChat) _chatController.dispose();
     if (_ownsConnection) _connectionController.dispose();
+    if (_ownsTheme) _themeController.dispose();
     if (_ownsLocale) _localeController.dispose();
     super.dispose();
   }
@@ -71,11 +81,12 @@ class _AgentChatAppState extends State<AgentChatApp> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _localeController,
+      listenable: Listenable.merge([_localeController, _themeController]),
       builder: (context, _) => MaterialApp(
         title: 'Agent Chat',
         debugShowCheckedModeBanner: false,
         locale: _localeController.locale,
+        themeMode: _themeController.themeMode,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -89,6 +100,8 @@ class _AgentChatAppState extends State<AgentChatApp> {
           connection: _connectionController,
           chat: _chatController,
           localeController: _localeController,
+          themeController: _themeController,
+          settingsRegistry: widget.settingsRegistry,
         ),
       ),
     );
@@ -99,12 +112,16 @@ class ChatHome extends StatefulWidget {
   final ConnectionController connection;
   final ChatController chat;
   final LocaleController localeController;
+  final ThemeController themeController;
+  final SettingsRegistry? settingsRegistry;
 
   const ChatHome({
     super.key,
     required this.connection,
     required this.chat,
     required this.localeController,
+    required this.themeController,
+    this.settingsRegistry,
   });
 
   @override
@@ -141,20 +158,28 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     }
   }
 
-  void _openSettings({HostProfile? initialHost}) {
+  SettingsDependencies get _settingsDeps => SettingsDependencies(
+    connection: widget.connection,
+    chat: widget.chat,
+    localeController: widget.localeController,
+    themeController: widget.themeController,
+    onOpenAgent: _handleOpenAgent,
+    onClearedHistory: _input.clear,
+  );
+
+  void _openSettings({
+    SettingsRouteId route = SettingsRouteId.home,
+    HostProfile? initialHost,
+  }) {
     if (widget.chat.running) return;
     FocusScope.of(context).unfocus();
-    final page = SettingsPage(
-      connection: widget.connection,
-      localeController: widget.localeController,
-      chatRunning: widget.chat.running,
+    SettingsRouter.open(
+      context,
+      _settingsDeps,
+      route: route,
       initialHost: initialHost,
-      onOpenAgent: _handleOpenAgent,
+      registry: widget.settingsRegistry,
     );
-    final route = Platform.isIOS
-        ? CupertinoPageRoute<void>(builder: (_) => page)
-        : MaterialPageRoute<void>(builder: (_) => page);
-    Navigator.of(context).push(route);
   }
 
   void _handleOpenAgent(AgentProfile agent) {
@@ -189,10 +214,18 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   Future<void> _handleConnectOrSetup() async {
     if (widget.connection.verifiedHost == null ||
         widget.connection.selectedAgent == null) {
-      _openSettings();
+      _openSettings(route: SettingsRouteId.hostConnection);
       return;
     }
     await widget.chat.connectActiveAgent();
+  }
+
+  void _handleQuickStatusPill() {
+    if (widget.connection.verifiedHost != null) {
+      _openSettings(route: SettingsRouteId.agentsBackends);
+    } else {
+      _openSettings(route: SettingsRouteId.hostConnection);
+    }
   }
 
   @override
@@ -216,15 +249,19 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
             onClose: () => _drawerKey.currentState?.closeDrawer(),
             onNewChat: _handleNewChat,
             onSelectConversation: _handleSelectConversation,
-            onSelectHost: (host) => _openSettings(initialHost: host),
-            onOpenSettings: () => _openSettings(),
+            onSelectHost: (host) => _openSettings(
+              route: SettingsRouteId.hostConnection,
+              initialHost: host,
+            ),
+            onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
           ),
           child: ChatPage(
             connection: widget.connection,
             chat: widget.chat,
             inputController: _input,
             onOpenDrawer: () => _drawerKey.currentState?.openDrawer(),
-            onOpenSettings: () => _openSettings(),
+            onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
+            onOpenQuickConnect: _handleQuickStatusPill,
             onNewChat: _handleNewChat,
             onConnectOrSetup: _handleConnectOrSetup,
           ),

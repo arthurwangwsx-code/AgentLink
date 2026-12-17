@@ -1,0 +1,253 @@
+import 'package:flutter/material.dart';
+
+import '../../core/app_metadata.dart';
+import '../../domain/agent_profile.dart';
+import '../../domain/host_profile.dart';
+import '../../l10n/app_localizations.dart';
+import '../../state/chat_controller.dart';
+import '../../state/connection_controller.dart';
+import '../../state/locale_controller.dart';
+import '../../state/theme_controller.dart';
+import '../theme/app_theme.dart';
+import 'pages/about_page.dart';
+import 'pages/agents_backends_page.dart';
+import 'pages/appearance_page.dart';
+import 'pages/data_storage_page.dart';
+import 'pages/host_connection_page.dart';
+import 'pages/language_page.dart';
+import 'pages/network_diagnostics_page.dart';
+import 'settings_router.dart';
+
+enum SettingsRouteId {
+  home,
+  hostConnection,
+  agentsBackends,
+  networkDiagnostics,
+  appearance,
+  language,
+  dataStorage,
+  about,
+}
+
+class SettingsDependencies {
+  final ConnectionController connection;
+  final ChatController chat;
+  final LocaleController localeController;
+  final ThemeController themeController;
+  final ValueChanged<AgentProfile> onOpenAgent;
+  final VoidCallback? onClearedHistory;
+
+  const SettingsDependencies({
+    required this.connection,
+    required this.chat,
+    required this.localeController,
+    required this.themeController,
+    required this.onOpenAgent,
+    this.onClearedHistory,
+  });
+}
+
+class SettingsEntrySpec {
+  final String id;
+  final SettingsRouteId? routeId;
+  final IconData icon;
+  final Color? iconColor;
+  final String Function(AppLocalizations l10n) titleBuilder;
+  final String? Function(
+    BuildContext context,
+    AppLocalizations l10n,
+    SettingsDependencies deps,
+  )?
+  subtitleBuilder;
+  final Widget? Function(BuildContext context, SettingsDependencies deps)?
+  trailingBadgeBuilder;
+  final bool Function(SettingsDependencies deps)? isVisible;
+  final Widget Function(
+    BuildContext context,
+    SettingsDependencies deps, {
+    HostProfile? initialHost,
+  })
+  pageBuilder;
+
+  const SettingsEntrySpec({
+    required this.id,
+    this.routeId,
+    required this.icon,
+    this.iconColor,
+    required this.titleBuilder,
+    this.subtitleBuilder,
+    this.trailingBadgeBuilder,
+    this.isVisible,
+    required this.pageBuilder,
+  });
+}
+
+class SettingsSectionSpec {
+  final String id;
+  final String Function(AppLocalizations l10n) titleBuilder;
+  final List<SettingsEntrySpec> entries;
+
+  const SettingsSectionSpec({
+    required this.id,
+    required this.titleBuilder,
+    required this.entries,
+  });
+}
+
+class SettingsRegistry {
+  final List<SettingsSectionSpec> sections;
+
+  const SettingsRegistry(this.sections);
+
+  factory SettingsRegistry.standard({
+    List<SettingsSectionSpec> extraSections = const [],
+  }) {
+    return SettingsRegistry([
+      SettingsSectionSpec(
+        id: 'connections',
+        titleBuilder: (l10n) => l10n.settingsGroupConnections,
+        entries: [
+          SettingsEntrySpec(
+            id: 'hostConnection',
+            routeId: SettingsRouteId.hostConnection,
+            icon: Icons.dns_outlined,
+            titleBuilder: (l10n) => l10n.settingsEntryHostConnection,
+            subtitleBuilder: (_, l10n, deps) {
+              final host = deps.connection.verifiedHost;
+              if (host != null) return '${host.user}@${host.host}';
+              if (deps.connection.savedHosts.isNotEmpty) {
+                return deps.connection.savedHosts.values.first.host;
+              }
+              return l10n.settingsHostSummaryNone;
+            },
+            pageBuilder: (_, deps, {initialHost}) => HostConnectionPage(
+              connection: deps.connection,
+              chatRunning: deps.chat.running,
+              initialHost: initialHost,
+              onOpenAgent: deps.onOpenAgent,
+            ),
+          ),
+          SettingsEntrySpec(
+            id: 'agentsBackends',
+            routeId: SettingsRouteId.agentsBackends,
+            icon: Icons.auto_awesome_outlined,
+            titleBuilder: (l10n) => l10n.settingsEntryAgentsBackends,
+            subtitleBuilder: (_, l10n, deps) {
+              final selected = deps.connection.selectedAgent;
+              if (selected != null) {
+                return '${selected.title} · ${protocolDisplayName(l10n, selected.protocol)}';
+              }
+              if (deps.connection.verifiedHost == null) {
+                return l10n.settingsAgentsSummaryUnverified;
+              }
+              return l10n.settingsAgentsSummaryCount(
+                deps.connection.candidates.length,
+              );
+            },
+            pageBuilder: (context, deps, {initialHost}) => AgentsBackendsPage(
+              connection: deps.connection,
+              chatRunning: deps.chat.running,
+              onOpenAgent: deps.onOpenAgent,
+              onOpenHostSetup: () => SettingsRouter.open(
+                context,
+                deps,
+                route: SettingsRouteId.hostConnection,
+              ),
+            ),
+          ),
+          SettingsEntrySpec(
+            id: 'diagnostics',
+            routeId: SettingsRouteId.networkDiagnostics,
+            icon: Icons.speed_rounded,
+            titleBuilder: (l10n) => l10n.settingsEntryDiagnostics,
+            subtitleBuilder: (_, l10n, deps) {
+              final latency = deps.connection.latency;
+              final stage = explainStage(l10n, deps.connection.statusStage);
+              if (latency == null) return stage;
+              return '$stage · ${l10n.latencyMs(latency.rttMs)}';
+            },
+            pageBuilder: (_, deps, {initialHost}) =>
+                NetworkDiagnosticsPage(connection: deps.connection),
+          ),
+        ],
+      ),
+      SettingsSectionSpec(
+        id: 'preferences',
+        titleBuilder: (l10n) => l10n.settingsGroupPreferences,
+        entries: [
+          SettingsEntrySpec(
+            id: 'appearance',
+            routeId: SettingsRouteId.appearance,
+            icon: Icons.palette_outlined,
+            titleBuilder: (l10n) => l10n.settingsEntryAppearance,
+            subtitleBuilder: (_, l10n, deps) => switch (deps
+                .themeController
+                .selectionCode) {
+              'light' => l10n.themeLight,
+              'dark' => l10n.themeDark,
+              _ => l10n.themeSystem,
+            },
+            pageBuilder: (_, deps, {initialHost}) =>
+                AppearancePage(themeController: deps.themeController),
+          ),
+          SettingsEntrySpec(
+            id: 'language',
+            routeId: SettingsRouteId.language,
+            icon: Icons.translate_rounded,
+            titleBuilder: (l10n) => l10n.settingsEntryLanguage,
+            subtitleBuilder: (_, l10n, deps) => switch (deps
+                .localeController
+                .selectionCode) {
+              'zh' => l10n.languageChinese,
+              'en' => l10n.languageEnglish,
+              _ => l10n.languageSystem,
+            },
+            pageBuilder: (_, deps, {initialHost}) =>
+                LanguagePage(localeController: deps.localeController),
+          ),
+          SettingsEntrySpec(
+            id: 'dataStorage',
+            routeId: SettingsRouteId.dataStorage,
+            icon: Icons.storage_rounded,
+            titleBuilder: (l10n) => l10n.settingsEntryDataStorage,
+            subtitleBuilder: (_, l10n, deps) => l10n.settingsStorageSummary(
+              deps.chat.conversations.length,
+              deps.connection.savedHosts.length,
+            ),
+            pageBuilder: (_, deps, {initialHost}) => DataStoragePage(
+              chat: deps.chat,
+              connection: deps.connection,
+              localeController: deps.localeController,
+              themeController: deps.themeController,
+              onClearedHistory: deps.onClearedHistory,
+            ),
+          ),
+        ],
+      ),
+      SettingsSectionSpec(
+        id: 'about',
+        titleBuilder: (l10n) => l10n.settingsGroupAbout,
+        entries: [
+          SettingsEntrySpec(
+            id: 'about',
+            routeId: SettingsRouteId.about,
+            icon: Icons.info_outline_rounded,
+            titleBuilder: (l10n) => l10n.settingsEntryAbout,
+            subtitleBuilder: (_, _, _) => AppMetadata.fullVersion,
+            pageBuilder: (_, _, {initialHost}) => const AboutPage(),
+          ),
+        ],
+      ),
+      ...extraSections,
+    ]);
+  }
+
+  SettingsEntrySpec? findByRoute(SettingsRouteId routeId) {
+    for (final section in sections) {
+      for (final entry in section.entries) {
+        if (entry.routeId == routeId) return entry;
+      }
+    }
+    return null;
+  }
+}

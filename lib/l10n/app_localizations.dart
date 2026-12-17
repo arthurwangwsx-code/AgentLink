@@ -113,7 +113,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Connections & Settings'**
+  /// **'Settings'**
   String get settingsTitle;
 
   /// No description provided for @hostsAndChats.
@@ -605,7 +605,7 @@ abstract class AppLocalizations {
   /// No description provided for @stageDefault.
   ///
   /// In en, this message translates to:
-  /// **'Connection incomplete. Check Connections & Settings.'**
+  /// **'Connection incomplete. Check Settings.'**
   String get stageDefault;
 
   /// No description provided for @recentChatsHeader.
@@ -631,6 +631,534 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Host: {host}'**
   String currentHostLabel(String host);
+
+  /// No description provided for @settingsGroupConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'Connections & Agents'**
+  String get settingsGroupConnections;
+
+  /// No description provided for @settingsGroupPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get settingsGroupPreferences;
+
+  /// No description provided for @settingsGroupAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About & Legal'**
+  String get settingsGroupAbout;
+
+  /// No description provided for @settingsEntryHostConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH Hosts & Connection'**
+  String get settingsEntryHostConnection;
+
+  /// No description provided for @settingsEntryAgentsBackends.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents & Backends'**
+  String get settingsEntryAgentsBackends;
+
+  /// No description provided for @settingsEntryDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Network & Diagnostics'**
+  String get settingsEntryDiagnostics;
+
+  /// No description provided for @settingsEntryAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsEntryAppearance;
+
+  /// No description provided for @settingsEntryLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsEntryLanguage;
+
+  /// No description provided for @settingsEntryDataStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Data & Storage'**
+  String get settingsEntryDataStorage;
+
+  /// No description provided for @settingsEntryAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About Agent Chat'**
+  String get settingsEntryAbout;
+
+  /// No description provided for @settingsHostSummaryNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not configured'**
+  String get settingsHostSummaryNone;
+
+  /// No description provided for @settingsAgentsSummaryCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} discovered'**
+  String settingsAgentsSummaryCount(int count);
+
+  /// No description provided for @settingsAgentsSummaryUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify SSH host first'**
+  String get settingsAgentsSummaryUnverified;
+
+  /// No description provided for @settingsStorageSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{chats} chats · {hosts} hosts'**
+  String settingsStorageSummary(int chats, int hosts);
+
+  /// No description provided for @settingsManageAllBackends.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage all backends & manual setup'**
+  String get settingsManageAllBackends;
+
+  /// No description provided for @settingsAgentsNeedHostHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify an SSH host first to automatically discover installed agents or configure one manually.'**
+  String get settingsAgentsNeedHostHint;
+
+  /// No description provided for @settingsGoToHostSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Open SSH host setup'**
+  String get settingsGoToHostSetup;
+
+  /// No description provided for @settingsProtocolGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Supported protocols'**
+  String get settingsProtocolGuideTitle;
+
+  /// No description provided for @settingsProtocolAcpDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'ACP v1 JSON-RPC over stdio (Antigravity, Hermes, OpenClaw, and ACP wrappers).'**
+  String get settingsProtocolAcpDesc;
+
+  /// No description provided for @settingsProtocolCodexDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex CLI JSONL streaming with automatic thread resume.'**
+  String get settingsProtocolCodexDesc;
+
+  /// No description provided for @settingsProtocolClaudeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Claude Code stream-json NDJSON streaming with session resume.'**
+  String get settingsProtocolClaudeDesc;
+
+  /// No description provided for @themeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow system'**
+  String get themeSystem;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @appearanceDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how Agent Chat looks on this device. System mode adapts automatically.'**
+  String get appearanceDescription;
+
+  /// No description provided for @languageDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the interface language. Changes apply immediately.'**
+  String get languageDescription;
+
+  /// No description provided for @diagnosticsOverviewSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection status'**
+  String get diagnosticsOverviewSection;
+
+  /// No description provided for @diagnosticsTransportLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport protocol'**
+  String get diagnosticsTransportLabel;
+
+  /// No description provided for @diagnosticsPhaseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current phase'**
+  String get diagnosticsPhaseLabel;
+
+  /// No description provided for @diagnosticsPoolingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection reuse'**
+  String get diagnosticsPoolingLabel;
+
+  /// No description provided for @diagnosticsPoolingReused.
+  ///
+  /// In en, this message translates to:
+  /// **'Active pooled SSH channel'**
+  String get diagnosticsPoolingReused;
+
+  /// No description provided for @diagnosticsPoolingFresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct / idle'**
+  String get diagnosticsPoolingFresh;
+
+  /// No description provided for @diagnosticsLatencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest RTT'**
+  String get diagnosticsLatencyLabel;
+
+  /// No description provided for @diagnosticsLatencyUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Not measured'**
+  String get diagnosticsLatencyUnknown;
+
+  /// No description provided for @diagnosticsPingAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure RTT (Ping)'**
+  String get diagnosticsPingAction;
+
+  /// No description provided for @diagnosticsCopyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy sanitized diagnostics'**
+  String get diagnosticsCopyAction;
+
+  /// No description provided for @diagnosticsCopiedSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'Sanitized diagnostics copied'**
+  String get diagnosticsCopiedSnack;
+
+  /// No description provided for @diagnosticsSanitizedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied diagnostics exclude passwords, fingerprints, hostnames, and chat messages.'**
+  String get diagnosticsSanitizedNote;
+
+  /// No description provided for @diagnosticsTailscaleTipsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Private network tips'**
+  String get diagnosticsTailscaleTipsTitle;
+
+  /// No description provided for @diagnosticsTailscaleTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ensure Tailscale is active on both this phone and the target computer.'**
+  String get diagnosticsTailscaleTip1;
+
+  /// No description provided for @diagnosticsTailscaleTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'If RTT exceeds 250 ms, check whether Tailscale is routing via a DERP relay instead of direct P2P.'**
+  String get diagnosticsTailscaleTip2;
+
+  /// No description provided for @diagnosticsTailscaleTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching Wi-Fi/cellular closes idle SSH links safely; tap Reconnect to resume.'**
+  String get diagnosticsTailscaleTip3;
+
+  /// No description provided for @storageSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local archive'**
+  String get storageSummaryTitle;
+
+  /// No description provided for @storageConversationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Local conversations'**
+  String get storageConversationsLabel;
+
+  /// No description provided for @storageMessagesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored messages'**
+  String get storageMessagesLabel;
+
+  /// No description provided for @storageSizeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive size'**
+  String get storageSizeLabel;
+
+  /// No description provided for @storageSavedHostsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved SSH hosts'**
+  String get storageSavedHostsLabel;
+
+  /// No description provided for @storageStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive integrity'**
+  String get storageStatusLabel;
+
+  /// No description provided for @storageStatusHealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'Healthy (atomic v2)'**
+  String get storageStatusHealthy;
+
+  /// No description provided for @storageStatusReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only protection active'**
+  String get storageStatusReadOnly;
+
+  /// No description provided for @storageReadOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing archive could not be parsed or is from a newer version. Clearing is disabled to avoid overwriting your original data.'**
+  String get storageReadOnlyHint;
+
+  /// No description provided for @storageActionsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Management'**
+  String get storageActionsSection;
+
+  /// No description provided for @storageClearChatsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear local chat history'**
+  String get storageClearChatsAction;
+
+  /// No description provided for @storageClearChatsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes conversations on this device only. Saved hosts remain.'**
+  String get storageClearChatsSubtitle;
+
+  /// No description provided for @storageClearChatsConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all local conversations?'**
+  String get storageClearChatsConfirmTitle;
+
+  /// No description provided for @storageClearChatsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All local chat history on this device will be permanently removed. Your saved SSH hosts and remote computers are unaffected.'**
+  String get storageClearChatsConfirmBody;
+
+  /// No description provided for @storageClearChatsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Local chat history cleared'**
+  String get storageClearChatsDone;
+
+  /// No description provided for @storageResetPrefsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset theme & language'**
+  String get storageResetPrefsAction;
+
+  /// No description provided for @storageResetPrefsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore appearance and language to follow system.'**
+  String get storageResetPrefsSubtitle;
+
+  /// No description provided for @storageResetPrefsConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset preferences?'**
+  String get storageResetPrefsConfirmTitle;
+
+  /// No description provided for @storageResetPrefsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance and language will return to system defaults.'**
+  String get storageResetPrefsConfirmBody;
+
+  /// No description provided for @storageResetPrefsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences reset to system defaults'**
+  String get storageResetPrefsDone;
+
+  /// No description provided for @confirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get confirmAction;
+
+  /// No description provided for @aboutVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get aboutVersionLabel;
+
+  /// No description provided for @aboutTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Universal cross-platform frontend for private SSH and multi-protocol AI agents.'**
+  String get aboutTagline;
+
+  /// No description provided for @aboutSupportedStack.
+  ///
+  /// In en, this message translates to:
+  /// **'Transports: SSH (extensible) · Backends: ACP, Codex, Claude Code'**
+  String get aboutSupportedStack;
+
+  /// No description provided for @aboutLinksSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Documentation & legal'**
+  String get aboutLinksSection;
+
+  /// No description provided for @aboutChangelogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Release notes'**
+  String get aboutChangelogTitle;
+
+  /// No description provided for @aboutChangelogSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Version history and recent highlights'**
+  String get aboutChangelogSubtitle;
+
+  /// No description provided for @aboutPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & security'**
+  String get aboutPrivacyTitle;
+
+  /// No description provided for @aboutPrivacySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials, host verification, and local-only storage'**
+  String get aboutPrivacySubtitle;
+
+  /// No description provided for @aboutLicensesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open-source licenses'**
+  String get aboutLicensesTitle;
+
+  /// No description provided for @aboutLicensesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Third-party libraries and attributions'**
+  String get aboutLicensesSubtitle;
+
+  /// No description provided for @aboutReleaseInfoSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Support & compliance'**
+  String get aboutReleaseInfoSection;
+
+  /// No description provided for @aboutHomepageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Homepage'**
+  String get aboutHomepageLabel;
+
+  /// No description provided for @aboutSupportLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Support'**
+  String get aboutSupportLabel;
+
+  /// No description provided for @aboutLegalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Compliance notice'**
+  String get aboutLegalLabel;
+
+  /// No description provided for @changelogV030.
+  ///
+  /// In en, this message translates to:
+  /// **'Modular universal architecture with SSH connection pooling, Codex/Claude Code/ACP adapters, Codex-aligned swipe drawer, full i18n, and extensible Settings Hub.'**
+  String get changelogV030;
+
+  /// No description provided for @changelogV020.
+  ///
+  /// In en, this message translates to:
+  /// **'Added persistent atomic local archive, multi-conversation search/management, safe Markdown preview, and automated QA gates.'**
+  String get changelogV020;
+
+  /// No description provided for @changelogV010.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial private Tailscale SSH + ACP v1 streaming chat MVP for Android and iOS.'**
+  String get changelogV010;
+
+  /// No description provided for @privacyCardCredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory-only credentials'**
+  String get privacyCardCredTitle;
+
+  /// No description provided for @privacyCardCredBody.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH passwords live only in active memory for the current run. They are never written to disk, logs, diagnostics, or sent to any AI model.'**
+  String get privacyCardCredBody;
+
+  /// No description provided for @privacyCardTrustTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mandatory SHA256 host pinning'**
+  String get privacyCardTrustTitle;
+
+  /// No description provided for @privacyCardTrustBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Host keys are checked before authentication. Missing or mismatched fingerprints immediately abort connection without transmitting credentials.'**
+  String get privacyCardTrustBody;
+
+  /// No description provided for @privacyCardLocalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local-only chat history'**
+  String get privacyCardLocalTitle;
+
+  /// No description provided for @privacyCardLocalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations and drafts stay in your device\'s private application support storage with atomic writes and no background cloud sync.'**
+  String get privacyCardLocalBody;
+
+  /// No description provided for @privacyCardRenderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe reply rendering'**
+  String get privacyCardRenderTitle;
+
+  /// No description provided for @privacyCardRenderBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled.'**
+  String get privacyCardRenderBody;
 }
 
 class _AppLocalizationsDelegate

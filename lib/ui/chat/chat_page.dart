@@ -14,6 +14,7 @@ class ChatPage extends StatefulWidget {
   final TextEditingController inputController;
   final VoidCallback onOpenDrawer;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenQuickConnect;
   final VoidCallback onNewChat;
   final VoidCallback onConnectOrSetup;
 
@@ -24,6 +25,7 @@ class ChatPage extends StatefulWidget {
     required this.inputController,
     required this.onOpenDrawer,
     required this.onOpenSettings,
+    this.onOpenQuickConnect,
     required this.onNewChat,
     required this.onConnectOrSetup,
   });
@@ -110,7 +112,9 @@ class _ChatPageState extends State<ChatPage> {
         title: InkWell(
           key: const Key('agentStatusPill'),
           borderRadius: BorderRadius.circular(20),
-          onTap: chat.running ? null : widget.onOpenSettings,
+          onTap: chat.running
+              ? null
+              : (widget.onOpenQuickConnect ?? widget.onOpenSettings),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(

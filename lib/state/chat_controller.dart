@@ -11,6 +11,22 @@ import '../domain/host_profile.dart';
 import '../storage/archive_store.dart';
 import 'connection_controller.dart';
 
+class ArchiveStats {
+  final int conversationCount;
+  final int messageCount;
+  final int archiveBytes;
+  final int maxBytes;
+  final bool readOnlyProtected;
+
+  const ArchiveStats({
+    required this.conversationCount,
+    required this.messageCount,
+    required this.archiveBytes,
+    required this.maxBytes,
+    required this.readOnlyProtected,
+  });
+}
+
 class ChatController extends ChangeNotifier {
   final ConnectionController connection;
   final Map<String, ConversationRecord> conversations = {};
@@ -147,6 +163,58 @@ class ChatController extends ChangeNotifier {
     }
     persistNow();
     notifyListeners();
+  }
+
+  Future<ArchiveStats> readStorageStats() async {
+    final msgCount = conversations.values.fold<int>(
+      0,
+      (sum, c) => sum + c.entries.length,
+    );
+    var bytes = 0;
+    final store = _archive;
+    if (store != null) {
+      try {
+        if (await store.file.exists()) {
+          bytes = await store.file.length();
+        }
+      } catch (_) {}
+    }
+    return ArchiveStats(
+      conversationCount: conversations.length,
+      messageCount: msgCount,
+      archiveBytes: bytes,
+      maxBytes: ArchiveStore.maximumBytes,
+      readOnlyProtected: store?.readOnly ?? false,
+    );
+  }
+
+  /// Clears all local conversations on this device without touching saved hosts.
+  /// Returns `false` if the local archive is in read-only protection mode.
+  Future<bool> clearAllConversations() async {
+    if (running) return false;
+    final store = _archive;
+    if (store != null && store.readOnly) {
+      return false;
+    }
+    conversations.clear();
+    activeId = '';
+    streamingText.value = '';
+    connection.clearSelectedAgent();
+    notifyListeners();
+    if (store != null) {
+      try {
+        await store.write(<String, dynamic>{
+          'version': ArchiveStore.currentVersion,
+          'selected': '',
+          'chats': <String, dynamic>{},
+        });
+      } catch (_) {
+        archiveIssue = true;
+        notifyListeners();
+        return false;
+      }
+    }
+    return true;
   }
 
   void scheduleDraftSave(String draft) {

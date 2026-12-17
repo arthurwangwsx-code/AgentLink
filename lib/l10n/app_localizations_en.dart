@@ -16,7 +16,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatsTab => 'Chats';
 
   @override
-  String get settingsTitle => 'Connections & Settings';
+  String get settingsTitle => 'Settings';
 
   @override
   String get hostsAndChats => 'Hosts & chats';
@@ -280,8 +280,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stageUnconfirmed => 'Result unconfirmed; nothing was resent.';
 
   @override
-  String get stageDefault =>
-      'Connection incomplete. Check Connections & Settings.';
+  String get stageDefault => 'Connection incomplete. Check Settings.';
 
   @override
   String get recentChatsHeader => 'Recent chats';
@@ -296,4 +295,297 @@ class AppLocalizationsEn extends AppLocalizations {
   String currentHostLabel(String host) {
     return 'Host: $host';
   }
+
+  @override
+  String get settingsGroupConnections => 'Connections & Agents';
+
+  @override
+  String get settingsGroupPreferences => 'Preferences';
+
+  @override
+  String get settingsGroupAbout => 'About & Legal';
+
+  @override
+  String get settingsEntryHostConnection => 'SSH Hosts & Connection';
+
+  @override
+  String get settingsEntryAgentsBackends => 'Agents & Backends';
+
+  @override
+  String get settingsEntryDiagnostics => 'Network & Diagnostics';
+
+  @override
+  String get settingsEntryAppearance => 'Appearance';
+
+  @override
+  String get settingsEntryLanguage => 'Language';
+
+  @override
+  String get settingsEntryDataStorage => 'Data & Storage';
+
+  @override
+  String get settingsEntryAbout => 'About Agent Chat';
+
+  @override
+  String get settingsHostSummaryNone => 'Not configured';
+
+  @override
+  String settingsAgentsSummaryCount(int count) {
+    return '$count discovered';
+  }
+
+  @override
+  String get settingsAgentsSummaryUnverified => 'Verify SSH host first';
+
+  @override
+  String settingsStorageSummary(int chats, int hosts) {
+    return '$chats chats · $hosts hosts';
+  }
+
+  @override
+  String get settingsManageAllBackends => 'Manage all backends & manual setup';
+
+  @override
+  String get settingsAgentsNeedHostHint =>
+      'Verify an SSH host first to automatically discover installed agents or configure one manually.';
+
+  @override
+  String get settingsGoToHostSetup => 'Open SSH host setup';
+
+  @override
+  String get settingsProtocolGuideTitle => 'Supported protocols';
+
+  @override
+  String get settingsProtocolAcpDesc =>
+      'ACP v1 JSON-RPC over stdio (Antigravity, Hermes, OpenClaw, and ACP wrappers).';
+
+  @override
+  String get settingsProtocolCodexDesc =>
+      'Codex CLI JSONL streaming with automatic thread resume.';
+
+  @override
+  String get settingsProtocolClaudeDesc =>
+      'Claude Code stream-json NDJSON streaming with session resume.';
+
+  @override
+  String get themeSystem => 'Follow system';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get appearanceDescription =>
+      'Choose how Agent Chat looks on this device. System mode adapts automatically.';
+
+  @override
+  String get languageDescription =>
+      'Choose the interface language. Changes apply immediately.';
+
+  @override
+  String get diagnosticsOverviewSection => 'Connection status';
+
+  @override
+  String get diagnosticsTransportLabel => 'Transport protocol';
+
+  @override
+  String get diagnosticsPhaseLabel => 'Current phase';
+
+  @override
+  String get diagnosticsPoolingLabel => 'Connection reuse';
+
+  @override
+  String get diagnosticsPoolingReused => 'Active pooled SSH channel';
+
+  @override
+  String get diagnosticsPoolingFresh => 'Direct / idle';
+
+  @override
+  String get diagnosticsLatencyLabel => 'Latest RTT';
+
+  @override
+  String get diagnosticsLatencyUnknown => 'Not measured';
+
+  @override
+  String get diagnosticsPingAction => 'Measure RTT (Ping)';
+
+  @override
+  String get diagnosticsCopyAction => 'Copy sanitized diagnostics';
+
+  @override
+  String get diagnosticsCopiedSnack => 'Sanitized diagnostics copied';
+
+  @override
+  String get diagnosticsSanitizedNote =>
+      'Copied diagnostics exclude passwords, fingerprints, hostnames, and chat messages.';
+
+  @override
+  String get diagnosticsTailscaleTipsTitle => 'Private network tips';
+
+  @override
+  String get diagnosticsTailscaleTip1 =>
+      'Ensure Tailscale is active on both this phone and the target computer.';
+
+  @override
+  String get diagnosticsTailscaleTip2 =>
+      'If RTT exceeds 250 ms, check whether Tailscale is routing via a DERP relay instead of direct P2P.';
+
+  @override
+  String get diagnosticsTailscaleTip3 =>
+      'Switching Wi-Fi/cellular closes idle SSH links safely; tap Reconnect to resume.';
+
+  @override
+  String get storageSummaryTitle => 'Local archive';
+
+  @override
+  String get storageConversationsLabel => 'Local conversations';
+
+  @override
+  String get storageMessagesLabel => 'Stored messages';
+
+  @override
+  String get storageSizeLabel => 'Archive size';
+
+  @override
+  String get storageSavedHostsLabel => 'Saved SSH hosts';
+
+  @override
+  String get storageStatusLabel => 'Archive integrity';
+
+  @override
+  String get storageStatusHealthy => 'Healthy (atomic v2)';
+
+  @override
+  String get storageStatusReadOnly => 'Read-only protection active';
+
+  @override
+  String get storageReadOnlyHint =>
+      'Existing archive could not be parsed or is from a newer version. Clearing is disabled to avoid overwriting your original data.';
+
+  @override
+  String get storageActionsSection => 'Management';
+
+  @override
+  String get storageClearChatsAction => 'Clear local chat history';
+
+  @override
+  String get storageClearChatsSubtitle =>
+      'Removes conversations on this device only. Saved hosts remain.';
+
+  @override
+  String get storageClearChatsConfirmTitle => 'Clear all local conversations?';
+
+  @override
+  String get storageClearChatsConfirmBody =>
+      'All local chat history on this device will be permanently removed. Your saved SSH hosts and remote computers are unaffected.';
+
+  @override
+  String get storageClearChatsDone => 'Local chat history cleared';
+
+  @override
+  String get storageResetPrefsAction => 'Reset theme & language';
+
+  @override
+  String get storageResetPrefsSubtitle =>
+      'Restore appearance and language to follow system.';
+
+  @override
+  String get storageResetPrefsConfirmTitle => 'Reset preferences?';
+
+  @override
+  String get storageResetPrefsConfirmBody =>
+      'Appearance and language will return to system defaults.';
+
+  @override
+  String get storageResetPrefsDone => 'Preferences reset to system defaults';
+
+  @override
+  String get confirmAction => 'Confirm';
+
+  @override
+  String get aboutVersionLabel => 'Version';
+
+  @override
+  String get aboutTagline =>
+      'Universal cross-platform frontend for private SSH and multi-protocol AI agents.';
+
+  @override
+  String get aboutSupportedStack =>
+      'Transports: SSH (extensible) · Backends: ACP, Codex, Claude Code';
+
+  @override
+  String get aboutLinksSection => 'Documentation & legal';
+
+  @override
+  String get aboutChangelogTitle => 'Release notes';
+
+  @override
+  String get aboutChangelogSubtitle => 'Version history and recent highlights';
+
+  @override
+  String get aboutPrivacyTitle => 'Privacy & security';
+
+  @override
+  String get aboutPrivacySubtitle =>
+      'Credentials, host verification, and local-only storage';
+
+  @override
+  String get aboutLicensesTitle => 'Open-source licenses';
+
+  @override
+  String get aboutLicensesSubtitle => 'Third-party libraries and attributions';
+
+  @override
+  String get aboutReleaseInfoSection => 'Support & compliance';
+
+  @override
+  String get aboutHomepageLabel => 'Homepage';
+
+  @override
+  String get aboutSupportLabel => 'Support';
+
+  @override
+  String get aboutLegalLabel => 'Compliance notice';
+
+  @override
+  String get changelogV030 =>
+      'Modular universal architecture with SSH connection pooling, Codex/Claude Code/ACP adapters, Codex-aligned swipe drawer, full i18n, and extensible Settings Hub.';
+
+  @override
+  String get changelogV020 =>
+      'Added persistent atomic local archive, multi-conversation search/management, safe Markdown preview, and automated QA gates.';
+
+  @override
+  String get changelogV010 =>
+      'Initial private Tailscale SSH + ACP v1 streaming chat MVP for Android and iOS.';
+
+  @override
+  String get privacyCardCredTitle => 'Memory-only credentials';
+
+  @override
+  String get privacyCardCredBody =>
+      'SSH passwords live only in active memory for the current run. They are never written to disk, logs, diagnostics, or sent to any AI model.';
+
+  @override
+  String get privacyCardTrustTitle => 'Mandatory SHA256 host pinning';
+
+  @override
+  String get privacyCardTrustBody =>
+      'Host keys are checked before authentication. Missing or mismatched fingerprints immediately abort connection without transmitting credentials.';
+
+  @override
+  String get privacyCardLocalTitle => 'Local-only chat history';
+
+  @override
+  String get privacyCardLocalBody =>
+      'Conversations and drafts stay in your device\'s private application support storage with atomic writes and no background cloud sync.';
+
+  @override
+  String get privacyCardRenderTitle => 'Safe reply rendering';
+
+  @override
+  String get privacyCardRenderBody =>
+      'Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled.';
 }
