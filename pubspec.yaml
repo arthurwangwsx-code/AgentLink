@@ -1,5 +1,5 @@
 name: agent_chat_flutter
-description: "A new Flutter project."
+description: "Private SSH and ACP agent chat for iOS and Android."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  dartssh2: 4.5.0
+  shared_preferences: ^2.5.4
 
 dev_dependencies:
   flutter_test:

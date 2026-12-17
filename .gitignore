@@ -1,3 +1,12 @@
+.idea/
+*.iml
+.dart_tool/
+.flutter-plugins*
+.build/
+build/
+ios/Pods/
+ios/Flutter/ephemeral/
+android/.gradle/
 .env
 .env.*
 !.env.example
