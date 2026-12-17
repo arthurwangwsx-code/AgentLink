@@ -66,7 +66,7 @@ import UserNotifications
       case "sound":
         let args = call.arguments as? [String: Any]
         if let cue = args?["cue"] as? String {
-          self?.playSound(cue: cue, registrar: engineBridge.applicationRegistrar)
+          self?.playSound(cue: cue)
         }
         result(nil)
       default:
@@ -114,7 +114,8 @@ import UserNotifications
               result(granted ? "granted" : "permanentlyDenied")
             }
           }
-        } else if kind == "microphone" {
+        } else if kind == "microphone",
+                  Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil {
           AVAudioSession.sharedInstance().requestRecordPermission { granted in
             DispatchQueue.main.async {
               result(granted ? "granted" : "permanentlyDenied")
@@ -155,12 +156,12 @@ import UserNotifications
     }
   }
 
-  private func playSound(cue: String, registrar: FlutterPluginRegistrar) {
+  private func playSound(cue: String) {
     if let sid = soundIds[cue] {
       AudioServicesPlaySystemSound(sid)
       return
     }
-    let key = registrar.lookupKey(forAsset: "assets/sounds/\(cue).wav")
+    let key = FlutterDartProject.lookupKey(forAsset: "assets/sounds/\(cue).wav")
     if let path = Bundle.main.path(forResource: key, ofType: nil) {
       let url = URL(fileURLWithPath: path) as CFURL
       var sid: SystemSoundID = 0
