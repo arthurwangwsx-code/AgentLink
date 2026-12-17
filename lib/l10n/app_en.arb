@@ -677,5 +677,8 @@
   "permAllowMicrophone": "Allow microphone",
   "permStatusEnabled": "Enabled",
   "permStatusDisabled": "Not enabled",
-  "openLinkExternalAction": "Open in browser"
+  "openLinkExternalAction": "Open in browser",
+  "credentialSavedTag": "Credentials saved",
+  "credentialNotSavedTag": "Password not saved",
+  "quickReconnectTooltip": "Reconnect now"
 }

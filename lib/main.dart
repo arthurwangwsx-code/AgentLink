@@ -258,13 +258,40 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     final skipArchive = const String.fromEnvironment('QA_HOST').isNotEmpty;
     await widget.chat.loadArchive(skipForQa: skipArchive);
     if (!skipArchive) {
-      unawaited(widget.connection.tryAutoReconnectLastHost());
+      unawaited(_autoReconnectOnLaunch());
     }
     if (!mounted) return;
     final draft = widget.chat.activeConversation?.draft ?? '';
     if (_input.text.isEmpty && draft.isNotEmpty) {
       _input.text = draft;
     }
+  }
+
+  Future<void> _autoReconnectOnLaunch() async {
+    final reconnected = await widget.connection.tryAutoReconnectLastHost();
+    if (!reconnected || !mounted) return;
+    final host = widget.connection.verifiedHost;
+    if (host == null) return;
+    final activeConv = widget.chat.activeConversation;
+    final agent = widget.connection.resolveBestAutoConnectAgent(
+      preferredProtocolWire: activeConv?.protocol.wireName,
+      preferredExecutable: activeConv?.executable,
+      preferredCwd: activeConv?.cwd,
+    );
+    if (agent == null) return;
+    if (activeConv == null) {
+      final draft = widget.chat.openForAgent(
+        host,
+        agent,
+        currentDraft: _input.text,
+      );
+      if (_input.text.isEmpty && draft.isNotEmpty && mounted) {
+        _input.text = draft;
+      }
+    } else {
+      widget.connection.selectAgent(agent);
+    }
+    await widget.chat.connectActiveAgent();
   }
 
   @override

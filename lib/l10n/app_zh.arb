@@ -576,5 +576,8 @@
   "permAllowMicrophone": "允许使用麦克风",
   "permStatusEnabled": "已开启",
   "permStatusDisabled": "未开启",
-  "openLinkExternalAction": "在浏览器打开"
+  "openLinkExternalAction": "在浏览器打开",
+  "credentialSavedTag": "已保存凭据",
+  "credentialNotSavedTag": "未保存凭据",
+  "quickReconnectTooltip": "一键重连"
 }

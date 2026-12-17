@@ -1765,4 +1765,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openLinkExternalAction => 'Open in browser';
+
+  @override
+  String get credentialSavedTag => 'Credentials saved';
+
+  @override
+  String get credentialNotSavedTag => 'Password not saved';
+
+  @override
+  String get quickReconnectTooltip => 'Reconnect now';
 }

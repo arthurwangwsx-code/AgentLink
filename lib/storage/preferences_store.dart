@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../domain/agent_profile.dart';
 import '../domain/custom_agent_profile.dart';
 import '../domain/host_profile.dart';
 import '../domain/host_workspace_models.dart';
@@ -9,6 +10,7 @@ import '../domain/host_workspace_models.dart';
 class PreferencesStore {
   static const _hostsKey = 'verifiedHosts';
   static const _lastHostKey = 'lastConnectedHostKey';
+  static const _lastAgentHintKey = 'lastConnectedAgentHintV1';
   static const _autoReconnectKey = 'autoReconnectLastHost';
   static const _customAgentsKey = 'customAgentsV1';
   static const _backendConfigsKey = 'agentBackendConfigsV1';
@@ -195,6 +197,35 @@ class PreferencesStore {
     } else {
       await prefs.setString(_lastHostKey, hostKey);
     }
+  }
+
+  Future<Map<String, String>?> loadLastAgentHint() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_lastAgentHintKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveLastAgentHint({
+    required String hostKey,
+    required AgentProfile agent,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _lastAgentHintKey,
+      jsonEncode({
+        'hostKey': hostKey,
+        'protocol': agent.protocol.wireName,
+        'executable': agent.executable,
+        'cwd': agent.cwd,
+        'title': agent.title,
+      }),
+    );
   }
 
   Future<List<CustomAgentConfig>> loadCustomAgents() async {

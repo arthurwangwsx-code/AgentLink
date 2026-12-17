@@ -1693,4 +1693,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get openLinkExternalAction => '在浏览器打开';
+
+  @override
+  String get credentialSavedTag => '已保存凭据';
+
+  @override
+  String get credentialNotSavedTag => '未保存凭据';
+
+  @override
+  String get quickReconnectTooltip => '一键重连';
 }

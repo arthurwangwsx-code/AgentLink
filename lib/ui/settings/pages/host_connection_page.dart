@@ -49,20 +49,29 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
   final _altEndpoints = TextEditingController();
 
   SshAuthMethod _authMethod = SshAuthMethod.password;
-  bool _rememberCredentials = false;
+  bool _rememberCredentials = true;
   bool _showAdvanced = false;
 
   @override
   void initState() {
     super.initState();
-    final seed = widget.initialHost ?? widget.connection.verifiedHost;
+    final conn = widget.connection;
+    final fallbackSaved = conn.lastHostKey != null
+        ? conn.savedHosts[conn.lastHostKey]
+        : (conn.savedHosts.isNotEmpty ? conn.savedHosts.values.first : null);
+    final seed = widget.initialHost ?? conn.verifiedHost ?? fallbackSaved;
     if (seed != null) {
       _applyHostToFields(seed, clearSecret: false);
-      final cached = widget.connection.cachedCredentialFor(seed.hostKey);
+      final cached = conn.cachedCredentialFor(seed.hostKey);
       if (cached != null && cached.hasSecret) {
         _applyCredential(cached);
-      } else if (widget.initialHost == null) {
-        _applyCredential(widget.connection.currentCredential);
+      } else if (widget.initialHost == null && conn.verifiedHost != null) {
+        _applyCredential(conn.currentCredential);
+      }
+      // If a legacy saved host has no stored credentials yet, keep Remember ON
+      // so the next successful login persists credentials for auto-reconnect.
+      if (cached == null || !cached.hasSecret) {
+        _rememberCredentials = true;
       }
     }
   }
@@ -370,16 +379,53 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           title: Text(host.displayLabel),
                           subtitle: Text(
                             '${host.user}@${host.host}:${host.port} · '
-                            '${host.authMethod == SshAuthMethod.privateKey ? l10n.authMethodPrivateKey : l10n.authMethodPassword}',
+                            '${host.authMethod == SshAuthMethod.privateKey ? l10n.authMethodPrivateKey : l10n.authMethodPassword} · '
+                            '${conn.hasSavedCredentialFor(host.hostKey) ? l10n.credentialSavedTag : l10n.credentialNotSavedTag}',
                           ),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.link_off_outlined),
-                            tooltip: l10n.forgetHostTooltip,
-                            onPressed: () => _confirmForgetHost(host),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (conn.hasSavedCredentialFor(host.hostKey) &&
+                                  !conn.busy)
+                                IconButton(
+                                  key: Key('quickConnectHost_${host.hostKey}'),
+                                  icon: Icon(
+                                    Icons.bolt_rounded,
+                                    color: colors.primary,
+                                  ),
+                                  tooltip: l10n.quickReconnectTooltip,
+                                  onPressed: () {
+                                    final cred = conn.cachedCredentialFor(
+                                      host.hostKey,
+                                    );
+                                    if (cred == null || !cred.hasSecret) return;
+                                    setState(
+                                      () => _applyHostToFields(
+                                        host,
+                                        clearSecret: false,
+                                      ),
+                                    );
+                                    conn.testAndDiscoverWithCredential(
+                                      host.copyWith(rememberCredentials: true),
+                                      cred,
+                                    );
+                                  },
+                                ),
+                              IconButton(
+                                icon: const Icon(Icons.link_off_outlined),
+                                tooltip: l10n.forgetHostTooltip,
+                                onPressed: () => _confirmForgetHost(host),
+                              ),
+                            ],
                           ),
                           onTap: () {
                             conn.invalidateSession(clearHost: true);
-                            setState(() => _applyHostToFields(host));
+                            setState(() {
+                              _applyHostToFields(host);
+                              if (!conn.hasSavedCredentialFor(host.hostKey)) {
+                                _rememberCredentials = true;
+                              }
+                            });
                           },
                         ),
                       SwitchListTile.adaptive(

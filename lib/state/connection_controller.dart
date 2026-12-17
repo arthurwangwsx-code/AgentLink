@@ -75,6 +75,7 @@ class ConnectionController extends ChangeNotifier {
   List<LinkProgressStep> linkProgress = const [];
   bool autoReconnectLastHost = true;
   String? lastHostKey;
+  Map<String, String>? lastAgentHint;
 
   String phase = 'offline';
   String? errorStage;
@@ -128,6 +129,9 @@ class ConnectionController extends ChangeNotifier {
   AuthCredential? cachedCredentialFor(String hostKey) =>
       _hostCredentials[hostKey];
 
+  bool hasSavedCredentialFor(String hostKey) =>
+      _hostCredentials[hostKey]?.hasSecret ?? false;
+
   bool get isAgentOnline => activeSession != null && !activeSession!.isClosed;
 
   bool get isSshVerified => verifiedHost != null;
@@ -160,6 +164,7 @@ class ConnectionController extends ChangeNotifier {
       final configs = await prefs.loadBackendConfigs();
       autoReconnectLastHost = await prefs.loadAutoReconnectLastHost();
       lastHostKey = await prefs.loadLastHostKey();
+      lastAgentHint = await prefs.loadLastAgentHint();
       savedHosts
         ..clear()
         ..addAll(loaded);
@@ -170,10 +175,11 @@ class ConnectionController extends ChangeNotifier {
         ..clear()
         ..addAll(configs);
       for (final host in savedHosts.values) {
-        if (host.rememberCredentials) {
-          final stored = await secureCredentials.read(host.hostKey);
-          if (stored != null && stored.hasSecret) {
-            _hostCredentials[host.hostKey] = stored;
+        final stored = await secureCredentials.read(host.hostKey);
+        if (stored != null && stored.hasSecret) {
+          _hostCredentials[host.hostKey] = stored;
+          if (!host.rememberCredentials) {
+            savedHosts[host.hostKey] = host.copyWith(rememberCredentials: true);
           }
         }
       }
@@ -190,18 +196,85 @@ class ConnectionController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> tryAutoReconnectLastHost() async {
-    if (!autoReconnectLastHost || verifiedHost != null || busy) return;
-    final key = lastHostKey;
-    if (key == null) return;
-    final host = savedHosts[key];
-    if (host == null || !host.rememberCredentials || host.fingerprint.isEmpty) {
-      return;
+  Future<bool> tryAutoReconnectLastHost() async {
+    if (!autoReconnectLastHost || verifiedHost != null || busy) return false;
+
+    // 1. Try the explicitly remembered last host first.
+    HostProfile? target;
+    AuthCredential? cred;
+    final preferredKey = lastHostKey;
+    if (preferredKey != null) {
+      final candidate = savedHosts[preferredKey];
+      if (candidate != null &&
+          candidate.rememberCredentials &&
+          candidate.fingerprint.isNotEmpty) {
+        final c =
+            _hostCredentials[preferredKey] ??
+            await secureCredentials.read(candidate.hostKey);
+        if (c != null && c.hasSecret) {
+          target = candidate;
+          cred = c;
+        }
+      }
     }
-    final cred =
-        _hostCredentials[key] ?? await secureCredentials.read(host.hostKey);
-    if (cred == null || !cred.hasSecret) return;
-    await testAndDiscoverWithCredential(host, cred);
+
+    // 2. Fall back to any saved host that has a pinned fingerprint & saved credential.
+    if (target == null || cred == null) {
+      for (final candidate in savedHosts.values) {
+        if (!candidate.rememberCredentials || candidate.fingerprint.isEmpty) {
+          continue;
+        }
+        final c =
+            _hostCredentials[candidate.hostKey] ??
+            await secureCredentials.read(candidate.hostKey);
+        if (c != null && c.hasSecret) {
+          target = candidate;
+          cred = c;
+          break;
+        }
+      }
+    }
+
+    if (target == null || cred == null) return false;
+    return testAndDiscoverWithCredential(target, cred);
+  }
+
+  /// Resolves the best Agent to auto-connect after cold-start SSH discovery:
+  /// active conversation match -> last used Agent -> first discovered candidate.
+  AgentProfile? resolveBestAutoConnectAgent({
+    String? preferredProtocolWire,
+    String? preferredExecutable,
+    String? preferredCwd,
+  }) {
+    if (candidates.isEmpty) return null;
+    if (preferredExecutable != null && preferredExecutable.isNotEmpty) {
+      final exact = candidates.where(
+        (c) =>
+            c.executable == preferredExecutable &&
+            (preferredProtocolWire == null ||
+                c.protocol.wireName == preferredProtocolWire) &&
+            (preferredCwd == null || preferredCwd.isEmpty || c.cwd == preferredCwd),
+      );
+      if (exact.isNotEmpty) return exact.first;
+      final byExe = candidates.where((c) => c.executable == preferredExecutable);
+      if (byExe.isNotEmpty) return byExe.first;
+    }
+
+    final host = verifiedHost;
+    final hint = lastAgentHint;
+    if (host != null && hint != null && hint['hostKey'] == host.hostKey) {
+      final hintExe = hint['executable'] ?? '';
+      final hintProto = hint['protocol'] ?? '';
+      final matched = candidates.where(
+        (c) => c.executable == hintExe && c.protocol.wireName == hintProto,
+      );
+      if (matched.isNotEmpty) return matched.first;
+      final byProto = candidates.where(
+        (c) => c.protocol.wireName == hintProto,
+      );
+      if (byProto.isNotEmpty) return byProto.first;
+    }
+    return candidates.first;
   }
 
   void setPasswordInMemory(String value) {
@@ -362,7 +435,8 @@ class ConnectionController extends ChangeNotifier {
         await prefs.saveHosts(savedHosts.values);
         await prefs.saveLastHostKey(target.hostKey);
         if (target.rememberCredentials) {
-          await secureCredentials.save(target.hostKey, credential);
+          final ok = await secureCredentials.save(target.hostKey, credential);
+          if (!ok) storageIssue = true;
         } else {
           await secureCredentials.delete(target.hostKey);
         }
@@ -534,6 +608,17 @@ class ConnectionController extends ChangeNotifier {
     phase = verifiedHost == null ? 'offline' : 'ssh';
     currentCapabilities = _seedDefaultCapabilities(agent);
     currentDefaults = const BackendDefaults();
+    final host = verifiedHost;
+    if (host != null) {
+      lastAgentHint = {
+        'hostKey': host.hostKey,
+        'protocol': agent.protocol.wireName,
+        'executable': agent.executable,
+        'cwd': agent.cwd,
+        'title': agent.title,
+      };
+      unawaited(prefs.saveLastAgentHint(hostKey: host.hostKey, agent: agent));
+    }
     notifyListeners();
     unawaited(_loadCachedCapabilities());
   }

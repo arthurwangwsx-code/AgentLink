@@ -14,7 +14,14 @@ class FlutterSecureStorageBackend implements SecureKeyValueBackend {
   final FlutterSecureStorage _storage;
 
   FlutterSecureStorageBackend([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(resetOnError: true),
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
 
   @override
   Future<String?> read(String key) => _storage.read(key: key);
@@ -39,10 +46,10 @@ class SecureCredentialsStore {
 
   String _key(String hostKey) => '$_prefix$hostKey';
 
-  Future<void> save(String hostKey, AuthCredential credential) async {
+  Future<bool> save(String hostKey, AuthCredential credential) async {
     if (!credential.hasSecret) {
       await delete(hostKey);
-      return;
+      return true;
     }
     final payload = jsonEncode({
       'method': credential.method.wireName,
@@ -53,7 +60,10 @@ class SecureCredentialsStore {
     });
     try {
       await _backend.write(_key(hostKey), payload);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<AuthCredential?> read(String hostKey) async {

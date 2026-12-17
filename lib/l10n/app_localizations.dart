@@ -3367,6 +3367,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open in browser'**
   String get openLinkExternalAction;
+
+  /// No description provided for @credentialSavedTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials saved'**
+  String get credentialSavedTag;
+
+  /// No description provided for @credentialNotSavedTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Password not saved'**
+  String get credentialNotSavedTag;
+
+  /// No description provided for @quickReconnectTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect now'**
+  String get quickReconnectTooltip;
 }
 
 class _AppLocalizationsDelegate
