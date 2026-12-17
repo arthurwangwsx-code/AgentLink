@@ -6,6 +6,9 @@ import '../../domain/host_profile.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/chat_controller.dart';
 import '../../state/connection_controller.dart';
+import '../chat/share/local_export_sheet.dart';
+import '../shell/host_switcher_sheet.dart';
+import '../shell/session_search_page.dart';
 import '../theme/app_theme.dart';
 
 class ChatDrawer extends StatefulWidget {
@@ -16,6 +19,8 @@ class ChatDrawer extends StatefulWidget {
   final ValueChanged<String> onSelectConversation;
   final ValueChanged<HostProfile> onSelectHost;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenWorkspaces;
+  final VoidCallback? onAddNewHost;
 
   const ChatDrawer({
     super.key,
@@ -26,6 +31,8 @@ class ChatDrawer extends StatefulWidget {
     required this.onSelectConversation,
     required this.onSelectHost,
     required this.onOpenSettings,
+    this.onOpenWorkspaces,
+    this.onAddNewHost,
   });
 
   @override
@@ -35,6 +42,10 @@ class ChatDrawer extends StatefulWidget {
 class _ChatDrawerState extends State<ChatDrawer> {
   final _search = TextEditingController();
   String _query = '';
+  ConversationFilter _filter = ConversationFilter.all;
+  String? _selectedFolderId;
+  bool _multiSelect = false;
+  final Set<String> _selectedIds = {};
 
   @override
   void dispose() {
@@ -67,6 +78,210 @@ class _ChatDrawerState extends State<ChatDrawer> {
     if (yes == true) {
       widget.chat.deleteConversation(record.id);
     }
+  }
+
+  void _archiveWithUndo(BuildContext context, ConversationRecord record) {
+    final l10n = AppLocalizations.of(context);
+    widget.chat.archiveConversation(record.id);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 4),
+          content: Text(l10n.archivedUndoNotice),
+          action: SnackBarAction(
+            label: l10n.undoAction,
+            onPressed: () => widget.chat.unarchiveConversation(record.id),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _renameChat(
+    BuildContext context,
+    ConversationRecord record,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final controller = TextEditingController(text: record.title);
+    final next = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.renameChatAction),
+        content: TextField(controller: controller, autofocus: true),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.cancelAction),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, controller.text.trim()),
+            child: Text(l10n.confirmAction),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (next != null && next.isNotEmpty) {
+      widget.chat.renameConversation(record.id, next);
+    }
+  }
+
+  Future<void> _createFolder(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.newFolderAction),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: l10n.folderNameHint),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.cancelAction),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, controller.text.trim()),
+            child: Text(l10n.confirmAction),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name != null && name.isNotEmpty) {
+      await widget.chat.createFolder(name);
+    }
+  }
+
+  Future<void> _moveToFolder(
+    BuildContext context,
+    ConversationRecord record,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.folder_off_outlined),
+              title: Text(l10n.noFolderOption),
+              trailing: record.folderId == null
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () {
+                widget.chat.moveConversationToFolder(record.id, null);
+                Navigator.pop(ctx);
+              },
+            ),
+            for (final folder in widget.chat.folders)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(folder.name),
+                trailing: record.folderId == folder.id
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  widget.chat.moveConversationToFolder(record.id, folder.id);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showChatActions(
+    BuildContext context,
+    ConversationRecord record,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                record.isPinned
+                    ? Icons.push_pin_outlined
+                    : Icons.push_pin_rounded,
+              ),
+              title: Text(record.isPinned ? l10n.unpinAction : l10n.pinAction),
+              onTap: () {
+                Navigator.pop(ctx);
+                widget.chat.togglePinConversation(record.id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(l10n.renameChatAction),
+              onTap: () {
+                Navigator.pop(ctx);
+                _renameChat(context, record);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.drive_file_move_outlined),
+              title: Text(l10n.moveToFolderAction),
+              onTap: () {
+                Navigator.pop(ctx);
+                _moveToFolder(context, record);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.ios_share_rounded),
+              title: Text(l10n.exportConversationAction),
+              onTap: () {
+                Navigator.pop(ctx);
+                showLocalExportSheet(context, conversation: record);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.checklist_rounded),
+              title: Text(l10n.selectMultipleAction),
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() {
+                  _multiSelect = true;
+                  _selectedIds.add(record.id);
+                });
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.archive_outlined),
+              title: Text(l10n.archiveAction),
+              onTap: () {
+                Navigator.pop(ctx);
+                _archiveWithUndo(context, record);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline_rounded,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                l10n.deleteAction,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _confirmDeleteChat(context, record);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmForgetHost(
@@ -106,58 +321,118 @@ class _ChatDrawerState extends State<ChatDrawer> {
         widget.connection.selectedAgent != null &&
         widget.connection.verifiedHost != null;
 
-    final filteredChats = widget.chat.sortedConversations.where((c) {
-      if (_query.isEmpty) return true;
-      final haystack = '${c.title} ${c.agentTitle ?? ''} ${c.hostKey ?? ''}'
-          .toLowerCase();
-      return haystack.contains(_query);
-    }).toList();
+    final filteredChats = widget.chat.filteredConversations(
+      query: _query,
+      filter: _filter,
+      folderId: _selectedFolderId,
+    );
 
     final filteredHosts = widget.connection.savedHosts.values.where((h) {
       if (_query.isEmpty) return true;
-      return '${h.host} ${h.user}'.toLowerCase().contains(_query);
+      return '${h.displayLabel} ${h.host} ${h.user}'
+          .toLowerCase()
+          .contains(_query);
     }).toList();
 
     return SafeArea(
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
             child: Row(
               children: [
                 Icon(Icons.auto_awesome_rounded, color: colors.primary, size: 22),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    l10n.hostsAndChats,
+                    _multiSelect
+                        ? l10n.selectedCountLabel(_selectedIds.length)
+                        : l10n.hostsAndChats,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (canNewChat)
-                  IconButton.filledTonal(
-                    tooltip: l10n.newChat,
-                    onPressed: () {
-                      widget.onClose();
-                      widget.onNewChat();
-                    },
-                    icon: const Icon(Icons.edit_square, size: 18),
-                  )
-                else
+                if (_multiSelect) ...[
                   IconButton(
-                    tooltip: l10n.addHostAction,
+                    tooltip: l10n.archiveAction,
+                    icon: const Icon(Icons.archive_outlined, size: 20),
+                    onPressed: _selectedIds.isEmpty
+                        ? null
+                        : () {
+                            widget.chat.batchArchive(_selectedIds);
+                            setState(() {
+                              _multiSelect = false;
+                              _selectedIds.clear();
+                            });
+                          },
+                  ),
+                  IconButton(
+                    tooltip: l10n.deleteAction,
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: colors.error,
+                    ),
+                    onPressed: _selectedIds.isEmpty
+                        ? null
+                        : () {
+                            widget.chat.batchDelete(_selectedIds);
+                            setState(() {
+                              _multiSelect = false;
+                              _selectedIds.clear();
+                            });
+                          },
+                  ),
+                  IconButton(
+                    tooltip: l10n.cancelAction,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => setState(() {
+                      _multiSelect = false;
+                      _selectedIds.clear();
+                    }),
+                  ),
+                ] else ...[
+                  IconButton(
+                    key: const Key('openFullSearch'),
+                    tooltip: l10n.searchChatsAndMessagesHint,
+                    icon: const Icon(Icons.manage_search_rounded, size: 20),
                     onPressed: () {
                       widget.onClose();
-                      widget.onOpenSettings();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SessionSearchPage(
+                            chat: widget.chat,
+                            onOpenConversation: widget.onSelectConversation,
+                          ),
+                        ),
+                      );
                     },
-                    icon: const Icon(Icons.add_rounded),
                   ),
+                  if (canNewChat)
+                    IconButton.filledTonal(
+                      tooltip: l10n.newChat,
+                      onPressed: () {
+                        widget.onClose();
+                        widget.onNewChat();
+                      },
+                      icon: const Icon(Icons.edit_square, size: 18),
+                    )
+                  else
+                    IconButton(
+                      tooltip: l10n.addHostAction,
+                      onPressed: () {
+                        widget.onClose();
+                        widget.onOpenSettings();
+                      },
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                ],
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
             child: TextField(
               key: const Key('drawerSearch'),
               controller: _search,
@@ -179,6 +454,50 @@ class _ChatDrawerState extends State<ChatDrawer> {
               ),
             ),
           ),
+          // Status & folder filter bar
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                for (final f in ConversationFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      selected: _filter == f && _selectedFolderId == null,
+                      label: Text(_filterLabel(l10n, f)),
+                      onSelected: (_) => setState(() {
+                        _filter = f;
+                        _selectedFolderId = null;
+                      }),
+                    ),
+                  ),
+                for (final folder in widget.chat.folders)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      selected: _selectedFolderId == folder.id,
+                      avatar: const Icon(Icons.folder_outlined, size: 14),
+                      label: Text(folder.name),
+                      onSelected: (_) => setState(() {
+                        _selectedFolderId =
+                            _selectedFolderId == folder.id ? null : folder.id;
+                      }),
+                    ),
+                  ),
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.create_new_folder_outlined, size: 14),
+                  label: Text(l10n.newFolderAction),
+                  onPressed: () => _createFolder(context),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -189,13 +508,24 @@ class _ChatDrawerState extends State<ChatDrawer> {
                     _ConversationTile(
                       record: item,
                       selected: item.id == widget.chat.activeId,
+                      multiSelect: _multiSelect,
+                      checked: _selectedIds.contains(item.id),
                       protocolLabel: protocolDisplayName(l10n, item.protocol),
-                      subtitle: item.hostKey ?? l10n.viewLocalConversation,
+                      subtitle: item.cwd ?? item.hostKey ?? l10n.viewLocalConversation,
                       deleteTooltip: l10n.deleteLocalChatTooltip,
                       onTap: () {
+                        if (_multiSelect) {
+                          setState(() {
+                            if (!_selectedIds.remove(item.id)) {
+                              _selectedIds.add(item.id);
+                            }
+                          });
+                          return;
+                        }
                         widget.onClose();
                         widget.onSelectConversation(item.id);
                       },
+                      onLongPress: () => _showChatActions(context, item),
                       onDelete: () => _confirmDeleteChat(context, item),
                     ),
                 ] else if (filteredHosts.isEmpty) ...[
@@ -231,13 +561,13 @@ class _ChatDrawerState extends State<ChatDrawer> {
                             : colors.onSurfaceVariant,
                       ),
                       title: Text(
-                        host.host,
+                        host.displayLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       subtitle: Text(
-                        '${host.user}:${host.port}',
+                        '${host.user}@${host.host}:${host.port}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -257,7 +587,55 @@ class _ChatDrawerState extends State<ChatDrawer> {
           ),
           const Divider(height: 1),
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('drawerHostSwitcher'),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () {
+                      showHostSwitcherSheet(
+                        context,
+                        connection: widget.connection,
+                        onOpenHostConfig: (h) {
+                          widget.onClose();
+                          widget.onSelectHost(h);
+                        },
+                        onAddNewHost: () {
+                          widget.onClose();
+                          (widget.onAddNewHost ?? widget.onOpenSettings)();
+                        },
+                      );
+                    },
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                    label: Text(
+                      widget.connection.verifiedHost?.displayLabel ??
+                          l10n.switchHostTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (widget.onOpenWorkspaces != null) ...[
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    key: const Key('drawerWorkspacesButton'),
+                    tooltip: l10n.workspacesTitle,
+                    onPressed: () {
+                      widget.onClose();
+                      widget.onOpenWorkspaces!();
+                    },
+                    icon: const Icon(Icons.folder_outlined, size: 18),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
             child: ListTile(
               key: const Key('openSettings'),
               shape: RoundedRectangleBorder(
@@ -271,7 +649,9 @@ class _ChatDrawerState extends State<ChatDrawer> {
               ),
               subtitle: Text(
                 widget.connection.verifiedHost != null
-                    ? l10n.currentHostLabel(widget.connection.verifiedHost!.host)
+                    ? l10n.currentHostLabel(
+                        widget.connection.verifiedHost!.displayLabel,
+                      )
                     : l10n.addHostAction,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -287,6 +667,14 @@ class _ChatDrawerState extends State<ChatDrawer> {
       ),
     );
   }
+
+  String _filterLabel(AppLocalizations l10n, ConversationFilter f) =>
+      switch (f) {
+        ConversationFilter.all => l10n.filterAll,
+        ConversationFilter.running => l10n.filterRunning,
+        ConversationFilter.needsApproval => l10n.filterNeedsApproval,
+        ConversationFilter.pinned => l10n.filterPinned,
+      };
 }
 
 class _SectionLabel extends StatelessWidget {
@@ -312,19 +700,25 @@ class _SectionLabel extends StatelessWidget {
 class _ConversationTile extends StatelessWidget {
   final ConversationRecord record;
   final bool selected;
+  final bool multiSelect;
+  final bool checked;
   final String protocolLabel;
   final String subtitle;
   final String deleteTooltip;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
   final VoidCallback onDelete;
 
   const _ConversationTile({
     required this.record,
     required this.selected,
+    required this.multiSelect,
+    required this.checked,
     required this.protocolLabel,
     required this.subtitle,
     required this.deleteTooltip,
     required this.onTap,
+    required this.onLongPress,
     required this.onDelete,
   });
 
@@ -336,11 +730,17 @@ class _ConversationTile extends StatelessWidget {
       selected: selected,
       selectedTileColor: colors.primaryContainer.withValues(alpha: 0.45),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      leading: Icon(
-        _iconForProtocol(record.protocol),
-        size: 18,
-        color: selected ? colors.primary : colors.onSurfaceVariant,
-      ),
+      leading: multiSelect
+          ? Checkbox(value: checked, onChanged: (_) => onTap())
+          : Icon(
+              record.isPinned
+                  ? Icons.push_pin_rounded
+                  : _iconForProtocol(record.protocol),
+              size: 18,
+              color: selected || record.isPinned
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
+            ),
       title: Text(
         record.title,
         maxLines: 1,
@@ -360,9 +760,9 @@ class _ConversationTile extends StatelessWidget {
             ),
             child: Text(
               protocolLabel,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontSize: 10,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(fontSize: 10),
             ),
           ),
           Expanded(
@@ -377,12 +777,15 @@ class _ConversationTile extends StatelessWidget {
           ),
         ],
       ),
-      trailing: IconButton(
-        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-        tooltip: deleteTooltip,
-        onPressed: onDelete,
-      ),
+      trailing: multiSelect
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              tooltip: deleteTooltip,
+              onPressed: onDelete,
+            ),
       onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 

@@ -3,12 +3,18 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/host_profile.dart';
+import '../domain/host_workspace_models.dart';
 
 class PreferencesStore {
   static const _hostsKey = 'verifiedHosts';
+  static const _workspacesKey = 'hostWorkspacesV1';
+  static const _activeWorkspaceByHostKey = 'activeWorkspaceByHostV1';
+  static const _foldersKey = 'chatFoldersV1';
   static const _localeKey = 'appLocale';
   static const _themeKey = 'themeMode';
   static const _permissionPolicyKey = 'permissionPolicy';
+  static const _enterSendsKey = 'hardwareEnterSends';
+  static const _notificationsEnabledKey = 'turnNotificationsEnabled';
 
   Future<Map<String, HostProfile>> loadHosts() async {
     final prefs = await SharedPreferences.getInstance();
@@ -79,5 +85,85 @@ class PreferencesStore {
     } else {
       await prefs.setString(_permissionPolicyKey, code);
     }
+  }
+
+  Future<List<WorkspaceRecord>> loadWorkspaces() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_workspacesKey) ?? const [];
+    final out = <WorkspaceRecord>[];
+    for (final item in list) {
+      try {
+        final record = WorkspaceRecord.fromJson(
+          jsonDecode(item) as Map<String, dynamic>,
+        );
+        if (record.id.isNotEmpty && record.hostKey.isNotEmpty) {
+          out.add(record);
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> saveWorkspaces(Iterable<WorkspaceRecord> workspaces) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _workspacesKey,
+      workspaces.map((w) => jsonEncode(w.toJson())).toList(),
+    );
+  }
+
+  Future<Map<String, String>> loadActiveWorkspaces() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_activeWorkspaceByHostKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveActiveWorkspaces(Map<String, String> activeByHost) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_activeWorkspaceByHostKey, jsonEncode(activeByHost));
+  }
+
+  Future<List<Map<String, dynamic>>> loadFolders() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_foldersKey) ?? const [];
+    final out = <Map<String, dynamic>>[];
+    for (final item in list) {
+      try {
+        final decoded = jsonDecode(item);
+        if (decoded is Map<String, dynamic>) out.add(decoded);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> saveFolders(List<Map<String, dynamic>> folders) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_foldersKey, folders.map(jsonEncode).toList());
+  }
+
+  Future<bool> loadHardwareEnterSends() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_enterSendsKey) ?? false;
+  }
+
+  Future<void> saveHardwareEnterSends(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_enterSendsKey, value);
+  }
+
+  Future<bool> loadNotificationsEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_notificationsEnabledKey) ?? true;
+  }
+
+  Future<void> saveNotificationsEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_notificationsEnabledKey, value);
   }
 }

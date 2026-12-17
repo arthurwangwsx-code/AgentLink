@@ -10,13 +10,22 @@ import 'state/chat_controller.dart';
 import 'state/connection_controller.dart';
 import 'state/locale_controller.dart';
 import 'state/permission_policy_controller.dart';
+import 'state/terminal_controller.dart';
 import 'state/theme_controller.dart';
+import 'state/workspace_controller.dart';
+import 'state/workstation_prefs_controller.dart';
 import 'ui/chat/chat_page.dart';
+import 'ui/chat/inspector_panel.dart';
+import 'ui/chat/share/local_export_sheet.dart';
 import 'ui/drawer/chat_drawer.dart';
 import 'ui/settings/settings_registry.dart';
 import 'ui/settings/settings_router.dart';
+import 'ui/shell/adaptive_layout.dart';
 import 'ui/shell/edge_drawer_scaffold.dart';
+import 'ui/terminal/terminal_page.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/workspace/workspace_browser_page.dart';
+import 'ui/workspace/workspaces_page.dart';
 
 void main() => runApp(const AgentChatApp());
 
@@ -44,7 +53,10 @@ class _AgentChatAppState extends State<AgentChatApp> {
   late final LocaleController _localeController;
   late final ThemeController _themeController;
   late final PermissionPolicyController _permissionPolicyController;
+  late final WorkstationPrefsController _workstationPrefs;
   late final ConnectionController _connectionController;
+  late final WorkspaceController _workspaceController;
+  late final WorkspaceTerminalController _terminalController;
   late final ChatController _chatController;
   late final bool _ownsLocale;
   late final bool _ownsTheme;
@@ -62,21 +74,52 @@ class _AgentChatAppState extends State<AgentChatApp> {
     _localeController = widget.localeController ?? LocaleController();
     _themeController = widget.themeController ?? ThemeController();
     _permissionPolicyController = PermissionPolicyController();
+    _workstationPrefs = WorkstationPrefsController();
     _connectionController =
         widget.connectionController ??
         ConnectionController(permissionPolicy: _permissionPolicyController);
+    _workspaceController = WorkspaceController(
+      connection: _connectionController,
+    );
+    _terminalController = WorkspaceTerminalController(
+      connection: _connectionController,
+    );
     _chatController =
         widget.chatController ??
         ChatController(connection: _connectionController);
 
+    _chatController.onTurnCompleted = (conv, summary) {
+      unawaited(
+        _workstationPrefs.notifyIfBackgrounded(
+          title: conv.title,
+          body: summary,
+          conversationId: conv.id,
+        ),
+      );
+    };
+    _chatController.onPermissionRequested = (conv, req) {
+      unawaited(
+        _workstationPrefs.notifyIfBackgrounded(
+          title: '${conv.title} · Approval needed',
+          body: req.title,
+          conversationId: conv.id,
+        ),
+      );
+    };
+
     unawaited(_localeController.load());
     unawaited(_themeController.load());
+    unawaited(_workstationPrefs.load());
+    unawaited(_workspaceController.load());
     unawaited(_connectionController.permissionPolicy.load());
   }
 
   @override
   void dispose() {
     if (_ownsChat) _chatController.dispose();
+    _terminalController.dispose();
+    _workspaceController.dispose();
+    _workstationPrefs.dispose();
     if (_ownsConnection) {
       _connectionController.dispose();
       _permissionPolicyController.dispose();
@@ -107,6 +150,9 @@ class _AgentChatAppState extends State<AgentChatApp> {
         home: ChatHome(
           connection: _connectionController,
           chat: _chatController,
+          workspaces: _workspaceController,
+          terminal: _terminalController,
+          workstationPrefs: _workstationPrefs,
           localeController: _localeController,
           themeController: _themeController,
           settingsRegistry: widget.settingsRegistry,
@@ -119,6 +165,9 @@ class _AgentChatAppState extends State<AgentChatApp> {
 class ChatHome extends StatefulWidget {
   final ConnectionController connection;
   final ChatController chat;
+  final WorkspaceController workspaces;
+  final WorkspaceTerminalController terminal;
+  final WorkstationPrefsController workstationPrefs;
   final LocaleController localeController;
   final ThemeController themeController;
   final SettingsRegistry? settingsRegistry;
@@ -127,6 +176,9 @@ class ChatHome extends StatefulWidget {
     super.key,
     required this.connection,
     required this.chat,
+    required this.workspaces,
+    required this.terminal,
+    required this.workstationPrefs,
     required this.localeController,
     required this.themeController,
     this.settingsRegistry,
@@ -139,6 +191,8 @@ class ChatHome extends StatefulWidget {
 class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   final _drawerKey = GlobalKey<EdgeDrawerScaffoldState>();
   final _input = TextEditingController();
+  bool _sidebarExpanded = true;
+  bool _inspectorPinned = false;
 
   @override
   void initState() {
@@ -149,6 +203,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
 
   Future<void> _bootstrap() async {
     await widget.connection.loadHosts();
+    await widget.chat.loadFolders();
     final skipArchive = const String.fromEnvironment('QA_HOST').isNotEmpty;
     await widget.chat.loadArchive(skipForQa: skipArchive);
     if (!mounted) return;
@@ -162,8 +217,10 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      widget.workstationPrefs.setAppInBackground(true);
       widget.chat.handleAppPaused(currentDraft: _input.text);
     } else if (state == AppLifecycleState.resumed) {
+      widget.workstationPrefs.setAppInBackground(false);
       unawaited(widget.connection.handleAppResumed());
     }
   }
@@ -173,6 +230,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     chat: widget.chat,
     localeController: widget.localeController,
     themeController: widget.themeController,
+    workstationPrefs: widget.workstationPrefs,
     onOpenAgent: _handleOpenAgent,
     onClearedHistory: _input.clear,
   );
@@ -189,6 +247,105 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
       route: route,
       initialHost: initialHost,
       registry: widget.settingsRegistry,
+    );
+  }
+
+  String _activeCwd() =>
+      widget.chat.activeConversation?.cwd ??
+      widget.workspaces.activeRemoteCwd ??
+      widget.connection.selectedAgent?.cwd ??
+      '/';
+
+  void _mentionFileInComposer(String relativePath) {
+    final token = '@$relativePath ';
+    final current = _input.text;
+    final spacer =
+        current.isNotEmpty && !current.endsWith(' ') && !current.endsWith('\n')
+            ? ' '
+            : '';
+    _input.text = '$current$spacer$token';
+    _input.selection = TextSelection.collapsed(offset: _input.text.length);
+  }
+
+  void _openWorkspaces() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkspacesPage(
+          workspaces: widget.workspaces,
+          onMentionFile: _mentionFileInComposer,
+        ),
+      ),
+    );
+  }
+
+  void _openWorkspaceFiles() {
+    final cwd = _activeCwd();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkspaceBrowserPage(
+          workspaces: widget.workspaces,
+          rootPath: cwd,
+          onMentionFile: _mentionFileInComposer,
+        ),
+      ),
+    );
+  }
+
+  void _openTerminal() {
+    final scope =
+        widget.chat.activeConversation?.id ??
+        widget.connection.verifiedHost?.hostKey ??
+        'default';
+    final cwd = _activeCwd();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TerminalPage(
+          controller: widget.terminal,
+          scopeKey: scope,
+          cwd: cwd,
+        ),
+      ),
+    );
+  }
+
+  void _openInspector(AdaptiveLayoutPlan plan) {
+    if (plan.canShowPersistentInspector) {
+      setState(() => _inspectorPinned = !_inspectorPinned);
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.85,
+        child: ConversationInspector(
+          connection: widget.connection,
+          chat: widget.chat,
+          onOpenFiles: widget.connection.isSshVerified
+              ? () {
+                  Navigator.pop(ctx);
+                  _openWorkspaceFiles();
+                }
+              : null,
+          onOpenTerminal: widget.connection.isSshVerified
+              ? () {
+                  Navigator.pop(ctx);
+                  _openTerminal();
+                }
+              : null,
+          onOpenExport: widget.chat.activeConversation != null
+              ? () {
+                  Navigator.pop(ctx);
+                  showLocalExportSheet(
+                    context,
+                    conversation: widget.chat.activeConversation!,
+                  );
+                }
+              : null,
+          onClose: () => Navigator.pop(ctx),
+        ),
+      ),
     );
   }
 
@@ -245,36 +402,117 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  Widget _buildDrawer({required VoidCallback onClose}) => ChatDrawer(
+    connection: widget.connection,
+    chat: widget.chat,
+    onClose: onClose,
+    onNewChat: _handleNewChat,
+    onSelectConversation: _handleSelectConversation,
+    onSelectHost: (host) => _openSettings(
+      route: SettingsRouteId.hostConnection,
+      initialHost: host,
+    ),
+    onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
+    onOpenWorkspaces: _openWorkspaces,
+    onAddNewHost: () => _openSettings(route: SettingsRouteId.hostConnection),
+  );
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.connection, widget.chat]),
+      listenable: Listenable.merge([
+        widget.connection,
+        widget.chat,
+        widget.workspaces,
+        widget.workstationPrefs,
+      ]),
       builder: (context, _) {
+        final size = MediaQuery.sizeOf(context);
+        final plan = AdaptiveLayoutPlan.compute(
+          size,
+          sidebarExpanded: _sidebarExpanded,
+          inspectorOpen: _inspectorPinned,
+        );
+
+        final chatPage = ChatPage(
+          connection: widget.connection,
+          chat: widget.chat,
+          inputController: _input,
+          onOpenDrawer: () {
+            if (plan.windowClass == WindowClass.expanded) {
+              setState(() => _sidebarExpanded = !_sidebarExpanded);
+            } else {
+              _drawerKey.currentState?.openDrawer();
+            }
+          },
+          onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
+          onOpenQuickConnect: _handleQuickStatusPill,
+          onNewChat: _handleNewChat,
+          onConnectOrSetup: _handleConnectOrSetup,
+          onOpenFiles: _openWorkspaceFiles,
+          onOpenTerminal: _openTerminal,
+          onOpenInspector: () => _openInspector(plan),
+          hardwareEnterSends: widget.workstationPrefs.hardwareEnterSends,
+        );
+
+        if (plan.windowClass == WindowClass.expanded) {
+          final colors = Theme.of(context).colorScheme;
+          return Row(
+            children: [
+              if (plan.leftPane == LeftPaneMode.persistentSidebar) ...[
+                SizedBox(
+                  width: plan.sidebarWidth,
+                  child: Material(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: _buildDrawer(onClose: () {}),
+                  ),
+                ),
+                VerticalDivider(
+                  width: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ],
+              Expanded(child: chatPage),
+              if (_inspectorPinned) ...[
+                VerticalDivider(
+                  width: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.45),
+                ),
+                SizedBox(
+                  width: plan.inspectorWidth,
+                  child: Material(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: ConversationInspector(
+                      connection: widget.connection,
+                      chat: widget.chat,
+                      onOpenFiles: widget.connection.isSshVerified
+                          ? _openWorkspaceFiles
+                          : null,
+                      onOpenTerminal: widget.connection.isSshVerified
+                          ? _openTerminal
+                          : null,
+                      onOpenExport: widget.chat.activeConversation != null
+                          ? () => showLocalExportSheet(
+                              context,
+                              conversation: widget.chat.activeConversation!,
+                            )
+                          : null,
+                      onClose: () => setState(() => _inspectorPinned = false),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
+
         return EdgeDrawerScaffold(
           key: _drawerKey,
           enabled: !widget.chat.running,
-          drawer: ChatDrawer(
-            connection: widget.connection,
-            chat: widget.chat,
+          drawer: _buildDrawer(
             onClose: () => _drawerKey.currentState?.closeDrawer(),
-            onNewChat: _handleNewChat,
-            onSelectConversation: _handleSelectConversation,
-            onSelectHost: (host) => _openSettings(
-              route: SettingsRouteId.hostConnection,
-              initialHost: host,
-            ),
-            onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
           ),
-          child: ChatPage(
-            connection: widget.connection,
-            chat: widget.chat,
-            inputController: _input,
-            onOpenDrawer: () => _drawerKey.currentState?.openDrawer(),
-            onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
-            onOpenQuickConnect: _handleQuickStatusPill,
-            onNewChat: _handleNewChat,
-            onConnectOrSetup: _handleConnectOrSetup,
-          ),
+          child: chatPage,
         );
       },
     );

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import '../../l10n/app_localizations.dart';
+import 'render/code_block.dart';
+import 'render/stream_repair.dart';
 
 /// Splits long Markdown into ~2000-char chunks at paragraph boundaries outside
 /// fenced code blocks so streaming / long replies isolate repaints cleanly.
@@ -33,11 +34,17 @@ List<String> splitMarkdownChunks(String source, {int targetChars = 2000}) {
   return chunks.isEmpty ? [source] : chunks;
 }
 
-class ReplyText extends StatelessWidget {
+class ReplyText extends StatefulWidget {
   final String data;
   final bool streaming;
+  final bool renderStreamingMarkdown;
 
-  const ReplyText(this.data, {super.key, this.streaming = false});
+  const ReplyText(
+    this.data, {
+    super.key,
+    this.streaming = false,
+    this.renderStreamingMarkdown = false,
+  });
 
   static final _markdown = RegExp(
     r'(^|\n)(#{1,6} |>|[-*] |[\x60~]{3}|\|)|\*\*|\x60|\[[^\]]+\]\(',
@@ -45,9 +52,25 @@ class ReplyText extends StatelessWidget {
   static const sizeLimit = 64 * 1024;
 
   @override
+  State<ReplyText> createState() => _ReplyTextState();
+}
+
+class _ReplyTextState extends State<ReplyText> {
+  final _repairer = StreamingMarkdownRepair();
+
+  @override
+  void didUpdateWidget(covariant ReplyText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.streaming && oldWidget.streaming) {
+      _repairer.reset();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
-    if (data.length > sizeLimit) {
+    final raw = widget.data;
+    if (raw.length > ReplyText.sizeLimit) {
       final zh =
           View.of(context).platformDispatcher.locale.languageCode == 'zh';
       final suffix =
@@ -55,16 +78,25 @@ class ReplyText extends StatelessWidget {
           (zh
               ? '\n\n[长回复只显示前 64K 字符]'
               : '\n\n[Preview limited to 64K characters]');
-      return SelectableText(data.substring(0, sizeLimit) + suffix);
+      return SelectableText(raw.substring(0, ReplyText.sizeLimit) + suffix);
     }
-    if (streaming || !_markdown.hasMatch(data)) {
+
+    if (widget.streaming && !widget.renderStreamingMarkdown) {
       return SelectableText(
-        data,
+        raw,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
       );
     }
 
-    final chunks = splitMarkdownChunks(data);
+    final displayData = widget.streaming ? _repairer.repair(raw) : raw;
+    if (!ReplyText._markdown.hasMatch(displayData)) {
+      return SelectableText(
+        displayData,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
+      );
+    }
+
+    final chunks = splitMarkdownChunks(displayData);
     final colors = Theme.of(context).colorScheme;
     if (chunks.length == 1) {
       return _buildMarkdownChunk(context, chunks.first, l10n, colors);
@@ -93,7 +125,7 @@ class ReplyText extends StatelessWidget {
     return MarkdownBody(
       data: chunk,
       selectable: true,
-      builders: {'pre': _CodeBlockBuilder(l10n: l10n, colors: colors)},
+      builders: {'pre': _CodeBlockBuilder(l10n: l10n)},
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
         p: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
         code: TextStyle(
@@ -117,9 +149,8 @@ class ReplyText extends StatelessWidget {
 
 class _CodeBlockBuilder extends MarkdownElementBuilder {
   final AppLocalizations? l10n;
-  final ColorScheme colors;
 
-  _CodeBlockBuilder({required this.l10n, required this.colors});
+  _CodeBlockBuilder({required this.l10n});
 
   @override
   Widget? visitElementAfterWithContext(
@@ -140,113 +171,12 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
       }
     }
     final codeText = element.textContent.trimRight();
-    return _CopyableCodeCard(
+    return SyntaxCodeBlockCard(
       language: language,
       code: codeText,
       copyLabel: l10n?.copyCode ?? 'Copy',
       copiedLabel: l10n?.copied ?? 'Copied',
-      colors: colors,
-    );
-  }
-}
-
-class _CopyableCodeCard extends StatefulWidget {
-  final String language;
-  final String code;
-  final String copyLabel;
-  final String copiedLabel;
-  final ColorScheme colors;
-
-  const _CopyableCodeCard({
-    required this.language,
-    required this.code,
-    required this.copyLabel,
-    required this.copiedLabel,
-    required this.colors,
-  });
-
-  @override
-  State<_CopyableCodeCard> createState() => _CopyableCodeCardState();
-}
-
-class _CopyableCodeCardState extends State<_CopyableCodeCard> {
-  bool _copied = false;
-
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.code));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    await Future<void>.delayed(const Duration(seconds: 2));
-    if (mounted) setState(() => _copied = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = widget.colors.surfaceContainerHighest.withValues(alpha: 0.45);
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: widget.colors.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: widget.colors.outlineVariant.withValues(alpha: 0.35),
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  widget.language.isEmpty ? 'code' : widget.language,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: widget.colors.onSurfaceVariant,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _copy,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  icon: Icon(
-                    _copied ? Icons.check_rounded : Icons.copy_rounded,
-                    size: 14,
-                  ),
-                  label: Text(
-                    _copied ? widget.copiedLabel : widget.copyLabel,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(12),
-            child: SelectableText(
-              widget.code,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13,
-                height: 1.45,
-              ),
-            ),
-          ),
-        ],
-      ),
+      wrapLabel: l10n?.wrapCodeLabel ?? 'Wrap',
     );
   }
 }

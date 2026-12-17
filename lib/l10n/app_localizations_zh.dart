@@ -628,7 +628,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quoteAction => '引用';
 
   @override
-  String get regenerateAction => '重新生成';
+  String get regenerateAction => '重新回答';
 
   @override
   String get thinkingLabel => '思考过程';
@@ -743,4 +743,257 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get slashClearDesc => '清空当前输入草稿';
+
+  @override
+  String get selectRemoteDirectory => '选择远端目录';
+
+  @override
+  String get toggleHiddenFiles => '显示/隐藏隐藏文件';
+
+  @override
+  String get parentDirectory => '上级目录';
+
+  @override
+  String get emptySubdirectories => '没有子目录';
+
+  @override
+  String get useThisDirectory => '使用当前目录';
+
+  @override
+  String get workspacesTitle => '工作区';
+
+  @override
+  String get addWorkspaceAction => '添加工作区';
+
+  @override
+  String get connectHostFirstForWorkspaces => '请先连接一台 SSH 主机，再浏览和管理工作区。';
+
+  @override
+  String get searchWorkspacesHint => '搜索工作区…';
+
+  @override
+  String get noWorkspacesYet => '暂未添加工作区';
+
+  @override
+  String get renameWorkspaceAction => '重命名工作区';
+
+  @override
+  String get browseFilesAction => '浏览文件';
+
+  @override
+  String get pinAction => '置顶';
+
+  @override
+  String get unpinAction => '取消置顶';
+
+  @override
+  String get removeAction => '移除';
+
+  @override
+  String get workspaceFilesTitle => '工作区文件';
+
+  @override
+  String get workspaceFilesShort => '文件';
+
+  @override
+  String get searchWorkspaceFilesHint => '按文件名搜索…';
+
+  @override
+  String get searchResultsLabel => '搜索结果';
+
+  @override
+  String get emptyDirectory => '空目录';
+
+  @override
+  String get mentionInChatAction => '在对话中引用';
+
+  @override
+  String get shareAction => '分享';
+
+  @override
+  String get filePreviewTruncatedNotice => '文件较大，预览仅展示前 512 KB。';
+
+  @override
+  String get refreshAction => '刷新';
+
+  @override
+  String get switchHostTitle => '切换主机';
+
+  @override
+  String get noSavedHostsYet => '暂无已保存的 SSH 主机';
+
+  @override
+  String get renameHostAction => '重命名主机';
+
+  @override
+  String get terminalTitle => '终端';
+
+  @override
+  String get pasteAction => '粘贴';
+
+  @override
+  String get copySelectionAction => '复制选中';
+
+  @override
+  String get clearAction => '清屏';
+
+  @override
+  String get fontSizeIncrease => '放大字号';
+
+  @override
+  String get fontSizeDecrease => '缩小字号';
+
+  @override
+  String get terminalPreferTmux => '优先用 tmux 保持会话';
+
+  @override
+  String get newTerminalTabAction => '新建标签页';
+
+  @override
+  String get searchChatsAndMessagesHint => '搜索对话标题与消息内容…';
+
+  @override
+  String get showArchivedLabel => '包含已归档';
+
+  @override
+  String get noMatchingChats => '没有匹配的对话';
+
+  @override
+  String get restoreAction => '恢复';
+
+  @override
+  String get conversationDetailsTitle => '对话详情';
+
+  @override
+  String get renameChatAction => '重命名对话';
+
+  @override
+  String get noActiveConversation => '请先打开一条对话查看详情。';
+
+  @override
+  String get turnsCountLabel => '轮次';
+
+  @override
+  String get toolCallsCountLabel => '工具调用';
+
+  @override
+  String get changedFilesCountLabel => '变更文件';
+
+  @override
+  String get elapsedTimeLabel => '耗时';
+
+  @override
+  String get exportConversationAction => '本地导出与分享';
+
+  @override
+  String get sessionContextHeader => '会话上下文';
+
+  @override
+  String get hostLabel => '主机';
+
+  @override
+  String get workspaceLabel => '工作区';
+
+  @override
+  String get backendLabel => '后端';
+
+  @override
+  String get exportAndShareTitle => '本地脱敏导出与分享';
+
+  @override
+  String get exportRedactionNotice =>
+      '导出时自动遮罩 API Key、Token、私钥及本机主目录用户名，不经过任何云端。';
+
+  @override
+  String get exportScopeSingle => '仅此条回复';
+
+  @override
+  String get exportScopeConversation => '整段对话';
+
+  @override
+  String get includeThinkingLabel => '包含思考过程';
+
+  @override
+  String get includeToolsLabel => '包含工具调用摘要';
+
+  @override
+  String get filterAll => '全部';
+
+  @override
+  String get filterRunning => '运行中';
+
+  @override
+  String get filterNeedsApproval => '待审批';
+
+  @override
+  String get filterPinned => '已置顶';
+
+  @override
+  String get newFolderAction => '新建文件夹';
+
+  @override
+  String get folderNameHint => '文件夹名称';
+
+  @override
+  String get moveToFolderAction => '移到文件夹';
+
+  @override
+  String get noFolderOption => '不分组';
+
+  @override
+  String get archiveAction => '归档';
+
+  @override
+  String get archivedUndoNotice => '对话已归档';
+
+  @override
+  String get undoAction => '撤销';
+
+  @override
+  String get selectMultipleAction => '多选';
+
+  @override
+  String selectedCountLabel(int count) {
+    return '已选 $count 项';
+  }
+
+  @override
+  String get editAndResendAction => '编辑并重发';
+
+  @override
+  String get forkFromHereAction => '从此处分叉';
+
+  @override
+  String get wrapCodeLabel => '换行';
+
+  @override
+  String get settingsEntryShortcutsNotifications => '键盘与通知';
+
+  @override
+  String get hardwareKeyboardSection => '外接键盘';
+
+  @override
+  String get hardwareEnterSendsTitle => '按 Enter 直接发送';
+
+  @override
+  String get hardwareEnterSendsDesc =>
+      '开启后 Enter 发送、Shift+Enter 换行；关闭时默认 Ctrl/Cmd+Enter 发送。';
+
+  @override
+  String get hardwareDoubleEscHint => '生成过程中 500ms 内连按两次 Esc 可停止当前回合。';
+
+  @override
+  String get notificationsSection => '后台本地通知';
+
+  @override
+  String get turnNotificationsTitle => '回合完成或待审批时提醒';
+
+  @override
+  String get turnNotificationsDesc => 'App 切到后台运行长任务时，完成后或等待工具审批时发送脱敏本地通知。';
+
+  @override
+  String get turnCompletedNotificationTitle => 'Agent 回复已完成';
+
+  @override
+  String get approvalNeededNotificationTitle => 'Agent 等待工具权限审批';
 }

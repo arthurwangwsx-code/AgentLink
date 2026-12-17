@@ -8,6 +8,7 @@ import '../../state/chat_controller.dart';
 import '../../state/connection_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/theme_controller.dart';
+import '../../state/workstation_prefs_controller.dart';
 import '../theme/app_theme.dart';
 import 'pages/about_page.dart';
 import 'pages/agents_backends_page.dart';
@@ -17,6 +18,7 @@ import 'pages/host_connection_page.dart';
 import 'pages/language_page.dart';
 import 'pages/network_diagnostics_page.dart';
 import 'pages/permission_policy_page.dart';
+import 'pages/shortcuts_notifications_page.dart';
 import 'settings_router.dart';
 
 enum SettingsRouteId {
@@ -27,6 +29,7 @@ enum SettingsRouteId {
   networkDiagnostics,
   appearance,
   language,
+  shortcutsNotifications,
   dataStorage,
   about,
 }
@@ -36,6 +39,7 @@ class SettingsDependencies {
   final ChatController chat;
   final LocaleController localeController;
   final ThemeController themeController;
+  final WorkstationPrefsController? workstationPrefs;
   final ValueChanged<AgentProfile> onOpenAgent;
   final VoidCallback? onClearedHistory;
 
@@ -44,6 +48,7 @@ class SettingsDependencies {
     required this.chat,
     required this.localeController,
     required this.themeController,
+    this.workstationPrefs,
     required this.onOpenAgent,
     this.onClearedHistory,
   });
@@ -219,6 +224,17 @@ class SettingsRegistry {
             },
             pageBuilder: (_, deps, {initialHost}) =>
                 LanguagePage(localeController: deps.localeController),
+          ),
+          SettingsEntrySpec(
+            id: 'shortcutsNotifications',
+            routeId: SettingsRouteId.shortcutsNotifications,
+            icon: Icons.keyboard_command_key_rounded,
+            titleBuilder: (l10n) => l10n.settingsEntryShortcutsNotifications,
+            isVisible: (deps) => deps.workstationPrefs != null,
+            pageBuilder: (_, deps, {initialHost}) => ShortcutsNotificationsPage(
+              workstationPrefs:
+                  deps.workstationPrefs ?? WorkstationPrefsController(),
+            ),
           ),
           SettingsEntrySpec(
             id: 'dataStorage',

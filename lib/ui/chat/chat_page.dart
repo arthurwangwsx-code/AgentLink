@@ -16,6 +16,7 @@ import 'blocks/tool_rows.dart';
 import 'composer/composer_bar.dart';
 import 'model_effort_sheet.dart';
 import 'reply_text.dart';
+import 'share/local_export_sheet.dart';
 import 'widgets/image_gallery.dart';
 
 class ChatPage extends StatefulWidget {
@@ -27,6 +28,10 @@ class ChatPage extends StatefulWidget {
   final VoidCallback? onOpenQuickConnect;
   final VoidCallback onNewChat;
   final VoidCallback onConnectOrSetup;
+  final VoidCallback? onOpenTerminal;
+  final VoidCallback? onOpenFiles;
+  final VoidCallback? onOpenInspector;
+  final bool hardwareEnterSends;
 
   const ChatPage({
     super.key,
@@ -38,6 +43,10 @@ class ChatPage extends StatefulWidget {
     this.onOpenQuickConnect,
     required this.onNewChat,
     required this.onConnectOrSetup,
+    this.onOpenTerminal,
+    this.onOpenFiles,
+    this.onOpenInspector,
+    this.hardwareEnterSends = false,
   });
 
   @override
@@ -101,6 +110,45 @@ class _ChatPageState extends State<ChatPage> {
       text,
       onStreamTick: _autoScrollIfNearBottom,
     );
+  }
+
+  Future<void> _editAndResendDialog(
+    BuildContext context,
+    int messageIndex,
+    String initialBody,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final controller = TextEditingController(text: initialBody);
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.editAndResendAction),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 6,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.cancelAction),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, controller.text.trim()),
+            child: Text(l10n.confirmAction),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (edited != null && edited.isNotEmpty) {
+      await widget.chat.editAndResend(
+        messageIndex,
+        edited,
+        onStreamTick: _autoScrollIfNearBottom,
+      );
+    }
   }
 
   void _openModelSheet() {
@@ -210,6 +258,27 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ),
         actions: [
+          if (conn.isSshVerified && widget.onOpenFiles != null)
+            IconButton(
+              key: const Key('openWorkspaceFilesAction'),
+              icon: const Icon(Icons.folder_open_outlined, size: 20),
+              tooltip: l10n.workspaceFilesTitle,
+              onPressed: widget.onOpenFiles,
+            ),
+          if (conn.isSshVerified && widget.onOpenTerminal != null)
+            IconButton(
+              key: const Key('openTerminalAction'),
+              icon: const Icon(Icons.terminal_rounded, size: 20),
+              tooltip: l10n.terminalTitle,
+              onPressed: widget.onOpenTerminal,
+            ),
+          if (chat.activeConversation != null && widget.onOpenInspector != null)
+            IconButton(
+              key: const Key('openInspectorAction'),
+              icon: const Icon(Icons.view_sidebar_outlined, size: 20),
+              tooltip: l10n.conversationDetailsTitle,
+              onPressed: widget.onOpenInspector,
+            ),
           if (agent != null && conn.verifiedHost != null)
             IconButton(
               key: const Key('newChatAction'),
@@ -228,180 +297,224 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: SafeArea(
         top: false,
-        child: Column(
-          children: [
-            if (chat.archiveIssue || conn.storageIssue)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Material(
-                  color: colors.errorContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 18,
-                          color: colors.onErrorContainer,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Column(
+              children: [
+                if (chat.archiveIssue || conn.storageIssue)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: Material(
+                      color: colors.errorContainer.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            l10n.archiveIssueBanner,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onErrorContainer),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            if (!online || conn.errorStage != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                child: Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          online
-                              ? Icons.check_circle_outline_rounded
-                              : Icons.link_rounded,
-                          size: 20,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                explainStage(l10n, conn.statusStage),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 18,
+                              color: colors.onErrorContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.archiveIssueBanner,
                                 style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(fontWeight: FontWeight.w500),
+                                    ?.copyWith(color: colors.onErrorContainer),
                               ),
-                              if (conn.verifiedHost != null)
-                                Text(
-                                  conn.verifiedHost!.host,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        if (conn.busy)
-                          const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        else if (!online)
-                          FilledButton.tonal(
-                            key: const Key('connect'),
-                            onPressed: widget.onConnectOrSetup,
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            child: Text(
-                              agent == null
-                                  ? l10n.setUpAction
-                                  : l10n.connectAction,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: Stack(
-                children: [
-                  if (chat.entries.isEmpty)
-                    _EmptyWorkspace(
-                      title: l10n.emptyChatTitle,
-                      subtitle: l10n.emptyChatSubtitle,
-                      actionLabel: agent == null
-                          ? l10n.emptyChatAction
-                          : l10n.connectAction,
-                      showAction: !online,
-                      onAction: widget.onConnectOrSetup,
-                    )
-                  else
-                    ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                      itemCount: chat.entries.length,
-                      itemBuilder: (context, index) {
-                        final message = chat.entries[index];
-                        final isStreamingLast =
-                            chat.running &&
-                            !message.isUser &&
-                            index == chat.entries.length - 1;
-                        return _MessageRow(
-                          message: message,
-                          isStreamingLast: isStreamingLast,
-                          streamingNotifier: chat.streamingText,
-                          streamingThinkingNotifier: chat.streamingThinking,
-                          waitingLabel: l10n.waitingReply,
-                          copyTooltip: l10n.copyMessage,
-                          quoteTooltip: l10n.quoteAction,
-                          onQuote: () => chat.setQuote(message.body),
-                        );
-                      },
-                    ),
-                  if (_showScrollToBottom)
-                    Positioned(
-                      right: 16,
-                      bottom: 12,
-                      child: FloatingActionButton.small(
-                        key: const Key('scrollToBottom'),
-                        tooltip: l10n.scrollToBottomTooltip,
-                        onPressed: () => _scrollToBottom(),
-                        child: const Icon(Icons.arrow_downward_rounded),
                       ),
                     ),
-                ],
-              ),
+                  ),
+                if (!online || conn.errorStage != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              online
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.link_rounded,
+                              size: 20,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    explainStage(l10n, conn.statusStage),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(fontWeight: FontWeight.w500),
+                                  ),
+                                  if (conn.verifiedHost != null)
+                                    Text(
+                                      conn.verifiedHost!.displayLabel,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (conn.busy)
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            else if (!online)
+                              FilledButton.tonal(
+                                key: const Key('connect'),
+                                onPressed: widget.onConnectOrSetup,
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: Text(
+                                  agent == null
+                                      ? l10n.setUpAction
+                                      : l10n.connectAction,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      if (chat.entries.isEmpty)
+                        _EmptyWorkspace(
+                          title: l10n.emptyChatTitle,
+                          subtitle: l10n.emptyChatSubtitle,
+                          actionLabel: agent == null
+                              ? l10n.emptyChatAction
+                              : l10n.connectAction,
+                          showAction: !online,
+                          onAction: widget.onConnectOrSetup,
+                        )
+                      else
+                        ListView.builder(
+                          controller: _scroll,
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                          itemCount: chat.entries.length,
+                          itemBuilder: (context, index) {
+                            final message = chat.entries[index];
+                            final isStreamingLast =
+                                chat.running &&
+                                !message.isUser &&
+                                index == chat.entries.length - 1;
+                            final canRegenerate =
+                                !chat.running &&
+                                online &&
+                                !message.isUser &&
+                                index > 0 &&
+                                chat.entries[index - 1].isUser;
+                            final canEditResend =
+                                !chat.running && message.isUser;
+                            return _MessageRow(
+                              message: message,
+                              isStreamingLast: isStreamingLast,
+                              streamingNotifier: chat.streamingText,
+                              streamingThinkingNotifier: chat.streamingThinking,
+                              waitingLabel: l10n.waitingReply,
+                              l10n: l10n,
+                              onQuote: () => chat.setQuote(message.body),
+                              onRegenerate: canRegenerate
+                                  ? () => unawaited(
+                                      chat.regenerateReply(
+                                        index,
+                                        onStreamTick: _autoScrollIfNearBottom,
+                                      ),
+                                    )
+                                  : null,
+                              onEditResend: canEditResend
+                                  ? () => _editAndResendDialog(
+                                      context,
+                                      index,
+                                      message.body,
+                                    )
+                                  : null,
+                              onFork: chat.running
+                                  ? null
+                                  : () => chat.forkConversationFrom(index),
+                              onExport: chat.activeConversation == null
+                                  ? null
+                                  : () => showLocalExportSheet(
+                                      context,
+                                      conversation: chat.activeConversation!,
+                                      singleMessage: message,
+                                    ),
+                              onSwitchVersion: (nextIdx) =>
+                                  chat.switchMessageVersion(index, nextIdx),
+                            );
+                          },
+                        ),
+                      if (_showScrollToBottom)
+                        Positioned(
+                          right: 16,
+                          bottom: 12,
+                          child: FloatingActionButton.small(
+                            key: const Key('scrollToBottom'),
+                            tooltip: l10n.scrollToBottomTooltip,
+                            onPressed: () => _scrollToBottom(),
+                            child: const Icon(Icons.arrow_downward_rounded),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (chat.pendingPermission != null)
+                  ApprovalCard(
+                    request: chat.pendingPermission!,
+                    onDecision: (d) => unawaited(chat.respondPermission(d)),
+                  ),
+                if (chat.pendingPlanReview != null)
+                  PlanReviewCard(
+                    plan: chat.pendingPlanReview!,
+                    onApprove: () {
+                      chat.dismissPlanReview();
+                      unawaited(chat.sendMessage('Proceed with the plan.'));
+                    },
+                    onDismiss: chat.dismissPlanReview,
+                  ),
+                if (chat.autoApproveForChat)
+                  AutoApproveBanner(onDisable: chat.disableAutoApproveForChat),
+                ComposerBar(
+                  controller: widget.inputController,
+                  connection: conn,
+                  chat: chat,
+                  onSend: _send,
+                  onStop: chat.stopGeneration,
+                  onInterruptAndSend: _interruptAndSend,
+                  onOpenModelSheet: _openModelSheet,
+                  onNewChat: widget.onNewChat,
+                  hardwareEnterSends: widget.hardwareEnterSends,
+                ),
+              ],
             ),
-            if (chat.pendingPermission != null)
-              ApprovalCard(
-                request: chat.pendingPermission!,
-                onDecision: (d) => unawaited(chat.respondPermission(d)),
-              ),
-            if (chat.pendingPlanReview != null)
-              PlanReviewCard(
-                plan: chat.pendingPlanReview!,
-                onApprove: () {
-                  chat.dismissPlanReview();
-                  unawaited(chat.sendMessage('Proceed with the plan.'));
-                },
-                onDismiss: chat.dismissPlanReview,
-              ),
-            if (chat.autoApproveForChat)
-              AutoApproveBanner(onDisable: chat.disableAutoApproveForChat),
-            ComposerBar(
-              controller: widget.inputController,
-              connection: conn,
-              chat: chat,
-              onSend: _send,
-              onStop: chat.stopGeneration,
-              onInterruptAndSend: _interruptAndSend,
-              onOpenModelSheet: _openModelSheet,
-              onNewChat: widget.onNewChat,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -518,9 +631,13 @@ class _MessageRow extends StatelessWidget {
   final ValueNotifier<String> streamingNotifier;
   final ValueNotifier<String> streamingThinkingNotifier;
   final String waitingLabel;
-  final String copyTooltip;
-  final String quoteTooltip;
+  final AppLocalizations l10n;
   final VoidCallback onQuote;
+  final VoidCallback? onRegenerate;
+  final VoidCallback? onEditResend;
+  final VoidCallback? onFork;
+  final VoidCallback? onExport;
+  final ValueChanged<int> onSwitchVersion;
 
   const _MessageRow({
     required this.message,
@@ -528,10 +645,46 @@ class _MessageRow extends StatelessWidget {
     required this.streamingNotifier,
     required this.streamingThinkingNotifier,
     required this.waitingLabel,
-    required this.copyTooltip,
-    required this.quoteTooltip,
+    required this.l10n,
     required this.onQuote,
+    this.onRegenerate,
+    this.onEditResend,
+    this.onFork,
+    this.onExport,
+    required this.onSwitchVersion,
   });
+
+  Widget _buildVersionSwitcher(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final idx = message.activeVersionIndex;
+    final count = message.versionCount;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+          icon: const Icon(Icons.chevron_left_rounded, size: 16),
+          onPressed: idx > 0 ? () => onSwitchVersion(idx - 1) : null,
+        ),
+        Text(
+          '${idx + 1}/$count',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+          icon: const Icon(Icons.chevron_right_rounded, size: 16),
+          onPressed: idx < count - 1 ? () => onSwitchVersion(idx + 1) : null,
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -581,6 +734,47 @@ class _MessageRow extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (message.body.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (message.hasMultipleVersions)
+                      _buildVersionSwitcher(context),
+                    if (onEditResend != null)
+                      IconButton(
+                        tooltip: l10n.editAndResendAction,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 26,
+                          minHeight: 26,
+                        ),
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          size: 15,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onPressed: onEditResend,
+                      ),
+                    IconButton(
+                      tooltip: l10n.copyMessage,
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 26,
+                        minHeight: 26,
+                      ),
+                      icon: Icon(
+                        Icons.copy_all_rounded,
+                        size: 15,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: message.body));
+                      },
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -625,6 +819,7 @@ class _MessageRow extends StatelessWidget {
                   return ReplyText(
                     text.isEmpty ? waitingLabel : text,
                     streaming: true,
+                    renderStreamingMarkdown: text.isNotEmpty,
                   );
                 },
               )
@@ -635,11 +830,14 @@ class _MessageRow extends StatelessWidget {
             if (!isStreamingLast && message.body.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  spacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (message.hasMultipleVersions)
+                      _buildVersionSwitcher(context),
                     IconButton(
-                      tooltip: copyTooltip,
+                      tooltip: l10n.copyMessage,
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -655,9 +853,8 @@ class _MessageRow extends StatelessWidget {
                         Clipboard.setData(ClipboardData(text: message.body));
                       },
                     ),
-                    const SizedBox(width: 4),
                     IconButton(
-                      tooltip: quoteTooltip,
+                      tooltip: l10n.quoteAction,
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -671,6 +868,54 @@ class _MessageRow extends StatelessWidget {
                       ),
                       onPressed: onQuote,
                     ),
+                    if (onRegenerate != null)
+                      IconButton(
+                        tooltip: l10n.regenerateAction,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
+                        ),
+                        icon: Icon(
+                          Icons.refresh_rounded,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onPressed: onRegenerate,
+                      ),
+                    if (onFork != null)
+                      IconButton(
+                        tooltip: l10n.forkFromHereAction,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
+                        ),
+                        icon: Icon(
+                          Icons.call_split_rounded,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onPressed: onFork,
+                      ),
+                    if (onExport != null)
+                      IconButton(
+                        tooltip: l10n.shareAction,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
+                        ),
+                        icon: Icon(
+                          Icons.ios_share_rounded,
+                          size: 15,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onPressed: onExport,
+                      ),
                   ],
                 ),
               ),

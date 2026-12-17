@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../attachments/image_sniffer.dart';
@@ -18,6 +19,7 @@ class ComposerBar extends StatefulWidget {
   final VoidCallback onInterruptAndSend;
   final VoidCallback onOpenModelSheet;
   final VoidCallback onNewChat;
+  final bool hardwareEnterSends;
 
   const ComposerBar({
     super.key,
@@ -29,6 +31,7 @@ class ComposerBar extends StatefulWidget {
     required this.onInterruptAndSend,
     required this.onOpenModelSheet,
     required this.onNewChat,
+    this.hardwareEnterSends = false,
   });
 
   @override
@@ -43,6 +46,66 @@ class _ComposerBarState extends State<ComposerBar> {
   String? _mentionQuery;
   List<String> _workspaceFiles = const [];
   bool _loadingFiles = false;
+  DateTime? _lastEscAt;
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // Skip while IME is composing characters.
+    final composing = widget.controller.value.composing;
+    if (composing.isValid && !composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (_slashQuery != null || _mentionQuery != null) {
+        setState(() {
+          _slashQuery = null;
+          _mentionQuery = null;
+        });
+        return KeyEventResult.handled;
+      }
+      if (widget.chat.running) {
+        final now = DateTime.now();
+        if (_lastEscAt != null &&
+            now.difference(_lastEscAt!).inMilliseconds <= 500) {
+          _lastEscAt = null;
+          widget.onStop();
+        } else {
+          _lastEscAt = now;
+        }
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    final isEnter =
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    if (!isEnter) return KeyEventResult.ignored;
+
+    final hardware = HardwareKeyboard.instance;
+    final hasCtrlOrMeta =
+        hardware.isControlPressed || hardware.isMetaPressed;
+    final hasShift = hardware.isShiftPressed;
+    final shouldSend =
+        hasCtrlOrMeta || (widget.hardwareEnterSends && !hasShift);
+    if (!shouldSend) return KeyEventResult.ignored;
+
+    final hasContent =
+        widget.controller.text.trim().isNotEmpty ||
+        widget.chat.pendingAttachments.isNotEmpty;
+    if (!widget.connection.isAgentOnline || !hasContent) {
+      return KeyEventResult.ignored;
+    }
+    if (widget.chat.running) {
+      widget.chat.enqueueMessage(widget.controller.text);
+      widget.controller.clear();
+    } else {
+      widget.onSend();
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   void initState() {
@@ -622,25 +685,28 @@ class _ComposerBarState extends State<ComposerBar> {
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(left: showFooter ? 8 : 4),
-                        child: TextField(
-                          key: const Key('chatInput'),
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          enabled: online,
-                          minLines: 1,
-                          maxLines: 5,
-                          textInputAction: TextInputAction.newline,
-                          decoration: InputDecoration(
-                            hintText: online
-                                ? l10n.messagePlaceholder
-                                : l10n.connectBeforeMessaging,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            disabledBorder: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 8,
+                        child: Focus(
+                          onKeyEvent: _handleKeyEvent,
+                          child: TextField(
+                            key: const Key('chatInput'),
+                            controller: widget.controller,
+                            focusNode: _focus,
+                            enabled: online,
+                            minLines: 1,
+                            maxLines: 5,
+                            textInputAction: TextInputAction.newline,
+                            decoration: InputDecoration(
+                              hintText: online
+                                  ? l10n.messagePlaceholder
+                                  : l10n.connectBeforeMessaging,
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                              ),
                             ),
                           ),
                         ),

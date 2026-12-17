@@ -4,6 +4,78 @@ import 'agent_profile.dart';
 import 'attachment_models.dart';
 import 'stream_events.dart';
 
+class ChatFolder {
+  final String id;
+  String name;
+  final int createdAtMs;
+
+  ChatFolder({
+    required this.id,
+    required this.name,
+    int? createdAtMs,
+  }) : createdAtMs = createdAtMs ?? DateTime.now().millisecondsSinceEpoch;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'createdAt': createdAtMs,
+  };
+
+  factory ChatFolder.fromJson(Map<String, dynamic> json) => ChatFolder(
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    createdAtMs: json['createdAt'] as int?,
+  );
+}
+
+class ChatMessageVersion {
+  final String body;
+  final String thinking;
+  final List<ToolCallState> toolCalls;
+  final List<FileDiffSummary> diffs;
+  final int? elapsedMs;
+  final bool failed;
+  final int timestampMs;
+
+  const ChatMessageVersion({
+    required this.body,
+    this.thinking = '',
+    this.toolCalls = const [],
+    this.diffs = const [],
+    this.elapsedMs,
+    this.failed = false,
+    required this.timestampMs,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'body': body,
+    if (thinking.isNotEmpty) 'thinking': thinking,
+    if (toolCalls.isNotEmpty)
+      'tools': toolCalls.map((t) => t.toJson()).toList(),
+    if (diffs.isNotEmpty) 'diffs': diffs.map((d) => d.toJson()).toList(),
+    if (elapsedMs != null) 'elapsedMs': elapsedMs,
+    if (failed) 'failed': true,
+    'ts': timestampMs,
+  };
+
+  factory ChatMessageVersion.fromJson(Map<String, dynamic> data) =>
+      ChatMessageVersion(
+        body: data['body'] as String? ?? '',
+        thinking: data['thinking'] as String? ?? '',
+        toolCalls: (data['tools'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ToolCallState.fromJson)
+            .toList(),
+        diffs: (data['diffs'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(FileDiffSummary.fromJson)
+            .toList(),
+        elapsedMs: data['elapsedMs'] as int?,
+        failed: data['failed'] == true,
+        timestampMs: data['ts'] as int? ?? 0,
+      );
+}
+
 class ChatMessage {
   final bool isUser;
   String body;
@@ -11,6 +83,8 @@ class ChatMessage {
   final List<ToolCallState> toolCalls;
   final List<FileDiffSummary> diffs;
   final List<MessageAttachmentRef> attachments;
+  final List<ChatMessageVersion> versions;
+  int activeVersionIndex;
   int? elapsedMs;
   bool failed;
   final int timestampMs;
@@ -22,15 +96,61 @@ class ChatMessage {
     List<ToolCallState>? toolCalls,
     List<FileDiffSummary>? diffs,
     List<MessageAttachmentRef>? attachments,
+    List<ChatMessageVersion>? versions,
+    this.activeVersionIndex = 0,
     this.elapsedMs,
     this.failed = false,
     int? timestampMs,
   }) : toolCalls = toolCalls ?? [],
        diffs = diffs ?? [],
        attachments = attachments ?? [],
+       versions = versions ?? [],
        timestampMs = timestampMs ?? DateTime.now().millisecondsSinceEpoch;
 
   bool get hasProcessSteps => thinking.isNotEmpty || toolCalls.isNotEmpty;
+
+  int get versionCount => versions.isEmpty ? 1 : versions.length;
+
+  bool get hasMultipleVersions => versions.length > 1;
+
+  ChatMessageVersion snapshotCurrentVersion() => ChatMessageVersion(
+    body: body,
+    thinking: thinking,
+    toolCalls: List.of(toolCalls),
+    diffs: List.of(diffs),
+    elapsedMs: elapsedMs,
+    failed: failed,
+    timestampMs: timestampMs,
+  );
+
+  void ensureVersionsInitialized() {
+    if (versions.isEmpty) {
+      versions.add(snapshotCurrentVersion());
+      activeVersionIndex = 0;
+    } else if (activeVersionIndex >= 0 &&
+        activeVersionIndex < versions.length) {
+      versions[activeVersionIndex] = snapshotCurrentVersion();
+    }
+  }
+
+  void applyVersion(int index) {
+    if (index < 0 || index >= versions.length) return;
+    ensureVersionsInitialized();
+    activeVersionIndex = index;
+    final target = versions[index];
+    body = target.body;
+    thinking = target.thinking;
+    toolCalls
+      ..clear()
+      ..addAll(target.toolCalls);
+    diffs
+      ..clear()
+      ..addAll(target.diffs);
+    elapsedMs = target.elapsedMs;
+    failed = target.failed;
+  }
+
+  ChatMessage clone() => ChatMessage.fromJson(toJson());
 
   Map<String, dynamic> toJson() => {
     'user': isUser,
@@ -41,6 +161,9 @@ class ChatMessage {
     if (diffs.isNotEmpty) 'diffs': diffs.map((d) => d.toJson()).toList(),
     if (attachments.isNotEmpty)
       'attachments': attachments.map((a) => a.toJson()).toList(),
+    if (versions.length > 1)
+      'versions': versions.map((v) => v.toJson()).toList(),
+    if (versions.length > 1) 'activeVersion': activeVersionIndex,
     if (elapsedMs != null) 'elapsedMs': elapsedMs,
     if (failed) 'failed': true,
     'ts': timestampMs,
@@ -62,6 +185,11 @@ class ChatMessage {
         .whereType<Map<String, dynamic>>()
         .map(MessageAttachmentRef.fromJson)
         .toList(),
+    versions: (data['versions'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ChatMessageVersion.fromJson)
+        .toList(),
+    activeVersionIndex: data['activeVersion'] as int? ?? 0,
     elapsedMs: data['elapsedMs'] as int?,
     failed: data['failed'] == true,
     timestampMs: data['ts'] as int?,
@@ -73,6 +201,11 @@ class ConversationRecord {
   String title;
   final String route;
   final String? hostKey;
+  final String? workspaceId;
+  String? folderId;
+  bool isPinned;
+  bool isArchived;
+  int? archivedAtMs;
   final String? agentTitle;
   final BackendProtocol protocol;
   final String? executable;
@@ -91,6 +224,11 @@ class ConversationRecord {
     required this.title,
     required this.route,
     this.hostKey,
+    this.workspaceId,
+    this.folderId,
+    this.isPinned = false,
+    this.isArchived = false,
+    this.archivedAtMs,
     this.agentTitle,
     this.protocol = BackendProtocol.acp,
     this.executable,
@@ -117,10 +255,24 @@ class ConversationRecord {
     );
   }
 
+  int get totalToolCalls =>
+      entries.fold<int>(0, (sum, m) => sum + m.toolCalls.length);
+
+  List<FileDiffSummary> get allDiffs =>
+      entries.expand((m) => m.diffs).toList(growable: false);
+
+  int get totalElapsedMs =>
+      entries.fold<int>(0, (sum, m) => sum + (m.elapsedMs ?? 0));
+
   Map<String, dynamic> toJson() => {
     'title': title,
     'route': route,
     if (hostKey != null) 'hostKey': hostKey,
+    if (workspaceId != null) 'workspaceId': workspaceId,
+    if (folderId != null) 'folderId': folderId,
+    if (isPinned) 'isPinned': true,
+    if (isArchived) 'isArchived': true,
+    if (archivedAtMs != null) 'archivedAt': archivedAtMs,
     if (agentTitle != null) 'agentTitle': agentTitle,
     'protocol': protocol.wireName,
     if (executable != null) 'executable': executable,
@@ -150,6 +302,11 @@ class ConversationRecord {
       title: data['title'] as String,
       route: data['route'] as String,
       hostKey: data['hostKey'] as String?,
+      workspaceId: data['workspaceId'] as String?,
+      folderId: data['folderId'] as String?,
+      isPinned: data['isPinned'] == true,
+      isArchived: data['isArchived'] == true,
+      archivedAtMs: data['archivedAt'] as int?,
       agentTitle: data['agentTitle'] as String?,
       protocol: BackendProtocol.parse(data['protocol'] as String?),
       executable: data['executable'] as String?,

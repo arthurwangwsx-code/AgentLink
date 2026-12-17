@@ -34,6 +34,7 @@ class ConnectionController extends ChangeNotifier {
   AgentCapabilities currentCapabilities = AgentCapabilities.empty;
   BackendDefaults currentDefaults = const BackendDefaults();
   String _password = '';
+  final Map<String, String> _hostPasswords = {};
 
   String phase = 'offline';
   String? errorStage;
@@ -73,6 +74,11 @@ class ConnectionController extends ChangeNotifier {
   }
 
   String get currentPassword => _password;
+
+  bool hasCachedPassword(String hostKey) =>
+      (_hostPasswords[hostKey] ?? '').isNotEmpty;
+
+  String? cachedPasswordFor(String hostKey) => _hostPasswords[hostKey];
 
   bool get isAgentOnline => activeSession != null && !activeSession!.isClosed;
 
@@ -196,6 +202,7 @@ class ConnectionController extends ChangeNotifier {
     }
     final rev = ++_revision;
     _password = password;
+    _hostPasswords[target.hostKey] = password;
     busy = true;
     phase = 'discovering';
     errorStage = null;
@@ -554,9 +561,35 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
+  Future<bool> switchHost(HostProfile target, {String? password}) async {
+    final secret = password ?? _hostPasswords[target.hostKey] ?? '';
+    if (secret.isEmpty) return false;
+    final stored = savedHosts[target.hostKey] ?? target;
+    final effective = stored.fingerprint.isNotEmpty ? stored : target;
+    if (effective.fingerprint.isEmpty) return false;
+    invalidateSession(clearHost: true, disconnectPool: false);
+    return testAndDiscover(effective, secret);
+  }
+
+  Future<void> renameHostLabel(HostProfile target, String label) async {
+    final updated = target.withLabel(label);
+    savedHosts[updated.hostKey] = updated;
+    if (verifiedHost?.hostKey == updated.hostKey) {
+      verifiedHost = updated;
+    }
+    notifyListeners();
+    try {
+      await prefs.saveHosts(savedHosts.values);
+    } catch (_) {
+      storageIssue = true;
+      notifyListeners();
+    }
+  }
+
   Future<void> forgetHost(HostProfile target) async {
     final id = target.hostKey;
     savedHosts.remove(id);
+    _hostPasswords.remove(id);
     if (verifiedHost?.hostKey == id) {
       invalidateSession(clearHost: true, disconnectPool: true);
       _password = '';

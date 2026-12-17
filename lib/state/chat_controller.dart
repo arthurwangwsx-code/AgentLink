@@ -30,6 +30,8 @@ class ArchiveStats {
   });
 }
 
+enum ConversationFilter { all, running, needsApproval, pinned }
+
 class QueuedTurn {
   final String id;
   final String text;
@@ -47,6 +49,11 @@ class ChatController extends ChangeNotifier {
 
   final ConnectionController connection;
   final Map<String, ConversationRecord> conversations = {};
+  final List<ChatFolder> folders = [];
+
+  void Function(ConversationRecord conversation, String summary)? onTurnCompleted;
+  void Function(ConversationRecord conversation, PendingPermission request)?
+  onPermissionRequested;
 
   /// Fine-grained notifiers for the active streaming assistant reply so token
   /// deltas don't rebuild the full chat scaffold.
@@ -84,9 +91,370 @@ class ChatController extends ChangeNotifier {
   List<ChatMessage> get entries => activeConversation?.entries ?? const [];
 
   List<ConversationRecord> get sortedConversations {
-    final list = conversations.values.toList();
-    list.sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
+    final list = conversations.values.where((c) => !c.isArchived).toList();
+    list.sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return b.updatedAtMs.compareTo(a.updatedAtMs);
+    });
     return list;
+  }
+
+  List<ConversationRecord> get archivedConversations {
+    final list = conversations.values.where((c) => c.isArchived).toList();
+    list.sort(
+      (a, b) =>
+          (b.archivedAtMs ?? b.updatedAtMs).compareTo(a.archivedAtMs ?? a.updatedAtMs),
+    );
+    return list;
+  }
+
+  List<ConversationRecord> filteredConversations({
+    String query = '',
+    ConversationFilter filter = ConversationFilter.all,
+    String? folderId,
+    String? hostKey,
+    bool includeArchived = false,
+  }) {
+    final lower = query.trim().toLowerCase();
+    final list = conversations.values.where((c) {
+      if (!includeArchived && c.isArchived) return false;
+      if (hostKey != null && hostKey.isNotEmpty && c.hostKey != hostKey) {
+        return false;
+      }
+      if (folderId != null && folderId.isNotEmpty && c.folderId != folderId) {
+        return false;
+      }
+      switch (filter) {
+        case ConversationFilter.all:
+          break;
+        case ConversationFilter.running:
+          if (!(running && c.id == activeId)) return false;
+        case ConversationFilter.needsApproval:
+          if (!(pendingPermission != null && c.id == activeId)) return false;
+        case ConversationFilter.pinned:
+          if (!c.isPinned) return false;
+      }
+      if (lower.isEmpty) return true;
+      if ('${c.title} ${c.agentTitle ?? ''} ${c.hostKey ?? ''} ${c.cwd ?? ''}'
+          .toLowerCase()
+          .contains(lower)) {
+        return true;
+      }
+      return c.entries.any((m) => m.body.toLowerCase().contains(lower));
+    }).toList();
+    list.sort((a, b) {
+      if (a.isArchived != b.isArchived) return a.isArchived ? 1 : -1;
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return b.updatedAtMs.compareTo(a.updatedAtMs);
+    });
+    return list;
+  }
+
+  Future<void> loadFolders() async {
+    try {
+      final raw = await connection.prefs.loadFolders();
+      folders
+        ..clear()
+        ..addAll(raw.map(ChatFolder.fromJson).where((f) => f.id.isNotEmpty));
+      _notify();
+    } catch (_) {}
+  }
+
+  Future<ChatFolder> createFolder(String name) async {
+    final trimmed = name.trim();
+    final folder = ChatFolder(
+      id: 'fld_${DateTime.now().microsecondsSinceEpoch}',
+      name: trimmed.isEmpty ? 'Folder' : trimmed,
+    );
+    folders.add(folder);
+    _notify();
+    await _persistFolders();
+    return folder;
+  }
+
+  Future<void> deleteFolder(String folderId) async {
+    folders.removeWhere((f) => f.id == folderId);
+    for (final c in conversations.values) {
+      if (c.folderId == folderId) c.folderId = null;
+    }
+    persistNow();
+    _notify();
+    await _persistFolders();
+  }
+
+  Future<void> _persistFolders() async {
+    try {
+      await connection.prefs.saveFolders(
+        folders.map((f) => f.toJson()).toList(),
+      );
+    } catch (_) {}
+  }
+
+  void moveConversationToFolder(String conversationId, String? folderId) {
+    final conv = conversations[conversationId];
+    if (conv == null) return;
+    conv.folderId = folderId;
+    persistNow();
+    notifyListeners();
+  }
+
+  void togglePinConversation(String id) {
+    final conv = conversations[id];
+    if (conv == null) return;
+    conv.isPinned = !conv.isPinned;
+    persistNow();
+    notifyListeners();
+  }
+
+  void renameConversation(String id, String nextTitle) {
+    final conv = conversations[id];
+    final trimmed = nextTitle.trim();
+    if (conv == null || trimmed.isEmpty) return;
+    conv.title = trimmed;
+    persistNow();
+    notifyListeners();
+  }
+
+  void archiveConversation(String id) {
+    final conv = conversations[id];
+    if (conv == null || conv.isArchived) return;
+    if (activeId == id && running) {
+      unawaited(stopGeneration());
+    }
+    conv.isArchived = true;
+    conv.archivedAtMs = DateTime.now().millisecondsSinceEpoch;
+    if (activeId == id) {
+      activeId = '';
+      _resetTransientTurnUi();
+      connection.clearSelectedAgent();
+    }
+    persistNow();
+    notifyListeners();
+  }
+
+  void unarchiveConversation(String id, {bool open = false}) {
+    final conv = conversations[id];
+    if (conv == null) return;
+    conv.isArchived = false;
+    conv.archivedAtMs = null;
+    if (open) {
+      activeId = id;
+      _resetTransientTurnUi();
+      connection.clearSelectedAgent();
+    }
+    persistNow();
+    notifyListeners();
+  }
+
+  void batchArchive(Iterable<String> ids) {
+    for (final id in ids.toList()) {
+      archiveConversation(id);
+    }
+  }
+
+  void batchDelete(Iterable<String> ids) {
+    for (final id in ids.toList()) {
+      deleteConversation(id);
+    }
+  }
+
+  void switchMessageVersion(int messageIndex, int targetVersion) {
+    final conv = activeConversation;
+    if (conv == null ||
+        messageIndex < 0 ||
+        messageIndex >= conv.entries.length) {
+      return;
+    }
+    conv.entries[messageIndex].applyVersion(targetVersion);
+    persistNow();
+    notifyListeners();
+  }
+
+  String? forkConversationFrom(int messageIndex) {
+    final conv = activeConversation;
+    if (conv == null ||
+        messageIndex < 0 ||
+        messageIndex >= conv.entries.length) {
+      return null;
+    }
+    final newId = DateTime.now().microsecondsSinceEpoch.toString();
+    final forkedEntries = conv.entries
+        .sublist(0, messageIndex + 1)
+        .map((m) => m.clone())
+        .toList();
+    final forked = ConversationRecord(
+      id: newId,
+      title: '${conv.title} (fork)',
+      route: conv.route,
+      hostKey: conv.hostKey,
+      workspaceId: conv.workspaceId,
+      folderId: conv.folderId,
+      agentTitle: conv.agentTitle,
+      protocol: conv.protocol,
+      executable: conv.executable,
+      cwd: conv.cwd,
+      args: List.of(conv.args),
+      modelId: conv.modelId,
+      effortId: conv.effortId,
+      modeId: conv.modeId,
+      entries: forkedEntries,
+    );
+    conversations[newId] = forked;
+    activeId = newId;
+    _resetTransientTurnUi();
+    persistNow();
+    notifyListeners();
+    return newId;
+  }
+
+  Future<void> regenerateReply(
+    int assistantIndex, {
+    VoidCallback? onStreamTick,
+  }) async {
+    final conv = activeConversation;
+    final session = connection.activeSession;
+    if (conv == null ||
+        session == null ||
+        session.isClosed ||
+        running ||
+        assistantIndex <= 0 ||
+        assistantIndex >= conv.entries.length) {
+      return;
+    }
+    final target = conv.entries[assistantIndex];
+    final promptMsg = conv.entries[assistantIndex - 1];
+    if (target.isUser || !promptMsg.isUser) return;
+
+    target.ensureVersionsInitialized();
+    final sw = Stopwatch()..start();
+    target.body = '';
+    target.thinking = '';
+    target.toolCalls.clear();
+    target.diffs.clear();
+    target.failed = false;
+    target.elapsedMs = null;
+
+    _activeAnswer = target;
+    _activeStreamTick = onStreamTick;
+    running = true;
+    streamingText.value = '';
+    streamingThinking.value = '';
+    _pendingDelta = '';
+    _pendingThinking = '';
+    _deltaRateBytes = 0;
+    notifyListeners();
+
+    try {
+      await session.sendTurn(
+        AgentTurnInput(text: promptMsg.body),
+        onDelta: (chunk) {
+          _pendingDelta += chunk;
+          _deltaRateBytes += chunk.length;
+          _scheduleFlush();
+        },
+        onSessionBound: (remoteId) {
+          if (conv.remoteSessionId != remoteId) {
+            conv.remoteSessionId = remoteId;
+            persistNow();
+          }
+        },
+      );
+    } catch (_) {
+      target.failed = true;
+      if (!_disposed) connection.markUnconfirmedDisconnect();
+    } finally {
+      sw.stop();
+      _flushTimer?.cancel();
+      _flushTimer = null;
+      _flushToActiveAnswer();
+      target.elapsedMs = sw.elapsedMilliseconds;
+      target.versions.add(target.snapshotCurrentVersion());
+      target.activeVersionIndex = target.versions.length - 1;
+      _activeAnswer = null;
+      _activeStreamTick = null;
+      pendingPermission = null;
+      pendingQuestion = null;
+      running = false;
+      conv.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
+      _notify();
+      if (!_disposed) persistNow();
+    }
+  }
+
+  Future<void> editAndResend(
+    int userIndex,
+    String editedText, {
+    VoidCallback? onStreamTick,
+  }) async {
+    final conv = activeConversation;
+    final trimmed = editedText.trim();
+    if (conv == null ||
+        trimmed.isEmpty ||
+        running ||
+        userIndex < 0 ||
+        userIndex >= conv.entries.length ||
+        !conv.entries[userIndex].isUser) {
+      return;
+    }
+    final userMsg = conv.entries[userIndex];
+    userMsg.ensureVersionsInitialized();
+    userMsg.body = trimmed;
+    userMsg.versions.add(userMsg.snapshotCurrentVersion());
+    userMsg.activeVersionIndex = userMsg.versions.length - 1;
+    // Remove subsequent turns and dispatch fresh assistant reply.
+    if (userIndex + 1 < conv.entries.length) {
+      conv.entries.removeRange(userIndex + 1, conv.entries.length);
+    }
+    final session = connection.activeSession;
+    if (session == null || session.isClosed) {
+      persistNow();
+      notifyListeners();
+      return;
+    }
+    final sw = Stopwatch()..start();
+    final answer = ChatMessage(false, '');
+    conv.entries.add(answer);
+    _activeAnswer = answer;
+    _activeStreamTick = onStreamTick;
+    running = true;
+    streamingText.value = '';
+    streamingThinking.value = '';
+    _pendingDelta = '';
+    _pendingThinking = '';
+    notifyListeners();
+    persistNow();
+
+    try {
+      await session.sendTurn(
+        AgentTurnInput(text: trimmed),
+        onDelta: (chunk) {
+          _pendingDelta += chunk;
+          _deltaRateBytes += chunk.length;
+          _scheduleFlush();
+        },
+        onSessionBound: (remoteId) {
+          if (conv.remoteSessionId != remoteId) {
+            conv.remoteSessionId = remoteId;
+            persistNow();
+          }
+        },
+      );
+    } catch (_) {
+      answer.failed = true;
+      if (!_disposed) connection.markUnconfirmedDisconnect();
+    } finally {
+      sw.stop();
+      _flushTimer?.cancel();
+      _flushTimer = null;
+      _flushToActiveAnswer();
+      answer.elapsedMs = sw.elapsedMilliseconds;
+      _activeAnswer = null;
+      _activeStreamTick = null;
+      running = false;
+      conv.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
+      _notify();
+      if (!_disposed) persistNow();
+    }
   }
 
   Future<void> loadArchive({bool skipForQa = false}) async {
@@ -433,6 +801,10 @@ class ChatController extends ChangeNotifier {
           );
         } else {
           pendingPermission = request;
+          final conv = activeConversation;
+          if (conv != null) {
+            onPermissionRequested?.call(conv, request);
+          }
           _notify();
         }
       case QuestionPromptEvent(:final question):
@@ -713,7 +1085,12 @@ class ChatController extends ChangeNotifier {
       running = false;
       conversation.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
       _notify();
-      if (!_disposed) persistNow();
+      if (!_disposed) {
+        persistNow();
+        if (!failed && answer.body.isNotEmpty) {
+          onTurnCompleted?.call(conversation, answer.body);
+        }
+      }
     }
 
     // Drain next queued turn automatically when the turn finished cleanly.

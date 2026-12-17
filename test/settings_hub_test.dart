@@ -62,6 +62,8 @@ void main() {
 
     final extEntry = find.byKey(const Key('settingsEntry_sshKeysPreview'));
     await tester.scrollUntilVisible(extEntry, 200);
+    await tester.ensureVisible(extEntry);
+    await tester.pumpAndSettle();
     await tester.tap(extEntry);
     await tester.pumpAndSettle();
     expect(find.text('Custom Extension Content'), findsOneWidget);
@@ -196,6 +198,8 @@ void main() {
 
     final aboutEntry = find.byKey(const Key('settingsEntry_about'));
     await tester.scrollUntilVisible(aboutEntry, 250);
+    await tester.ensureVisible(aboutEntry);
+    await tester.pumpAndSettle();
     await tester.tap(aboutEntry);
     await tester.pumpAndSettle();
 

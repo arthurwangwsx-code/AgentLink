@@ -1501,6 +1501,504 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear current composer draft'**
   String get slashClearDesc;
+
+  /// No description provided for @selectRemoteDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Select remote directory'**
+  String get selectRemoteDirectory;
+
+  /// No description provided for @toggleHiddenFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle hidden files'**
+  String get toggleHiddenFiles;
+
+  /// No description provided for @parentDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent directory'**
+  String get parentDirectory;
+
+  /// No description provided for @emptySubdirectories.
+  ///
+  /// In en, this message translates to:
+  /// **'No subdirectories'**
+  String get emptySubdirectories;
+
+  /// No description provided for @useThisDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this directory'**
+  String get useThisDirectory;
+
+  /// No description provided for @workspacesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspaces'**
+  String get workspacesTitle;
+
+  /// No description provided for @addWorkspaceAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add workspace'**
+  String get addWorkspaceAction;
+
+  /// No description provided for @connectHostFirstForWorkspaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an SSH host first to browse and manage workspaces.'**
+  String get connectHostFirstForWorkspaces;
+
+  /// No description provided for @searchWorkspacesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search workspaces…'**
+  String get searchWorkspacesHint;
+
+  /// No description provided for @noWorkspacesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No workspaces added yet'**
+  String get noWorkspacesYet;
+
+  /// No description provided for @renameWorkspaceAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename workspace'**
+  String get renameWorkspaceAction;
+
+  /// No description provided for @browseFilesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse files'**
+  String get browseFilesAction;
+
+  /// No description provided for @pinAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get pinAction;
+
+  /// No description provided for @unpinAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get unpinAction;
+
+  /// No description provided for @removeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get removeAction;
+
+  /// No description provided for @workspaceFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace files'**
+  String get workspaceFilesTitle;
+
+  /// No description provided for @workspaceFilesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get workspaceFilesShort;
+
+  /// No description provided for @searchWorkspaceFilesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search files by name…'**
+  String get searchWorkspaceFilesHint;
+
+  /// No description provided for @searchResultsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get searchResultsLabel;
+
+  /// No description provided for @emptyDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty directory'**
+  String get emptyDirectory;
+
+  /// No description provided for @mentionInChatAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mention in chat'**
+  String get mentionInChatAction;
+
+  /// No description provided for @shareAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get shareAction;
+
+  /// No description provided for @filePreviewTruncatedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Large file truncated to 512 KB for preview.'**
+  String get filePreviewTruncatedNotice;
+
+  /// No description provided for @refreshAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get refreshAction;
+
+  /// No description provided for @switchHostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch host'**
+  String get switchHostTitle;
+
+  /// No description provided for @noSavedHostsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved SSH hosts yet'**
+  String get noSavedHostsYet;
+
+  /// No description provided for @renameHostAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename host'**
+  String get renameHostAction;
+
+  /// No description provided for @terminalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get terminalTitle;
+
+  /// No description provided for @pasteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get pasteAction;
+
+  /// No description provided for @copySelectionAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy selection'**
+  String get copySelectionAction;
+
+  /// No description provided for @clearAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clearAction;
+
+  /// No description provided for @fontSizeIncrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Larger text'**
+  String get fontSizeIncrease;
+
+  /// No description provided for @fontSizeDecrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Smaller text'**
+  String get fontSizeDecrease;
+
+  /// No description provided for @terminalPreferTmux.
+  ///
+  /// In en, this message translates to:
+  /// **'Persist session with tmux'**
+  String get terminalPreferTmux;
+
+  /// No description provided for @newTerminalTabAction.
+  ///
+  /// In en, this message translates to:
+  /// **'New tab'**
+  String get newTerminalTabAction;
+
+  /// No description provided for @searchChatsAndMessagesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search chats & messages…'**
+  String get searchChatsAndMessagesHint;
+
+  /// No description provided for @showArchivedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Show archived'**
+  String get showArchivedLabel;
+
+  /// No description provided for @noMatchingChats.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching conversations'**
+  String get noMatchingChats;
+
+  /// No description provided for @restoreAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restoreAction;
+
+  /// No description provided for @conversationDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation details'**
+  String get conversationDetailsTitle;
+
+  /// No description provided for @renameChatAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename conversation'**
+  String get renameChatAction;
+
+  /// No description provided for @noActiveConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a conversation to inspect details.'**
+  String get noActiveConversation;
+
+  /// No description provided for @turnsCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns'**
+  String get turnsCountLabel;
+
+  /// No description provided for @toolCallsCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool calls'**
+  String get toolCallsCountLabel;
+
+  /// No description provided for @changedFilesCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files'**
+  String get changedFilesCountLabel;
+
+  /// No description provided for @elapsedTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Elapsed'**
+  String get elapsedTimeLabel;
+
+  /// No description provided for @exportConversationAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export & share'**
+  String get exportConversationAction;
+
+  /// No description provided for @sessionContextHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Session context'**
+  String get sessionContextHeader;
+
+  /// No description provided for @hostLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Host'**
+  String get hostLabel;
+
+  /// No description provided for @workspaceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace'**
+  String get workspaceLabel;
+
+  /// No description provided for @backendLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Backend'**
+  String get backendLabel;
+
+  /// No description provided for @exportAndShareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export & share locally'**
+  String get exportAndShareTitle;
+
+  /// No description provided for @exportRedactionNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'API keys, tokens, private keys, and local home usernames are automatically redacted.'**
+  String get exportRedactionNotice;
+
+  /// No description provided for @exportScopeSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'This reply'**
+  String get exportScopeSingle;
+
+  /// No description provided for @exportScopeConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Full chat'**
+  String get exportScopeConversation;
+
+  /// No description provided for @includeThinkingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Include thinking'**
+  String get includeThinkingLabel;
+
+  /// No description provided for @includeToolsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Include tool summaries'**
+  String get includeToolsLabel;
+
+  /// No description provided for @filterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAll;
+
+  /// No description provided for @filterRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get filterRunning;
+
+  /// No description provided for @filterNeedsApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval'**
+  String get filterNeedsApproval;
+
+  /// No description provided for @filterPinned.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get filterPinned;
+
+  /// No description provided for @newFolderAction.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get newFolderAction;
+
+  /// No description provided for @folderNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder name'**
+  String get folderNameHint;
+
+  /// No description provided for @moveToFolderAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to folder'**
+  String get moveToFolderAction;
+
+  /// No description provided for @noFolderOption.
+  ///
+  /// In en, this message translates to:
+  /// **'No folder'**
+  String get noFolderOption;
+
+  /// No description provided for @archiveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get archiveAction;
+
+  /// No description provided for @archivedUndoNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation archived'**
+  String get archivedUndoNotice;
+
+  /// No description provided for @undoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undoAction;
+
+  /// No description provided for @selectMultipleAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get selectMultipleAction;
+
+  /// No description provided for @selectedCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String selectedCountLabel(int count);
+
+  /// No description provided for @editAndResendAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit & resend'**
+  String get editAndResendAction;
+
+  /// No description provided for @forkFromHereAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Fork from here'**
+  String get forkFromHereAction;
+
+  /// No description provided for @wrapCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrap'**
+  String get wrapCodeLabel;
+
+  /// No description provided for @settingsEntryShortcutsNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard & notifications'**
+  String get settingsEntryShortcutsNotifications;
+
+  /// No description provided for @hardwareKeyboardSection.
+  ///
+  /// In en, this message translates to:
+  /// **'External keyboard'**
+  String get hardwareKeyboardSection;
+
+  /// No description provided for @hardwareEnterSendsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter sends message'**
+  String get hardwareEnterSendsTitle;
+
+  /// No description provided for @hardwareEnterSendsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with Enter and insert newline with Shift+Enter. Otherwise Ctrl/Cmd+Enter sends.'**
+  String get hardwareEnterSendsDesc;
+
+  /// No description provided for @hardwareDoubleEscHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-press Esc within 500ms to stop an active agent turn.'**
+  String get hardwareDoubleEscHint;
+
+  /// No description provided for @notificationsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Background notifications'**
+  String get notificationsSection;
+
+  /// No description provided for @turnNotificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when turn completes or needs approval'**
+  String get turnNotificationsTitle;
+
+  /// No description provided for @turnNotificationsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a redacted local notification if the app is backgrounded while an agent is working.'**
+  String get turnNotificationsDesc;
+
+  /// No description provided for @turnCompletedNotificationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent reply finished'**
+  String get turnCompletedNotificationTitle;
+
+  /// No description provided for @approvalNeededNotificationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent awaiting tool approval'**
+  String get approvalNeededNotificationTitle;
 }
 
 class _AppLocalizationsDelegate

@@ -776,4 +776,262 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get slashClearDesc => 'Clear current composer draft';
+
+  @override
+  String get selectRemoteDirectory => 'Select remote directory';
+
+  @override
+  String get toggleHiddenFiles => 'Toggle hidden files';
+
+  @override
+  String get parentDirectory => 'Parent directory';
+
+  @override
+  String get emptySubdirectories => 'No subdirectories';
+
+  @override
+  String get useThisDirectory => 'Use this directory';
+
+  @override
+  String get workspacesTitle => 'Workspaces';
+
+  @override
+  String get addWorkspaceAction => 'Add workspace';
+
+  @override
+  String get connectHostFirstForWorkspaces =>
+      'Connect to an SSH host first to browse and manage workspaces.';
+
+  @override
+  String get searchWorkspacesHint => 'Search workspaces…';
+
+  @override
+  String get noWorkspacesYet => 'No workspaces added yet';
+
+  @override
+  String get renameWorkspaceAction => 'Rename workspace';
+
+  @override
+  String get browseFilesAction => 'Browse files';
+
+  @override
+  String get pinAction => 'Pin';
+
+  @override
+  String get unpinAction => 'Unpin';
+
+  @override
+  String get removeAction => 'Remove';
+
+  @override
+  String get workspaceFilesTitle => 'Workspace files';
+
+  @override
+  String get workspaceFilesShort => 'Files';
+
+  @override
+  String get searchWorkspaceFilesHint => 'Search files by name…';
+
+  @override
+  String get searchResultsLabel => 'Results';
+
+  @override
+  String get emptyDirectory => 'Empty directory';
+
+  @override
+  String get mentionInChatAction => 'Mention in chat';
+
+  @override
+  String get shareAction => 'Share';
+
+  @override
+  String get filePreviewTruncatedNotice =>
+      'Large file truncated to 512 KB for preview.';
+
+  @override
+  String get refreshAction => 'Refresh';
+
+  @override
+  String get switchHostTitle => 'Switch host';
+
+  @override
+  String get noSavedHostsYet => 'No saved SSH hosts yet';
+
+  @override
+  String get renameHostAction => 'Rename host';
+
+  @override
+  String get terminalTitle => 'Terminal';
+
+  @override
+  String get pasteAction => 'Paste';
+
+  @override
+  String get copySelectionAction => 'Copy selection';
+
+  @override
+  String get clearAction => 'Clear';
+
+  @override
+  String get fontSizeIncrease => 'Larger text';
+
+  @override
+  String get fontSizeDecrease => 'Smaller text';
+
+  @override
+  String get terminalPreferTmux => 'Persist session with tmux';
+
+  @override
+  String get newTerminalTabAction => 'New tab';
+
+  @override
+  String get searchChatsAndMessagesHint => 'Search chats & messages…';
+
+  @override
+  String get showArchivedLabel => 'Show archived';
+
+  @override
+  String get noMatchingChats => 'No matching conversations';
+
+  @override
+  String get restoreAction => 'Restore';
+
+  @override
+  String get conversationDetailsTitle => 'Conversation details';
+
+  @override
+  String get renameChatAction => 'Rename conversation';
+
+  @override
+  String get noActiveConversation => 'Open a conversation to inspect details.';
+
+  @override
+  String get turnsCountLabel => 'Turns';
+
+  @override
+  String get toolCallsCountLabel => 'Tool calls';
+
+  @override
+  String get changedFilesCountLabel => 'Changed files';
+
+  @override
+  String get elapsedTimeLabel => 'Elapsed';
+
+  @override
+  String get exportConversationAction => 'Export & share';
+
+  @override
+  String get sessionContextHeader => 'Session context';
+
+  @override
+  String get hostLabel => 'Host';
+
+  @override
+  String get workspaceLabel => 'Workspace';
+
+  @override
+  String get backendLabel => 'Backend';
+
+  @override
+  String get exportAndShareTitle => 'Export & share locally';
+
+  @override
+  String get exportRedactionNotice =>
+      'API keys, tokens, private keys, and local home usernames are automatically redacted.';
+
+  @override
+  String get exportScopeSingle => 'This reply';
+
+  @override
+  String get exportScopeConversation => 'Full chat';
+
+  @override
+  String get includeThinkingLabel => 'Include thinking';
+
+  @override
+  String get includeToolsLabel => 'Include tool summaries';
+
+  @override
+  String get filterAll => 'All';
+
+  @override
+  String get filterRunning => 'Running';
+
+  @override
+  String get filterNeedsApproval => 'Approval';
+
+  @override
+  String get filterPinned => 'Pinned';
+
+  @override
+  String get newFolderAction => 'New folder';
+
+  @override
+  String get folderNameHint => 'Folder name';
+
+  @override
+  String get moveToFolderAction => 'Move to folder';
+
+  @override
+  String get noFolderOption => 'No folder';
+
+  @override
+  String get archiveAction => 'Archive';
+
+  @override
+  String get archivedUndoNotice => 'Conversation archived';
+
+  @override
+  String get undoAction => 'Undo';
+
+  @override
+  String get selectMultipleAction => 'Select';
+
+  @override
+  String selectedCountLabel(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get editAndResendAction => 'Edit & resend';
+
+  @override
+  String get forkFromHereAction => 'Fork from here';
+
+  @override
+  String get wrapCodeLabel => 'Wrap';
+
+  @override
+  String get settingsEntryShortcutsNotifications => 'Keyboard & notifications';
+
+  @override
+  String get hardwareKeyboardSection => 'External keyboard';
+
+  @override
+  String get hardwareEnterSendsTitle => 'Enter sends message';
+
+  @override
+  String get hardwareEnterSendsDesc =>
+      'Send with Enter and insert newline with Shift+Enter. Otherwise Ctrl/Cmd+Enter sends.';
+
+  @override
+  String get hardwareDoubleEscHint =>
+      'Double-press Esc within 500ms to stop an active agent turn.';
+
+  @override
+  String get notificationsSection => 'Background notifications';
+
+  @override
+  String get turnNotificationsTitle =>
+      'Notify when turn completes or needs approval';
+
+  @override
+  String get turnNotificationsDesc =>
+      'Send a redacted local notification if the app is backgrounded while an agent is working.';
+
+  @override
+  String get turnCompletedNotificationTitle => 'Agent reply finished';
+
+  @override
+  String get approvalNeededNotificationTitle => 'Agent awaiting tool approval';
 }

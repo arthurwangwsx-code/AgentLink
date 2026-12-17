@@ -19,6 +19,10 @@ abstract class ManagedSshClient {
   Future<void> close();
 }
 
+abstract interface class PtyCapableSshClient {
+  Future<PtyChannel> openShell(int cols, int rows, Duration timeout);
+}
+
 typedef SshClientConnector =
     Future<ManagedSshClient> Function(
       HostProfile host,
@@ -71,7 +75,19 @@ class DartSshChannel implements TransportChannel {
   }
 }
 
-class _DartSshManagedClient implements ManagedSshClient {
+class DartSshPtyChannel extends DartSshChannel implements PtyChannel {
+  DartSshPtyChannel(super.session);
+
+  @override
+  void resize(int cols, int rows) {
+    if (_closed) return;
+    try {
+      _session.resizeTerminal(cols.clamp(20, 400), rows.clamp(5, 200));
+    } catch (_) {}
+  }
+}
+
+class _DartSshManagedClient implements ManagedSshClient, PtyCapableSshClient {
   final SSHClient _client;
   _DartSshManagedClient(this._client);
 
@@ -85,6 +101,20 @@ class _DartSshManagedClient implements ManagedSshClient {
   Future<TransportChannel> execute(String command, Duration timeout) async {
     final session = await _client.execute(command).timeout(timeout);
     return DartSshChannel(session);
+  }
+
+  @override
+  Future<PtyChannel> openShell(int cols, int rows, Duration timeout) async {
+    final session = await _client
+        .shell(
+          pty: SSHPtyConfig(
+            type: 'xterm-256color',
+            width: cols.clamp(20, 400),
+            height: rows.clamp(5, 200),
+          ),
+        )
+        .timeout(timeout);
+    return DartSshPtyChannel(session);
   }
 
   @override
@@ -294,6 +324,35 @@ class SshConnectionPool {
       }
     }
     throw const LinkIssue('agent');
+  }
+
+  Future<PtyChannel> openShellPty(
+    HostProfile host,
+    AuthCredential credential, {
+    required int cols,
+    required int rows,
+  }) async {
+    for (var attempt = 0; attempt <= 1; attempt++) {
+      final (client, _) = await acquire(host, credential);
+      if (client is! PtyCapableSshClient) {
+        throw const LinkIssue('unsupported');
+      }
+      try {
+        return await (client as PtyCapableSshClient).openShell(
+          cols,
+          rows,
+          timeout,
+        );
+      } catch (error) {
+        if (attempt == 0 && _isRetryableStage(error)) {
+          await evict(host.hostKey);
+          continue;
+        }
+        if (error is LinkIssue) rethrow;
+        throw const LinkIssue('network');
+      }
+    }
+    throw const LinkIssue('network');
   }
 
   Future<LatencySnapshot?> ping(HostProfile host) async {

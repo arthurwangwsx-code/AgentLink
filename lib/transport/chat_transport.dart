@@ -15,6 +15,19 @@ abstract class TransportChannel {
   Future<void> close();
 }
 
+abstract class PtyChannel extends TransportChannel {
+  void resize(int cols, int rows);
+}
+
+abstract interface class PtyCapableTransport {
+  Future<PtyChannel> openShellPty(
+    HostProfile host,
+    AuthCredential credential, {
+    required int cols,
+    required int rows,
+  });
+}
+
 abstract class ChatTransport {
   TransportKind get kind;
 

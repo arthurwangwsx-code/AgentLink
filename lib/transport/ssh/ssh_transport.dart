@@ -3,7 +3,7 @@ import '../../domain/host_profile.dart';
 import '../chat_transport.dart';
 import 'ssh_connection_pool.dart';
 
-class SshTransport implements ChatTransport {
+class SshTransport implements ChatTransport, PtyCapableTransport {
   final SshConnectionPool pool;
 
   SshTransport({SshConnectionPool? pool}) : pool = pool ?? SshConnectionPool();
@@ -32,6 +32,14 @@ class SshTransport implements ChatTransport {
     AuthCredential credential,
     String command,
   ) => pool.openCommand(host, credential, command);
+
+  @override
+  Future<PtyChannel> openShellPty(
+    HostProfile host,
+    AuthCredential credential, {
+    required int cols,
+    required int rows,
+  }) => pool.openShellPty(host, credential, cols: cols, rows: rows);
 
   @override
   Future<LatencySnapshot?> ping(HostProfile host) => pool.ping(host);

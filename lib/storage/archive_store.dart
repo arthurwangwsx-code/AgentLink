@@ -10,7 +10,7 @@ Future<dynamic> _decode(String raw) => Isolate.run(() => jsonDecode(raw));
 
 class ArchiveStore {
   static const maximumBytes = 8 * 1024 * 1024;
-  static const currentVersion = 3;
+  static const currentVersion = 4;
 
   final File file;
   Future<void> _queued = Future.value();
