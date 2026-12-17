@@ -5,14 +5,18 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'domain/agent_profile.dart';
 import 'domain/host_profile.dart';
+import 'feel/feel_service.dart';
 import 'l10n/app_localizations.dart';
 import 'state/chat_controller.dart';
 import 'state/connection_controller.dart';
+import 'state/interface_prefs_controller.dart';
 import 'state/locale_controller.dart';
 import 'state/network_monitor.dart';
 import 'state/permission_policy_controller.dart';
+import 'state/system_permissions_controller.dart';
 import 'state/terminal_controller.dart';
 import 'state/theme_controller.dart';
+import 'state/voice_controller.dart';
 import 'state/workspace_controller.dart';
 import 'state/workstation_prefs_controller.dart';
 import 'ui/chat/chat_page.dart';
@@ -24,10 +28,12 @@ import 'ui/drawer/chat_drawer.dart';
 import 'ui/git/git_workspace_page.dart';
 import 'ui/remote/network_details_sheet.dart';
 import 'ui/remote/remote_sessions_page.dart';
+import 'ui/settings/pages/agent_inventory_page.dart';
 import 'ui/settings/settings_registry.dart';
 import 'ui/settings/settings_router.dart';
 import 'ui/shell/adaptive_layout.dart';
 import 'ui/shell/edge_drawer_scaffold.dart';
+import 'ui/shell/quick_panel.dart';
 import 'ui/terminal/terminal_page.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/workspace/workspace_browser_page.dart';
@@ -60,6 +66,10 @@ class _AgentChatAppState extends State<AgentChatApp> {
   late final ThemeController _themeController;
   late final PermissionPolicyController _permissionPolicyController;
   late final WorkstationPrefsController _workstationPrefs;
+  late final InterfacePrefsController _interfacePrefs;
+  late final FeelService _feelService;
+  late final SystemPermissionsController _systemPermissions;
+  late final VoiceController _voiceController;
   late final ConnectionController _connectionController;
   late final WorkspaceController _workspaceController;
   late final WorkspaceTerminalController _terminalController;
@@ -82,6 +92,10 @@ class _AgentChatAppState extends State<AgentChatApp> {
     _themeController = widget.themeController ?? ThemeController();
     _permissionPolicyController = PermissionPolicyController();
     _workstationPrefs = WorkstationPrefsController();
+    _interfacePrefs = InterfacePrefsController();
+    _feelService = FeelService();
+    _systemPermissions = SystemPermissionsController();
+    _voiceController = VoiceController();
     _connectionController =
         widget.connectionController ??
         ConnectionController(permissionPolicy: _permissionPolicyController);
@@ -93,7 +107,11 @@ class _AgentChatAppState extends State<AgentChatApp> {
     );
     _chatController =
         widget.chatController ??
-        ChatController(connection: _connectionController);
+        ChatController(
+          connection: _connectionController,
+          interfacePrefs: _interfacePrefs,
+          feel: _feelService,
+        );
     _networkMonitor = NetworkMonitor(
       onNetworkTransition: () => unawaited(
         _connectionController.handleAppResumed(),
@@ -122,6 +140,8 @@ class _AgentChatAppState extends State<AgentChatApp> {
     unawaited(_localeController.load());
     unawaited(_themeController.load());
     unawaited(_workstationPrefs.load());
+    unawaited(_interfacePrefs.load());
+    unawaited(_feelService.load());
     unawaited(_workspaceController.load());
     unawaited(_connectionController.permissionPolicy.load());
     unawaited(_chatController.commandPolicy.load());
@@ -134,6 +154,10 @@ class _AgentChatAppState extends State<AgentChatApp> {
     _terminalController.dispose();
     _workspaceController.dispose();
     _workstationPrefs.dispose();
+    _interfacePrefs.dispose();
+    _feelService.dispose();
+    _systemPermissions.dispose();
+    _voiceController.dispose();
     if (_ownsConnection) {
       _connectionController.dispose();
       _permissionPolicyController.dispose();
@@ -167,6 +191,10 @@ class _AgentChatAppState extends State<AgentChatApp> {
           workspaces: _workspaceController,
           terminal: _terminalController,
           workstationPrefs: _workstationPrefs,
+          interfacePrefs: _interfacePrefs,
+          feelService: _feelService,
+          systemPermissions: _systemPermissions,
+          voiceController: _voiceController,
           localeController: _localeController,
           themeController: _themeController,
           settingsRegistry: widget.settingsRegistry,
@@ -182,6 +210,10 @@ class ChatHome extends StatefulWidget {
   final WorkspaceController workspaces;
   final WorkspaceTerminalController terminal;
   final WorkstationPrefsController workstationPrefs;
+  final InterfacePrefsController interfacePrefs;
+  final FeelService feelService;
+  final SystemPermissionsController systemPermissions;
+  final VoiceController voiceController;
   final LocaleController localeController;
   final ThemeController themeController;
   final SettingsRegistry? settingsRegistry;
@@ -193,6 +225,10 @@ class ChatHome extends StatefulWidget {
     required this.workspaces,
     required this.terminal,
     required this.workstationPrefs,
+    required this.interfacePrefs,
+    required this.feelService,
+    required this.systemPermissions,
+    required this.voiceController,
     required this.localeController,
     required this.themeController,
     this.settingsRegistry,
@@ -204,6 +240,7 @@ class ChatHome extends StatefulWidget {
 
 class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   final _drawerKey = GlobalKey<EdgeDrawerScaffoldState>();
+  final _quickPanelKey = GlobalKey<QuickPanelScaffoldState>();
   final _input = TextEditingController();
   bool _sidebarExpanded = true;
   bool _inspectorPinned = false;
@@ -235,9 +272,11 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.workstationPrefs.setAppInBackground(true);
+      widget.feelService.appInBackground = true;
       widget.chat.handleAppPaused(currentDraft: _input.text);
     } else if (state == AppLifecycleState.resumed) {
       widget.workstationPrefs.setAppInBackground(false);
+      widget.feelService.appInBackground = false;
       unawaited(widget.connection.handleAppResumed());
     }
   }
@@ -248,6 +287,9 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     localeController: widget.localeController,
     themeController: widget.themeController,
     workstationPrefs: widget.workstationPrefs,
+    interfacePrefs: widget.interfacePrefs,
+    feelService: widget.feelService,
+    systemPermissions: widget.systemPermissions,
     onOpenAgent: _handleOpenAgent,
     onClearedHistory: _input.clear,
   );
@@ -256,7 +298,6 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     SettingsRouteId route = SettingsRouteId.home,
     HostProfile? initialHost,
   }) {
-    if (widget.chat.running) return;
     FocusScope.of(context).unfocus();
     SettingsRouter.open(
       context,
@@ -352,6 +393,49 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  void _openInventory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AgentInventoryPage(
+          connection: widget.connection,
+          workspaceCwd: _activeCwd(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleDictate() async {
+    widget.feelService.moment(HapticKind.micOn, SoundCue.micOn);
+    final text = await widget.voiceController.dictateOnce();
+    widget.feelService.moment(HapticKind.micOff, SoundCue.micOff);
+    if (text != null && text.isNotEmpty && mounted) {
+      final cur = _input.text;
+      final sep = cur.isNotEmpty && !cur.endsWith(' ') ? ' ' : '';
+      _input.text = '$cur$sep$text';
+      _input.selection = TextSelection.collapsed(offset: _input.text.length);
+    }
+  }
+
+  void _handleQuickPanelItem(QuickPanelItem item, AdaptiveLayoutPlan plan) {
+    widget.feelService.moment(HapticKind.tap);
+    switch (item) {
+      case QuickPanelItem.inspector:
+        _openInspector(plan);
+      case QuickPanelItem.git:
+        if (widget.connection.isSshVerified) _openGitWorkspace();
+      case QuickPanelItem.files:
+        if (widget.connection.isSshVerified) _openWorkspaceFiles();
+      case QuickPanelItem.terminal:
+        if (widget.connection.isSshVerified) _openTerminal();
+      case QuickPanelItem.inventory:
+        if (widget.connection.isSshVerified) _openInventory();
+      case QuickPanelItem.remoteSessions:
+        if (widget.connection.isSshVerified) _openRemoteSessions();
+      case QuickPanelItem.settings:
+        _openSettings(route: SettingsRouteId.home);
+    }
   }
 
   void _openHandoff() {
@@ -462,7 +546,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
   void _handleNewChat() {
     final host = widget.connection.verifiedHost;
     final agent = widget.connection.selectedAgent;
-    if (host == null || agent == null || widget.chat.running) return;
+    if (host == null || agent == null) return;
+    widget.feelService.moment(HapticKind.tap);
     final draft = widget.chat.newConversation(
       host,
       agent,
@@ -531,6 +616,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
         widget.chat,
         widget.workspaces,
         widget.workstationPrefs,
+        widget.interfacePrefs,
       ]),
       builder: (context, _) {
         final size = MediaQuery.sizeOf(context);
@@ -540,7 +626,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
           inspectorOpen: _inspectorPinned,
         );
 
-        final chatPage = ChatPage(
+        final rawChatPage = ChatPage(
           connection: widget.connection,
           chat: widget.chat,
           inputController: _input,
@@ -561,7 +647,18 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
           onOpenInspector: () => _openInspector(plan),
           onOpenHandoff: _openHandoff,
           onOpenUsage: _openUsage,
+          onOpenQuickPanel: () => _quickPanelKey.currentState?.openPanel(),
+          onDictate: () => unawaited(_handleDictate()),
+          interfacePrefs: widget.interfacePrefs,
           hardwareEnterSends: widget.workstationPrefs.hardwareEnterSends,
+        );
+
+        final chatPage = QuickPanelScaffold(
+          key: _quickPanelKey,
+          swipeEnabled: widget.interfacePrefs.quickPanelSwipe,
+          items: widget.interfacePrefs.quickPanelItems,
+          onSelectItem: (item) => _handleQuickPanelItem(item, plan),
+          child: rawChatPage,
         );
 
         if (plan.windowClass == WindowClass.expanded) {
@@ -627,7 +724,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
 
         return EdgeDrawerScaffold(
           key: _drawerKey,
-          enabled: !widget.chat.running,
+          enabled: true,
           drawer: _buildDrawer(
             onClose: () => _drawerKey.currentState?.closeDrawer(),
           ),

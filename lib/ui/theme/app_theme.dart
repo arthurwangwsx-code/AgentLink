@@ -56,16 +56,16 @@ class AppTheme {
 
   static ThemeData dark() {
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF7FA2FF),
+      seedColor: const Color(0xFF8B9BFF),
       brightness: Brightness.dark,
-      surface: const Color(0xFF0E1015),
+      surface: const Color(0xFF11131B),
     );
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: const Color(0xFF0E1015),
+      scaffoldBackgroundColor: const Color(0xFF11131B),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF0E1015),
+        backgroundColor: Color(0xFF11131B),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -73,33 +73,40 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: const Color(0xFF161922),
+        color: const Color(0xFF1A1D28),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 0.7),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Color(0xFF1C1F2B),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF161922),
+        fillColor: const Color(0xFF1A1D28),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.4),
+            color: Colors.white.withValues(alpha: 0.1),
           ),
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withValues(alpha: 0.3),
-        thickness: 1,
+        color: Colors.white.withValues(alpha: 0.08),
+        thickness: 0.8,
       ),
     );
   }

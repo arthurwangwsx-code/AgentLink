@@ -2767,6 +2767,606 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Alternate endpoints (optional, host:port per line, e.g. LAN/Tailscale)'**
   String get alternateEndpointsHint;
+
+  /// No description provided for @greetingMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning'**
+  String get greetingMorning;
+
+  /// No description provided for @greetingNoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon'**
+  String get greetingNoon;
+
+  /// No description provided for @greetingAfternoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon'**
+  String get greetingAfternoon;
+
+  /// No description provided for @greetingEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening'**
+  String get greetingEvening;
+
+  /// No description provided for @greetingNight.
+  ///
+  /// In en, this message translates to:
+  /// **'Late night'**
+  String get greetingNight;
+
+  /// No description provided for @heroSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to do today?'**
+  String get heroSubtitle;
+
+  /// No description provided for @chatModeStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get chatModeStandard;
+
+  /// No description provided for @chatModePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan mode'**
+  String get chatModePlan;
+
+  /// No description provided for @chatModeAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask only'**
+  String get chatModeAsk;
+
+  /// No description provided for @chatPermissionSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions for this chat'**
+  String get chatPermissionSheetTitle;
+
+  /// No description provided for @permReadOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get permReadOnlyTitle;
+
+  /// No description provided for @permReadOnlyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect files only, make no edits'**
+  String get permReadOnlyDesc;
+
+  /// No description provided for @permWorkspaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit workspace'**
+  String get permWorkspaceTitle;
+
+  /// No description provided for @permWorkspaceDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit files inside workspace, ask outside'**
+  String get permWorkspaceDesc;
+
+  /// No description provided for @permFullAccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Full access'**
+  String get permFullAccessTitle;
+
+  /// No description provided for @permFullAccessDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Execute directly without asking'**
+  String get permFullAccessDesc;
+
+  /// No description provided for @defaultBadgeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get defaultBadgeLabel;
+
+  /// No description provided for @fullAccessConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable full access?'**
+  String get fullAccessConfirmTitle;
+
+  /// No description provided for @fullAccessConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools will run automatically in this conversation. Mandatory destructive command guardrails still apply.'**
+  String get fullAccessConfirmBody;
+
+  /// No description provided for @starterWorkspaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore workspace'**
+  String get starterWorkspaceTitle;
+
+  /// No description provided for @starterWorkspaceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'List files and projects'**
+  String get starterWorkspaceSubtitle;
+
+  /// No description provided for @starterScriptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a quick script'**
+  String get starterScriptTitle;
+
+  /// No description provided for @starterScriptSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Count word frequency & run it'**
+  String get starterScriptSubtitle;
+
+  /// No description provided for @starterProjectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get starterProjectTitle;
+
+  /// No description provided for @starterProjectSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Node.js with tests'**
+  String get starterProjectSubtitle;
+
+  /// No description provided for @starterGitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain Git'**
+  String get starterGitTitle;
+
+  /// No description provided for @starterGitSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'rebase vs merge'**
+  String get starterGitSubtitle;
+
+  /// No description provided for @tipPasteImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshots and stickers from your keyboard can be pasted right into the input'**
+  String get tipPasteImage;
+
+  /// No description provided for @tipSwipeQuickPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe left anywhere in chat to open the Quick Panel without interrupting streaming'**
+  String get tipSwipeQuickPanel;
+
+  /// No description provided for @tipConcurrentChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Create or switch conversations anytime — active turns keep running in the background'**
+  String get tipConcurrentChats;
+
+  /// No description provided for @tipSlashCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Type / for slash commands or @ to mention remote workspace files'**
+  String get tipSlashCommands;
+
+  /// No description provided for @composerMessageAgentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Message {agent}…'**
+  String composerMessageAgentHint(String agent);
+
+  /// No description provided for @headerNewChatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get headerNewChatTitle;
+
+  /// No description provided for @headerConnectedLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · {host} · SSH'**
+  String headerConnectedLine(String host);
+
+  /// No description provided for @headerDisconnectedLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get headerDisconnectedLine;
+
+  /// No description provided for @interfaceSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interface'**
+  String get interfaceSettingsTitle;
+
+  /// No description provided for @interfaceSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Haptics, sounds, swipe panel, tables & display'**
+  String get interfaceSettingsSubtitle;
+
+  /// No description provided for @feelSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound & haptics'**
+  String get feelSectionTitle;
+
+  /// No description provided for @feelHapticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Haptic feedback'**
+  String get feelHapticsTitle;
+
+  /// No description provided for @feelHapticsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtle taps on buttons & switches; distinct rhythms for done, approval, question, and errors'**
+  String get feelHapticsDesc;
+
+  /// No description provided for @feelStreamHapticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Streaming output haptics'**
+  String get feelStreamHapticsTitle;
+
+  /// No description provided for @feelStreamHapticsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Gentle pulses while replies stream: faint for prose, firmer for paragraphs, crisp for code & tools'**
+  String get feelStreamHapticsDesc;
+
+  /// No description provided for @feelSoundsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interface sounds'**
+  String get feelSoundsTitle;
+
+  /// No description provided for @feelSoundsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtle chimes for send, done, approval, question, error & toggles; obeys silent mode'**
+  String get feelSoundsDesc;
+
+  /// No description provided for @feelLaunchSoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Startup chime'**
+  String get feelLaunchSoundTitle;
+
+  /// No description provided for @feelLaunchSoundDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Play a short subtle tone when the app launches'**
+  String get feelLaunchSoundDesc;
+
+  /// No description provided for @quickPanelSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe-left quick entry'**
+  String get quickPanelSectionTitle;
+
+  /// No description provided for @quickPanelSwipeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe left to open'**
+  String get quickPanelSwipeTitle;
+
+  /// No description provided for @quickPanelSwipeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe right-to-left in chat. Horizontally scrollable code blocks and tables are unaffected.'**
+  String get quickPanelSwipeDesc;
+
+  /// No description provided for @quickPanelVisibleItemsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible entries'**
+  String get quickPanelVisibleItemsTitle;
+
+  /// No description provided for @quickPanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick panel'**
+  String get quickPanelTitle;
+
+  /// No description provided for @quickPanelEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'None selected'**
+  String get quickPanelEmptyHint;
+
+  /// No description provided for @quickItemInspector.
+  ///
+  /// In en, this message translates to:
+  /// **'Session details'**
+  String get quickItemInspector;
+
+  /// No description provided for @quickItemGit.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace Git'**
+  String get quickItemGit;
+
+  /// No description provided for @quickItemFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace files'**
+  String get quickItemFiles;
+
+  /// No description provided for @quickItemTerminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote terminal'**
+  String get quickItemTerminal;
+
+  /// No description provided for @quickItemInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP & plugins'**
+  String get quickItemInventory;
+
+  /// No description provided for @quickItemRemoteSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote sessions'**
+  String get quickItemRemoteSessions;
+
+  /// No description provided for @quickItemSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get quickItemSettings;
+
+  /// No description provided for @tableTintSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Table background'**
+  String get tableTintSectionTitle;
+
+  /// No description provided for @tableTintFollowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow theme'**
+  String get tableTintFollowTitle;
+
+  /// No description provided for @tableTintFollowDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Tinted header, body follows page background'**
+  String get tableTintFollowDesc;
+
+  /// No description provided for @tableTintFillTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tinted stripes'**
+  String get tableTintFillTitle;
+
+  /// No description provided for @tableTintFillDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternating soft row tint for easier scanning'**
+  String get tableTintFillDesc;
+
+  /// No description provided for @tableTintNoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No fill'**
+  String get tableTintNoneTitle;
+
+  /// No description provided for @tableTintNoneDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean grid lines only, lightest look'**
+  String get tableTintNoneDesc;
+
+  /// No description provided for @chatDisplaySectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat & work view display'**
+  String get chatDisplaySectionTitle;
+
+  /// No description provided for @showCodeWorkViewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show code work view'**
+  String get showCodeWorkViewTitle;
+
+  /// No description provided for @stepDisplayModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Work step detail'**
+  String get stepDisplayModeTitle;
+
+  /// No description provided for @stepModeCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get stepModeCompact;
+
+  /// No description provided for @stepModeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get stepModeSummary;
+
+  /// No description provided for @stepModeDetailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get stepModeDetailed;
+
+  /// No description provided for @stepCollapseTimingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse work steps'**
+  String get stepCollapseTimingTitle;
+
+  /// No description provided for @stepCollapseAfterTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'After reply finishes'**
+  String get stepCollapseAfterTurn;
+
+  /// No description provided for @stepCollapseOnNextMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'On next message'**
+  String get stepCollapseOnNextMsg;
+
+  /// No description provided for @collapsedReplyScopeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show when collapsed'**
+  String get collapsedReplyScopeTitle;
+
+  /// No description provided for @collapsedReplyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All replies'**
+  String get collapsedReplyAll;
+
+  /// No description provided for @collapsedReplyFinalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Final answer only'**
+  String get collapsedReplyFinalOnly;
+
+  /// No description provided for @telemetryDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance & usage'**
+  String get telemetryDetailTitle;
+
+  /// No description provided for @telemetryCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get telemetryCompact;
+
+  /// No description provided for @telemetryDetailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get telemetryDetailed;
+
+  /// No description provided for @chatSendingSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending & interaction'**
+  String get chatSendingSectionTitle;
+
+  /// No description provided for @busySendModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send while AI works'**
+  String get busySendModeTitle;
+
+  /// No description provided for @busySendModeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to Agent conversations'**
+  String get busySendModeDesc;
+
+  /// No description provided for @busySendQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get busySendQueue;
+
+  /// No description provided for @busySendSteer.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt & send'**
+  String get busySendSteer;
+
+  /// No description provided for @linkOpenModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open links in'**
+  String get linkOpenModeTitle;
+
+  /// No description provided for @linkOpenInApp.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app sheet'**
+  String get linkOpenInApp;
+
+  /// No description provided for @linkOpenExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Default browser'**
+  String get linkOpenExternal;
+
+  /// No description provided for @maxConcurrentUploadsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrent file uploads'**
+  String get maxConcurrentUploadsTitle;
+
+  /// No description provided for @concurrentUploadsValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String concurrentUploadsValue(int count);
+
+  /// No description provided for @systemPermissionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'System permissions'**
+  String get systemPermissionsTitle;
+
+  /// No description provided for @systemPermissionsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions used by app features'**
+  String get systemPermissionsSubtitle;
+
+  /// No description provided for @permGroupAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply alerts'**
+  String get permGroupAlerts;
+
+  /// No description provided for @permAllowNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications'**
+  String get permAllowNotifications;
+
+  /// No description provided for @permGroupVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice input'**
+  String get permGroupVoice;
+
+  /// No description provided for @permAllowMicrophone.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow microphone'**
+  String get permAllowMicrophone;
+
+  /// No description provided for @permStatusEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get permStatusEnabled;
+
+  /// No description provided for @permStatusDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enabled'**
+  String get permStatusDisabled;
+
+  /// No description provided for @openLinkExternalAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in browser'**
+  String get openLinkExternalAction;
 }
 
 class _AppLocalizationsDelegate

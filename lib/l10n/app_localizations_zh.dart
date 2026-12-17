@@ -1386,4 +1386,311 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get alternateEndpointsHint => '备用地址（可选，每行 host:port，如局域网/Tailscale）';
+
+  @override
+  String get greetingMorning => '早上好';
+
+  @override
+  String get greetingNoon => '中午好';
+
+  @override
+  String get greetingAfternoon => '下午好';
+
+  @override
+  String get greetingEvening => '晚上好';
+
+  @override
+  String get greetingNight => '夜深了';
+
+  @override
+  String get heroSubtitle => '今天想做点什么？';
+
+  @override
+  String get chatModeStandard => '标准模式';
+
+  @override
+  String get chatModePlan => '计划模式';
+
+  @override
+  String get chatModeAsk => '仅提问';
+
+  @override
+  String get chatPermissionSheetTitle => '这次对话的权限';
+
+  @override
+  String get permReadOnlyTitle => '仅可查看';
+
+  @override
+  String get permReadOnlyDesc => '只看文件，不做修改';
+
+  @override
+  String get permWorkspaceTitle => '工作区内修改';
+
+  @override
+  String get permWorkspaceDesc => '可改工作区内的文件，越界先问你';
+
+  @override
+  String get permFullAccessTitle => '完全权限';
+
+  @override
+  String get permFullAccessDesc => '不再确认，直接执行';
+
+  @override
+  String get defaultBadgeLabel => '默认';
+
+  @override
+  String get fullAccessConfirmTitle => '开启完全权限？';
+
+  @override
+  String get fullAccessConfirmBody =>
+      '本次对话中的工具命令将自动执行；高危破坏性命令护栏（如 rm -rf /）仍会强制拦截。';
+
+  @override
+  String get starterWorkspaceTitle => '看看工作区';
+
+  @override
+  String get starterWorkspaceSubtitle => '列出文件和项目';
+
+  @override
+  String get starterScriptTitle => '写个小脚本';
+
+  @override
+  String get starterScriptSubtitle => '统计词频并跑一次';
+
+  @override
+  String get starterProjectTitle => '新建项目';
+
+  @override
+  String get starterProjectSubtitle => 'Node.js 带测试';
+
+  @override
+  String get starterGitTitle => '讲讲 Git';
+
+  @override
+  String get starterGitSubtitle => 'rebase 和 merge';
+
+  @override
+  String get tipPasteImage => '输入法里的截图和贴图，可以直接贴进输入框';
+
+  @override
+  String get tipSwipeQuickPanel => '在对话中从右向左滑，可随时呼出右侧快捷入口';
+
+  @override
+  String get tipConcurrentChats => '支持多对话并行运行：无需等当前回复结束即可新建或切换对话';
+
+  @override
+  String get tipSlashCommands => '输入 / 呼出斜杠命令，输入 @ 引用远端工作区文件';
+
+  @override
+  String composerMessageAgentHint(String agent) {
+    return '给 $agent 发消息…';
+  }
+
+  @override
+  String get headerNewChatTitle => '新对话';
+
+  @override
+  String headerConnectedLine(String host) {
+    return '已连接 · $host · SSH';
+  }
+
+  @override
+  String get headerDisconnectedLine => '未连接';
+
+  @override
+  String get interfaceSettingsTitle => '界面';
+
+  @override
+  String get interfaceSettingsSubtitle => '声音触感、左滑入口、表格底色与交互显示';
+
+  @override
+  String get feelSectionTitle => '声音与触感';
+
+  @override
+  String get feelHapticsTitle => '触感反馈';
+
+  @override
+  String get feelHapticsDesc => '点按和切换时轻震；完成、等你确认、提问、出错各有自己的节奏';
+
+  @override
+  String get feelStreamHapticsTitle => '回复输出时轻震';
+
+  @override
+  String get feelStreamHapticsDesc => '回复出来时跟着轻震：文字很轻，新段落稍重，代码更脆，工具开始和返回各一下';
+
+  @override
+  String get feelSoundsTitle => '界面音效';
+
+  @override
+  String get feelSoundsDesc => '发送、回复完成或停下、等你确认、提问、出错、拨开关和语音切换时的提示音；静音模式下不响';
+
+  @override
+  String get feelLaunchSoundTitle => '启动音';
+
+  @override
+  String get feelLaunchSoundDesc => '打开 App 时，启动画面配一段短音';
+
+  @override
+  String get quickPanelSectionTitle => '左滑快捷入口';
+
+  @override
+  String get quickPanelSwipeTitle => '左滑打开';
+
+  @override
+  String get quickPanelSwipeDesc => '在对话里从右向左滑。代码块、表格这些能横向滚动的内容不受影响。';
+
+  @override
+  String get quickPanelVisibleItemsTitle => '显示的入口';
+
+  @override
+  String get quickPanelTitle => '快捷入口';
+
+  @override
+  String get quickPanelEmptyHint => '未选择';
+
+  @override
+  String get quickItemInspector => '对话详情';
+
+  @override
+  String get quickItemGit => '工作区 Git';
+
+  @override
+  String get quickItemFiles => '工作区文件';
+
+  @override
+  String get quickItemTerminal => '远端终端';
+
+  @override
+  String get quickItemInventory => '插件与 MCP';
+
+  @override
+  String get quickItemRemoteSessions => '远端会话';
+
+  @override
+  String get quickItemSettings => '设置';
+
+  @override
+  String get tableTintSectionTitle => '表格底色';
+
+  @override
+  String get tableTintFollowTitle => '跟随主题';
+
+  @override
+  String get tableTintFollowDesc => '表头浅底，表身跟随正文';
+
+  @override
+  String get tableTintFillTitle => '淡底整表';
+
+  @override
+  String get tableTintFillDesc => '隔行淡一档，长表格更好扫读';
+
+  @override
+  String get tableTintNoneTitle => '无底色';
+
+  @override
+  String get tableTintNoneDesc => '只剩网格线，最轻';
+
+  @override
+  String get chatDisplaySectionTitle => '对话与步骤显示';
+
+  @override
+  String get showCodeWorkViewTitle => '显示代码工作视图';
+
+  @override
+  String get stepDisplayModeTitle => '工作步骤展示';
+
+  @override
+  String get stepModeCompact => '简洁';
+
+  @override
+  String get stepModeSummary => '摘要';
+
+  @override
+  String get stepModeDetailed => '详细';
+
+  @override
+  String get stepCollapseTimingTitle => '工作步骤收起时机';
+
+  @override
+  String get stepCollapseAfterTurn => '回答结束后';
+
+  @override
+  String get stepCollapseOnNextMsg => '有新消息时';
+
+  @override
+  String get collapsedReplyScopeTitle => '收起后显示的回复';
+
+  @override
+  String get collapsedReplyAll => '全部回复';
+
+  @override
+  String get collapsedReplyFinalOnly => '仅最终回答';
+
+  @override
+  String get telemetryDetailTitle => '性能与用量';
+
+  @override
+  String get telemetryCompact => '简洁';
+
+  @override
+  String get telemetryDetailed => '详细';
+
+  @override
+  String get chatSendingSectionTitle => '发送与交互';
+
+  @override
+  String get busySendModeTitle => 'AI 工作时发送';
+
+  @override
+  String get busySendModeDesc => 'Agent 对话也按这项';
+
+  @override
+  String get busySendQueue => '排队发送';
+
+  @override
+  String get busySendSteer => '插话发送';
+
+  @override
+  String get linkOpenModeTitle => '链接打开方式';
+
+  @override
+  String get linkOpenInApp => '应用内侧栏';
+
+  @override
+  String get linkOpenExternal => '默认浏览器';
+
+  @override
+  String get maxConcurrentUploadsTitle => '同时上传的文件数';
+
+  @override
+  String concurrentUploadsValue(int count) {
+    return '$count 个';
+  }
+
+  @override
+  String get systemPermissionsTitle => '系统权限';
+
+  @override
+  String get systemPermissionsSubtitle => '各项功能用到的系统权限';
+
+  @override
+  String get permGroupAlerts => '回复提醒';
+
+  @override
+  String get permAllowNotifications => '允许通知';
+
+  @override
+  String get permGroupVoice => '语音输入';
+
+  @override
+  String get permAllowMicrophone => '允许使用麦克风';
+
+  @override
+  String get permStatusEnabled => '已开启';
+
+  @override
+  String get permStatusDisabled => '未开启';
+
+  @override
+  String get openLinkExternalAction => '在浏览器打开';
 }

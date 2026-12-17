@@ -9,6 +9,7 @@ import '../../../domain/attachment_models.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/chat_controller.dart';
 import '../../../state/connection_controller.dart';
+import '../../../state/interface_prefs_controller.dart';
 import '../widgets/context_ring.dart';
 
 class ComposerBar extends StatefulWidget {
@@ -22,6 +23,8 @@ class ComposerBar extends StatefulWidget {
   final VoidCallback onNewChat;
   final VoidCallback? onOpenHandoff;
   final VoidCallback? onOpenUsage;
+  final VoidCallback? onDictate;
+  final BusySendMode busySendMode;
   final bool hardwareEnterSends;
 
   const ComposerBar({
@@ -36,6 +39,8 @@ class ComposerBar extends StatefulWidget {
     required this.onNewChat,
     this.onOpenHandoff,
     this.onOpenUsage,
+    this.onDictate,
+    this.busySendMode = BusySendMode.queue,
     this.hardwareEnterSends = false,
   });
 
@@ -100,12 +105,20 @@ class _ComposerBarState extends State<ComposerBar> {
     final hasContent =
         widget.controller.text.trim().isNotEmpty ||
         widget.chat.pendingAttachments.isNotEmpty;
-    if (!widget.connection.isAgentOnline || !hasContent) {
+    final canSendNow =
+        widget.chat.isActiveConversationOnline ||
+        (widget.connection.isSshVerified &&
+            widget.connection.selectedAgent != null);
+    if (!canSendNow || !hasContent) {
       return KeyEventResult.ignored;
     }
     if (widget.chat.running) {
-      widget.chat.enqueueMessage(widget.controller.text);
-      widget.controller.clear();
+      if (widget.busySendMode == BusySendMode.steer) {
+        widget.onInterruptAndSend();
+      } else {
+        widget.chat.enqueueMessage(widget.controller.text);
+        widget.controller.clear();
+      }
     } else {
       widget.onSend();
     }
@@ -508,12 +521,40 @@ class _ComposerBarState extends State<ComposerBar> {
     super.dispose();
   }
 
+  void _handleImeContentInserted(KeyboardInsertedContent content) {
+    final data = content.data;
+    if (data == null || data.isEmpty) return;
+    final mime = sniffImageMimeType(data) ?? content.mimeType;
+    final ext = mime.contains('png')
+        ? 'png'
+        : mime.contains('webp')
+        ? 'webp'
+        : mime.contains('gif')
+        ? 'gif'
+        : 'jpg';
+    final name = 'paste_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    widget.chat.addAttachment(
+      ComposerAttachment(
+        id: '${DateTime.now().microsecondsSinceEpoch}-$name',
+        kind: AttachmentKind.image,
+        name: name,
+        mimeType: mime,
+        sizeBytes: data.length,
+        bytes: data,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    final online = widget.connection.isAgentOnline;
+    final online =
+        widget.chat.isActiveConversationOnline ||
+        (widget.connection.isSshVerified &&
+            widget.connection.selectedAgent != null);
     final running = widget.chat.running;
+    final agentName = widget.connection.selectedAgent?.title;
     final caps = widget.connection.currentCapabilities;
     final hasDraftOrFiles =
         widget.controller.text.trim().isNotEmpty ||
@@ -782,9 +823,23 @@ class _ComposerBarState extends State<ComposerBar> {
                             minLines: 1,
                             maxLines: 5,
                             textInputAction: TextInputAction.newline,
+                            contentInsertionConfiguration:
+                                ContentInsertionConfiguration(
+                                  allowedMimeTypes: const [
+                                    'image/png',
+                                    'image/jpeg',
+                                    'image/webp',
+                                    'image/gif',
+                                  ],
+                                  onContentInserted: _handleImeContentInserted,
+                                ),
                             decoration: InputDecoration(
                               hintText: online
-                                  ? l10n.messagePlaceholder
+                                  ? (agentName != null
+                                        ? l10n.composerMessageAgentHint(
+                                            agentName,
+                                          )
+                                        : l10n.messagePlaceholder)
                                   : l10n.connectBeforeMessaging,
                               filled: false,
                               border: InputBorder.none,
@@ -885,14 +940,33 @@ class _ComposerBarState extends State<ComposerBar> {
     bool hasDraftOrFiles,
   ) {
     if (running && hasDraftOrFiles) {
+      final isSteer = widget.busySendMode == BusySendMode.steer;
       return GestureDetector(
         onLongPress: _showSendModeSheet,
         child: IconButton.filledTonal(
           key: const Key('chatSend'),
-          tooltip: l10n.sendModeQueue,
-          onPressed: _showSendModeSheet,
-          icon: const Icon(Icons.queue_rounded, size: 19),
+          tooltip: isSteer ? l10n.sendModeInterrupt : l10n.sendModeQueue,
+          onPressed: () {
+            if (isSteer) {
+              widget.onInterruptAndSend();
+            } else {
+              widget.chat.enqueueMessage(widget.controller.text);
+              widget.controller.clear();
+            }
+          },
+          icon: Icon(
+            isSteer ? Icons.bolt_rounded : Icons.queue_rounded,
+            size: 19,
+          ),
         ),
+      );
+    }
+    if (!running && !hasDraftOrFiles && widget.onDictate != null) {
+      return IconButton.filledTonal(
+        key: const Key('chatMicButton'),
+        tooltip: l10n.permGroupVoice,
+        onPressed: online ? widget.onDictate : null,
+        icon: const Icon(Icons.mic_none_rounded, size: 20),
       );
     }
     return IconButton.filled(

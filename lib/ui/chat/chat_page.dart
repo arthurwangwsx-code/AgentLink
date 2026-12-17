@@ -9,6 +9,7 @@ import '../../domain/chat_models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/chat_controller.dart';
 import '../../state/connection_controller.dart';
+import '../../state/interface_prefs_controller.dart';
 import '../theme/app_theme.dart';
 import 'blocks/artifacts_strip.dart';
 import 'blocks/diff_viewer_page.dart';
@@ -20,7 +21,9 @@ import 'dock/task_timeline_dock.dart';
 import 'model_effort_sheet.dart';
 import 'reply_text.dart';
 import 'share/local_export_sheet.dart';
+import 'widgets/chat_permission_sheet.dart';
 import 'widgets/empty_actions.dart';
+import 'widgets/floating_chat_header.dart';
 import 'widgets/image_gallery.dart';
 import 'widgets/in_chat_search_bar.dart';
 
@@ -39,6 +42,9 @@ class ChatPage extends StatefulWidget {
   final VoidCallback? onOpenInspector;
   final VoidCallback? onOpenHandoff;
   final VoidCallback? onOpenUsage;
+  final VoidCallback? onOpenQuickPanel;
+  final VoidCallback? onDictate;
+  final InterfacePrefsController? interfacePrefs;
   final bool hardwareEnterSends;
 
   const ChatPage({
@@ -57,6 +63,9 @@ class ChatPage extends StatefulWidget {
     this.onOpenInspector,
     this.onOpenHandoff,
     this.onOpenUsage,
+    this.onOpenQuickPanel,
+    this.onDictate,
+    this.interfacePrefs,
     this.hardwareEnterSends = false,
   });
 
@@ -229,6 +238,45 @@ class _ChatPageState extends State<ChatPage> {
     showModelEffortSheet(context, connection: widget.connection);
   }
 
+  Future<void> _openPermissionSheet() async {
+    final chosen = await showChatPermissionSheet(
+      context,
+      current: widget.chat.activePermissionPreset,
+      defaultPreset:
+          widget.interfacePrefs?.defaultChatPermission ??
+          ChatPermissionPreset.workspaceEdit,
+    );
+    if (chosen != null) {
+      widget.chat.setPermissionPreset(chosen);
+    }
+  }
+
+  Future<void> _openCollabModeSheet() async {
+    final l10n = AppLocalizations.of(context);
+    final chosen = await showModalBottomSheet<ChatCollabMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final mode in ChatCollabMode.values)
+              ListTile(
+                title: Text(chatCollabModeLabel(l10n, mode)),
+                trailing: widget.chat.activeChatMode == mode
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(ctx, mode),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null) {
+      widget.chat.setChatMode(chosen);
+    }
+  }
+
   @override
   void dispose() {
     _scroll.removeListener(_onScroll);
@@ -243,155 +291,13 @@ class _ChatPageState extends State<ChatPage> {
     final colors = Theme.of(context).colorScheme;
     final conn = widget.connection;
     final chat = widget.chat;
-    final online = conn.isAgentOnline;
+    final ip = widget.interfacePrefs;
+    final online = chat.isActiveConversationOnline;
+    final canStartTurn =
+        online || (conn.isSshVerified && conn.selectedAgent != null);
     final agent = conn.selectedAgent;
-    final activeTitle =
-        agent?.title ?? chat.activeConversation?.title ?? l10n.connectYourAgent;
-    final latency = conn.latency;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          key: const Key('historyOpen'),
-          tooltip: l10n.hostsAndChats,
-          onPressed: chat.running ? null : widget.onOpenDrawer,
-          icon: const Icon(Icons.menu_rounded),
-        ),
-        title: InkWell(
-          key: const Key('agentStatusPill'),
-          borderRadius: BorderRadius.circular(20),
-          onTap: chat.running
-              ? null
-              : (widget.onOpenQuickConnect ?? widget.onOpenSettings),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: colors.outlineVariant.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _StatusDot(
-                  online: online,
-                  verified: conn.isSshVerified,
-                  busy: conn.busy,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    activeTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (agent != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      protocolDisplayName(l10n, agent.protocol),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        color: colors.onPrimaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-                if (latency != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    l10n.latencyMs(latency.rttMs),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: _latencyColor(latency.rttMs, colors),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: colors.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          if (chat.entries.isNotEmpty)
-            IconButton(
-              key: const Key('inChatSearchAction'),
-              icon: const Icon(Icons.search_rounded, size: 20),
-              tooltip: l10n.inChatSearchHint,
-              onPressed: () {
-                setState(() {
-                  _showInChatSearch = !_showInChatSearch;
-                  if (!_showInChatSearch) {
-                    _inChatSearch.clear();
-                    _activeMatchPos = 0;
-                  }
-                });
-              },
-            ),
-          if (conn.isSshVerified && widget.onOpenGit != null)
-            IconButton(
-              key: const Key('openGitAction'),
-              icon: const Icon(Icons.call_split_rounded, size: 20),
-              tooltip: l10n.gitWorkspaceTitle,
-              onPressed: widget.onOpenGit,
-            ),
-          if (conn.isSshVerified && widget.onOpenFiles != null)
-            IconButton(
-              key: const Key('openWorkspaceFilesAction'),
-              icon: const Icon(Icons.folder_open_outlined, size: 20),
-              tooltip: l10n.workspaceFilesTitle,
-              onPressed: widget.onOpenFiles,
-            ),
-          if (conn.isSshVerified && widget.onOpenTerminal != null)
-            IconButton(
-              key: const Key('openTerminalAction'),
-              icon: const Icon(Icons.terminal_rounded, size: 20),
-              tooltip: l10n.terminalTitle,
-              onPressed: widget.onOpenTerminal,
-            ),
-          if (chat.activeConversation != null && widget.onOpenInspector != null)
-            IconButton(
-              key: const Key('openInspectorAction'),
-              icon: const Icon(Icons.view_sidebar_outlined, size: 20),
-              tooltip: l10n.conversationDetailsTitle,
-              onPressed: widget.onOpenInspector,
-            ),
-          if (agent != null && conn.verifiedHost != null)
-            IconButton(
-              key: const Key('newChatAction'),
-              icon: const Icon(Icons.edit_square, size: 20),
-              tooltip: l10n.newChat,
-              onPressed: chat.running ? null : widget.onNewChat,
-            )
-          else
-            IconButton(
-              key: const Key('settingsHeaderAction'),
-              icon: const Icon(Icons.tune_rounded, size: 20),
-              tooltip: l10n.settingsTitle,
-              onPressed: chat.running ? null : widget.onOpenSettings,
-            ),
-        ],
-      ),
       body: SafeArea(
         top: false,
         child: Center(
@@ -399,6 +305,28 @@ class _ChatPageState extends State<ChatPage> {
             constraints: const BoxConstraints(maxWidth: 820),
             child: Column(
               children: [
+                FloatingChatHeader(
+                  connection: conn,
+                  chat: chat,
+                  onOpenDrawer: widget.onOpenDrawer,
+                  onTapStatusPill:
+                      widget.onOpenQuickConnect ?? widget.onOpenSettings,
+                  onOpenModelSheet: _openModelSheet,
+                  onNewChat: widget.onNewChat,
+                  onOpenSettings: widget.onOpenSettings,
+                  onOpenQuickPanel: widget.onOpenQuickPanel,
+                  onToggleSearch: chat.entries.isNotEmpty
+                      ? () {
+                          setState(() {
+                            _showInChatSearch = !_showInChatSearch;
+                            if (!_showInChatSearch) {
+                              _inChatSearch.clear();
+                              _activeMatchPos = 0;
+                            }
+                          });
+                        }
+                      : null,
+                ),
                 if (_showInChatSearch)
                   Builder(
                     builder: (context) {
@@ -597,13 +525,19 @@ class _ChatPageState extends State<ChatPage> {
                           actionLabel: agent == null
                               ? l10n.emptyChatAction
                               : l10n.connectAction,
-                          showConnectAction: !online,
+                          showConnectAction: !canStartTurn,
                           onConnectAction: widget.onConnectOrSetup,
                           hostLabel: conn.verifiedHost?.displayLabel,
                           workspacePath:
                               chat.activeConversation?.cwd ?? agent?.cwd,
                           agentLabel: agent?.title,
-                          onPickStarterPrompt: online
+                          collabMode: chat.activeChatMode,
+                          permissionPreset: chat.activePermissionPreset,
+                          onTapAgentChip:
+                              widget.onOpenQuickConnect ?? widget.onOpenSettings,
+                          onTapModeChip: _openCollabModeSheet,
+                          onTapPermissionChip: _openPermissionSheet,
+                          onPickStarterPrompt: canStartTurn
                               ? (prompt) {
                                   widget.inputController.text = prompt;
                                   unawaited(_send());
@@ -619,13 +553,12 @@ class _ChatPageState extends State<ChatPage> {
                             itemCount: chat.entries.length,
                             itemBuilder: (context, index) {
                               final message = chat.entries[index];
+                              final isLatest = index == chat.entries.length - 1;
                               final isStreamingLast =
-                                  chat.running &&
-                                  !message.isUser &&
-                                  index == chat.entries.length - 1;
+                                  chat.running && !message.isUser && isLatest;
                               final canRegenerate =
                                   !chat.running &&
-                                  online &&
+                                  canStartTurn &&
                                   !message.isUser &&
                                   index > 0 &&
                                   chat.entries[index - 1].isUser;
@@ -634,6 +567,20 @@ class _ChatPageState extends State<ChatPage> {
                               return _MessageRow(
                                 message: message,
                                 isStreamingLast: isStreamingLast,
+                                isLatestMessage: isLatest,
+                                tableTint: ip?.tableTint ?? TableTint.follow,
+                                linkOpenMode:
+                                    ip?.linkOpenMode ?? LinkOpenMode.inAppSheet,
+                                showCodeWorkView: ip?.showCodeWorkView ?? true,
+                                stepDisplayMode:
+                                    ip?.stepDisplayMode ??
+                                    StepDisplayMode.detailed,
+                                stepCollapseTiming:
+                                    ip?.stepCollapseTiming ??
+                                    StepCollapseTiming.afterTurn,
+                                telemetryDetail:
+                                    ip?.telemetryDetail ??
+                                    TelemetryDetail.detailed,
                                 streamingNotifier: chat.streamingText,
                                 streamingThinkingNotifier:
                                     chat.streamingThinking,
@@ -753,6 +700,8 @@ class _ChatPageState extends State<ChatPage> {
                   onNewChat: widget.onNewChat,
                   onOpenHandoff: widget.onOpenHandoff,
                   onOpenUsage: widget.onOpenUsage,
+                  onDictate: widget.onDictate,
+                  busySendMode: ip?.busySendMode ?? BusySendMode.queue,
                   hardwareEnterSends: widget.hardwareEnterSends,
                 ),
               ],
@@ -762,43 +711,18 @@ class _ChatPageState extends State<ChatPage> {
       ),
     );
   }
-
-  Color _latencyColor(int ms, ColorScheme colors) {
-    if (ms < 140) return Colors.green.shade600;
-    if (ms < 400) return Colors.amber.shade700;
-    return colors.error;
-  }
-}
-
-class _StatusDot extends StatelessWidget {
-  final bool online;
-  final bool verified;
-  final bool busy;
-
-  const _StatusDot({
-    required this.online,
-    required this.verified,
-    required this.busy,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = online
-        ? Colors.green.shade500
-        : busy || verified
-        ? Colors.amber.shade600
-        : Theme.of(context).colorScheme.outline;
-    return Container(
-      width: 8,
-      height: 8,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
 }
 
 class _MessageRow extends StatefulWidget {
   final ChatMessage message;
   final bool isStreamingLast;
+  final bool isLatestMessage;
+  final TableTint tableTint;
+  final LinkOpenMode linkOpenMode;
+  final bool showCodeWorkView;
+  final StepDisplayMode stepDisplayMode;
+  final StepCollapseTiming stepCollapseTiming;
+  final TelemetryDetail telemetryDetail;
   final ValueNotifier<String> streamingNotifier;
   final ValueNotifier<String> streamingThinkingNotifier;
   final String waitingLabel;
@@ -815,6 +739,13 @@ class _MessageRow extends StatefulWidget {
   const _MessageRow({
     required this.message,
     required this.isStreamingLast,
+    this.isLatestMessage = false,
+    this.tableTint = TableTint.follow,
+    this.linkOpenMode = LinkOpenMode.inAppSheet,
+    this.showCodeWorkView = true,
+    this.stepDisplayMode = StepDisplayMode.detailed,
+    this.stepCollapseTiming = StepCollapseTiming.afterTurn,
+    this.telemetryDetail = TelemetryDetail.detailed,
     required this.streamingNotifier,
     required this.streamingThinkingNotifier,
     required this.waitingLabel,
@@ -1022,6 +953,9 @@ class _MessageRowState extends State<_MessageRow> {
                     toolCalls: message.toolCalls,
                     streaming: true,
                     failed: message.failed,
+                    isLatestMessage: widget.isLatestMessage,
+                    displayMode: widget.stepDisplayMode,
+                    collapseTiming: widget.stepCollapseTiming,
                   );
                 },
               )
@@ -1031,6 +965,9 @@ class _MessageRowState extends State<_MessageRow> {
                 toolCalls: message.toolCalls,
                 streaming: false,
                 failed: message.failed,
+                isLatestMessage: widget.isLatestMessage,
+                displayMode: widget.stepDisplayMode,
+                collapseTiming: widget.stepCollapseTiming,
               ),
             for (final answered in message.answeredQuestions)
               AnsweredQuestionReceiptCard(record: answered),
@@ -1043,6 +980,8 @@ class _MessageRowState extends State<_MessageRow> {
                     text.isEmpty ? widget.waitingLabel : text,
                     streaming: true,
                     renderStreamingMarkdown: text.isNotEmpty,
+                    tableTint: widget.tableTint,
+                    linkOpenMode: widget.linkOpenMode,
                   );
                 },
               )
@@ -1053,10 +992,14 @@ class _MessageRowState extends State<_MessageRow> {
                 child: ReplyText(
                   message.body,
                   streaming: false,
+                  tableTint: widget.tableTint,
+                  linkOpenMode: widget.linkOpenMode,
                   onAskFixCode: widget.onAskFixCode,
                 ),
               ),
-            if (!widget.isStreamingLast && message.diffs.isNotEmpty) ...[
+            if (!widget.isStreamingLast &&
+                message.diffs.isNotEmpty &&
+                widget.showCodeWorkView) ...[
               ChangeCard(diffs: message.diffs),
               ArtifactsStrip(diffs: message.diffs),
             ],

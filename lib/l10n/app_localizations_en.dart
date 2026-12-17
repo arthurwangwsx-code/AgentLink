@@ -1446,4 +1446,323 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alternateEndpointsHint =>
       'Alternate endpoints (optional, host:port per line, e.g. LAN/Tailscale)';
+
+  @override
+  String get greetingMorning => 'Good morning';
+
+  @override
+  String get greetingNoon => 'Good afternoon';
+
+  @override
+  String get greetingAfternoon => 'Good afternoon';
+
+  @override
+  String get greetingEvening => 'Good evening';
+
+  @override
+  String get greetingNight => 'Late night';
+
+  @override
+  String get heroSubtitle => 'What would you like to do today?';
+
+  @override
+  String get chatModeStandard => 'Standard';
+
+  @override
+  String get chatModePlan => 'Plan mode';
+
+  @override
+  String get chatModeAsk => 'Ask only';
+
+  @override
+  String get chatPermissionSheetTitle => 'Permissions for this chat';
+
+  @override
+  String get permReadOnlyTitle => 'Read only';
+
+  @override
+  String get permReadOnlyDesc => 'Inspect files only, make no edits';
+
+  @override
+  String get permWorkspaceTitle => 'Edit workspace';
+
+  @override
+  String get permWorkspaceDesc => 'Edit files inside workspace, ask outside';
+
+  @override
+  String get permFullAccessTitle => 'Full access';
+
+  @override
+  String get permFullAccessDesc => 'Execute directly without asking';
+
+  @override
+  String get defaultBadgeLabel => 'Default';
+
+  @override
+  String get fullAccessConfirmTitle => 'Enable full access?';
+
+  @override
+  String get fullAccessConfirmBody =>
+      'Tools will run automatically in this conversation. Mandatory destructive command guardrails still apply.';
+
+  @override
+  String get starterWorkspaceTitle => 'Explore workspace';
+
+  @override
+  String get starterWorkspaceSubtitle => 'List files and projects';
+
+  @override
+  String get starterScriptTitle => 'Write a quick script';
+
+  @override
+  String get starterScriptSubtitle => 'Count word frequency & run it';
+
+  @override
+  String get starterProjectTitle => 'New project';
+
+  @override
+  String get starterProjectSubtitle => 'Node.js with tests';
+
+  @override
+  String get starterGitTitle => 'Explain Git';
+
+  @override
+  String get starterGitSubtitle => 'rebase vs merge';
+
+  @override
+  String get tipPasteImage =>
+      'Screenshots and stickers from your keyboard can be pasted right into the input';
+
+  @override
+  String get tipSwipeQuickPanel =>
+      'Swipe left anywhere in chat to open the Quick Panel without interrupting streaming';
+
+  @override
+  String get tipConcurrentChats =>
+      'Create or switch conversations anytime — active turns keep running in the background';
+
+  @override
+  String get tipSlashCommands =>
+      'Type / for slash commands or @ to mention remote workspace files';
+
+  @override
+  String composerMessageAgentHint(String agent) {
+    return 'Message $agent…';
+  }
+
+  @override
+  String get headerNewChatTitle => 'New chat';
+
+  @override
+  String headerConnectedLine(String host) {
+    return 'Connected · $host · SSH';
+  }
+
+  @override
+  String get headerDisconnectedLine => 'Not connected';
+
+  @override
+  String get interfaceSettingsTitle => 'Interface';
+
+  @override
+  String get interfaceSettingsSubtitle =>
+      'Haptics, sounds, swipe panel, tables & display';
+
+  @override
+  String get feelSectionTitle => 'Sound & haptics';
+
+  @override
+  String get feelHapticsTitle => 'Haptic feedback';
+
+  @override
+  String get feelHapticsDesc =>
+      'Subtle taps on buttons & switches; distinct rhythms for done, approval, question, and errors';
+
+  @override
+  String get feelStreamHapticsTitle => 'Streaming output haptics';
+
+  @override
+  String get feelStreamHapticsDesc =>
+      'Gentle pulses while replies stream: faint for prose, firmer for paragraphs, crisp for code & tools';
+
+  @override
+  String get feelSoundsTitle => 'Interface sounds';
+
+  @override
+  String get feelSoundsDesc =>
+      'Subtle chimes for send, done, approval, question, error & toggles; obeys silent mode';
+
+  @override
+  String get feelLaunchSoundTitle => 'Startup chime';
+
+  @override
+  String get feelLaunchSoundDesc =>
+      'Play a short subtle tone when the app launches';
+
+  @override
+  String get quickPanelSectionTitle => 'Swipe-left quick entry';
+
+  @override
+  String get quickPanelSwipeTitle => 'Swipe left to open';
+
+  @override
+  String get quickPanelSwipeDesc =>
+      'Swipe right-to-left in chat. Horizontally scrollable code blocks and tables are unaffected.';
+
+  @override
+  String get quickPanelVisibleItemsTitle => 'Visible entries';
+
+  @override
+  String get quickPanelTitle => 'Quick panel';
+
+  @override
+  String get quickPanelEmptyHint => 'None selected';
+
+  @override
+  String get quickItemInspector => 'Session details';
+
+  @override
+  String get quickItemGit => 'Workspace Git';
+
+  @override
+  String get quickItemFiles => 'Workspace files';
+
+  @override
+  String get quickItemTerminal => 'Remote terminal';
+
+  @override
+  String get quickItemInventory => 'MCP & plugins';
+
+  @override
+  String get quickItemRemoteSessions => 'Remote sessions';
+
+  @override
+  String get quickItemSettings => 'Settings';
+
+  @override
+  String get tableTintSectionTitle => 'Table background';
+
+  @override
+  String get tableTintFollowTitle => 'Follow theme';
+
+  @override
+  String get tableTintFollowDesc =>
+      'Tinted header, body follows page background';
+
+  @override
+  String get tableTintFillTitle => 'Tinted stripes';
+
+  @override
+  String get tableTintFillDesc =>
+      'Alternating soft row tint for easier scanning';
+
+  @override
+  String get tableTintNoneTitle => 'No fill';
+
+  @override
+  String get tableTintNoneDesc => 'Clean grid lines only, lightest look';
+
+  @override
+  String get chatDisplaySectionTitle => 'Chat & work view display';
+
+  @override
+  String get showCodeWorkViewTitle => 'Show code work view';
+
+  @override
+  String get stepDisplayModeTitle => 'Work step detail';
+
+  @override
+  String get stepModeCompact => 'Compact';
+
+  @override
+  String get stepModeSummary => 'Summary';
+
+  @override
+  String get stepModeDetailed => 'Detailed';
+
+  @override
+  String get stepCollapseTimingTitle => 'Collapse work steps';
+
+  @override
+  String get stepCollapseAfterTurn => 'After reply finishes';
+
+  @override
+  String get stepCollapseOnNextMsg => 'On next message';
+
+  @override
+  String get collapsedReplyScopeTitle => 'Show when collapsed';
+
+  @override
+  String get collapsedReplyAll => 'All replies';
+
+  @override
+  String get collapsedReplyFinalOnly => 'Final answer only';
+
+  @override
+  String get telemetryDetailTitle => 'Performance & usage';
+
+  @override
+  String get telemetryCompact => 'Compact';
+
+  @override
+  String get telemetryDetailed => 'Detailed';
+
+  @override
+  String get chatSendingSectionTitle => 'Sending & interaction';
+
+  @override
+  String get busySendModeTitle => 'Send while AI works';
+
+  @override
+  String get busySendModeDesc => 'Applies to Agent conversations';
+
+  @override
+  String get busySendQueue => 'Queue';
+
+  @override
+  String get busySendSteer => 'Interrupt & send';
+
+  @override
+  String get linkOpenModeTitle => 'Open links in';
+
+  @override
+  String get linkOpenInApp => 'In-app sheet';
+
+  @override
+  String get linkOpenExternal => 'Default browser';
+
+  @override
+  String get maxConcurrentUploadsTitle => 'Concurrent file uploads';
+
+  @override
+  String concurrentUploadsValue(int count) {
+    return '$count files';
+  }
+
+  @override
+  String get systemPermissionsTitle => 'System permissions';
+
+  @override
+  String get systemPermissionsSubtitle => 'Permissions used by app features';
+
+  @override
+  String get permGroupAlerts => 'Reply alerts';
+
+  @override
+  String get permAllowNotifications => 'Allow notifications';
+
+  @override
+  String get permGroupVoice => 'Voice input';
+
+  @override
+  String get permAllowMicrophone => 'Allow microphone';
+
+  @override
+  String get permStatusEnabled => 'Enabled';
+
+  @override
+  String get permStatusDisabled => 'Not enabled';
+
+  @override
+  String get openLinkExternalAction => 'Open in browser';
 }

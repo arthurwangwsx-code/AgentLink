@@ -318,7 +318,6 @@ class _ChatDrawerState extends State<ChatDrawer> {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final canNewChat =
-        !widget.chat.running &&
         !widget.connection.busy &&
         widget.connection.selectedAgent != null &&
         widget.connection.verifiedHost != null;

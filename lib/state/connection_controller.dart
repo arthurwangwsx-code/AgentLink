@@ -601,19 +601,78 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
-  void clearSelectedAgent() {
+  void clearSelectedAgent({bool closeSession = true}) {
     final old = activeSession;
     activeSession = null;
-    if (old != null) unawaited(old.close());
+    if (closeSession && old != null) unawaited(old.close());
     selectedAgent = null;
     currentCapabilities = AgentCapabilities.empty;
     phase = verifiedHost == null ? 'offline' : 'ssh';
     notifyListeners();
   }
 
+  /// Switches the foreground session view when jumping between concurrent
+  /// conversations without closing any background running sessions.
+  void focusSessionView({AgentProfile? agent, AgentSession? session}) {
+    if (agent != null) {
+      selectedAgent = agent;
+    }
+    activeSession = session;
+    if (session != null && !session.isClosed) {
+      phase = 'online';
+      currentCapabilities = session.capabilities;
+    } else if (verifiedHost != null) {
+      phase = 'ssh';
+    }
+    notifyListeners();
+  }
+
+  /// Opens an independent [AgentSession] over the multiplexed transport pool
+  /// without tearing down other conversations' active sessions.
+  Future<AgentSession?> openIndependentSession({
+    AgentProfile? agentOverride,
+    String? resumeSessionId,
+    BackendDefaults? conversationOverrides,
+  }) async {
+    final host = verifiedHost;
+    final agent = agentOverride ?? selectedAgent;
+    if (host == null || agent == null) return null;
+
+    final transport = transports.resolve(host.transport);
+    final adapter = adapters.resolve(agent.protocol);
+    final credential = currentCredential;
+    final effectiveDefaults = BackendDefaults(
+      modelId: conversationOverrides?.modelId ?? currentDefaults.modelId,
+      effortId: conversationOverrides?.effortId ?? currentDefaults.effortId,
+      modeId: conversationOverrides?.modeId ?? currentDefaults.modeId,
+    );
+
+    try {
+      final session = await adapter.open(
+        transport: transport,
+        host: host,
+        credential: credential,
+        agent: agent,
+        resumeSessionId: resumeSessionId,
+        defaults: effectiveDefaults,
+        strictDenyPermissions: permissionPolicy.isStrictDeny,
+      );
+      activeSession = session;
+      latency = transport.latestLatency(host) ?? latency;
+      phase = 'online';
+      onCapabilitiesUpdated(session.capabilities);
+      return session;
+    } catch (error) {
+      _captureError(error, fallback: 'agent');
+      notifyListeners();
+      return null;
+    }
+  }
+
   Future<bool> connectAgent({
     String? resumeSessionId,
     BackendDefaults? conversationOverrides,
+    bool closePreviousSession = true,
   }) async {
     final host = verifiedHost;
     final agent = selectedAgent;
@@ -650,7 +709,9 @@ class ConnectionController extends ChangeNotifier {
       }
       final prev = activeSession;
       activeSession = session;
-      if (prev != null) unawaited(prev.close());
+      if (closePreviousSession && prev != null && !identical(prev, session)) {
+        unawaited(prev.close());
+      }
       latency = transport.latestLatency(host) ?? latency;
       phase = 'online';
       onCapabilitiesUpdated(session.capabilities);

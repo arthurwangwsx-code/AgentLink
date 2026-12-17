@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import '../../l10n/app_localizations.dart';
+import '../../state/interface_prefs_controller.dart';
 import 'render/code_block.dart';
 import 'render/stream_repair.dart';
 
@@ -38,6 +40,8 @@ class ReplyText extends StatefulWidget {
   final String data;
   final bool streaming;
   final bool renderStreamingMarkdown;
+  final TableTint tableTint;
+  final LinkOpenMode linkOpenMode;
   final ValueChanged<String>? onAskFixCode;
 
   const ReplyText(
@@ -45,6 +49,8 @@ class ReplyText extends StatefulWidget {
     super.key,
     this.streaming = false,
     this.renderStreamingMarkdown = false,
+    this.tableTint = TableTint.follow,
+    this.linkOpenMode = LinkOpenMode.inAppSheet,
     this.onAskFixCode,
   });
 
@@ -124,6 +130,11 @@ class _ReplyTextState extends State<ReplyText> {
     AppLocalizations? l10n,
     ColorScheme colors,
   ) {
+    final fills = tableTintFills(
+      widget.tableTint,
+      headerColor: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+      stripeColor: colors.onSurface.withValues(alpha: 0.045),
+    );
     return MarkdownBody(
       data: chunk,
       selectable: true,
@@ -146,10 +157,75 @@ class _ReplyTextState extends State<ReplyText> {
           border: Border(left: BorderSide(color: colors.primary, width: 3)),
           color: colors.surfaceContainerLow,
         ),
+        tableBorder: TableBorder.all(
+          color: colors.outlineVariant.withValues(alpha: 0.55),
+          width: 0.8,
+        ),
+        tableCellsDecoration: BoxDecoration(
+          color: fills.stripe ?? Colors.transparent,
+        ),
+        tableHead: Theme.of(context).textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          backgroundColor: widget.tableTint == TableTint.none
+              ? Colors.transparent
+              : fills.header,
+        ),
       ),
       imageBuilder: (uri, title, alt) =>
           const Icon(Icons.image_not_supported_outlined, size: 18),
-      onTapLink: (text, href, title) {},
+      onTapLink: (text, href, title) {
+        if (href == null || href.trim().isEmpty) return;
+        _showLinkSheet(context, l10n, text, href);
+      },
+    );
+  }
+
+  void _showLinkSheet(
+    BuildContext context,
+    AppLocalizations? l10n,
+    String text,
+    String href,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                text.isEmpty ? href : text,
+                style: Theme.of(ctx).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SelectableText(
+                href,
+                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                  color: Theme.of(ctx).colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: href));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n?.copied ?? 'Copied')),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                label: Text(l10n?.copyCode ?? 'Copy'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

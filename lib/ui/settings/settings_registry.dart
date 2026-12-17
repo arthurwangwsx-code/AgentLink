@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/app_metadata.dart';
 import '../../domain/agent_profile.dart';
 import '../../domain/host_profile.dart';
+import '../../feel/feel_service.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/chat_controller.dart';
 import '../../state/connection_controller.dart';
+import '../../state/interface_prefs_controller.dart';
 import '../../state/locale_controller.dart';
+import '../../state/system_permissions_controller.dart';
 import '../../state/theme_controller.dart';
 import '../../state/workstation_prefs_controller.dart';
 import '../theme/app_theme.dart';
@@ -17,10 +20,12 @@ import 'pages/backup_and_channels_page.dart';
 import 'pages/command_rules_page.dart';
 import 'pages/data_storage_page.dart';
 import 'pages/host_connection_page.dart';
+import 'pages/interface_settings_page.dart';
 import 'pages/language_page.dart';
 import 'pages/network_diagnostics_page.dart';
 import 'pages/permission_policy_page.dart';
 import 'pages/shortcuts_notifications_page.dart';
+import 'pages/system_permissions_page.dart';
 import 'settings_router.dart';
 
 enum SettingsRouteId {
@@ -33,6 +38,8 @@ enum SettingsRouteId {
   networkDiagnostics,
   appearance,
   language,
+  interfaceSettings,
+  systemPermissions,
   shortcutsNotifications,
   dataStorage,
   encryptedBackup,
@@ -45,6 +52,9 @@ class SettingsDependencies {
   final LocaleController localeController;
   final ThemeController themeController;
   final WorkstationPrefsController? workstationPrefs;
+  final InterfacePrefsController? interfacePrefs;
+  final FeelService? feelService;
+  final SystemPermissionsController? systemPermissions;
   final ValueChanged<AgentProfile> onOpenAgent;
   final VoidCallback? onClearedHistory;
 
@@ -54,6 +64,9 @@ class SettingsDependencies {
     required this.localeController,
     required this.themeController,
     this.workstationPrefs,
+    this.interfacePrefs,
+    this.feelService,
+    this.systemPermissions,
     required this.onOpenAgent,
     this.onClearedHistory,
   });
@@ -245,6 +258,28 @@ class SettingsRegistry {
             },
             pageBuilder: (_, deps, {initialHost}) =>
                 LanguagePage(localeController: deps.localeController),
+          ),
+          SettingsEntrySpec(
+            id: 'interfaceSettings',
+            routeId: SettingsRouteId.interfaceSettings,
+            icon: Icons.tune_rounded,
+            titleBuilder: (l10n) => l10n.interfaceSettingsTitle,
+            subtitleBuilder: (_, l10n, _) => l10n.interfaceSettingsSubtitle,
+            pageBuilder: (_, deps, {initialHost}) => InterfaceSettingsPage(
+              prefs: deps.interfacePrefs ?? InterfacePrefsController(),
+              feel: deps.feelService ?? FeelService(),
+            ),
+          ),
+          SettingsEntrySpec(
+            id: 'systemPermissions',
+            routeId: SettingsRouteId.systemPermissions,
+            icon: Icons.admin_panel_settings_outlined,
+            titleBuilder: (l10n) => l10n.systemPermissionsTitle,
+            subtitleBuilder: (_, l10n, _) => l10n.systemPermissionsSubtitle,
+            pageBuilder: (_, deps, {initialHost}) => SystemPermissionsPage(
+              controller:
+                  deps.systemPermissions ?? SystemPermissionsController(),
+            ),
           ),
           SettingsEntrySpec(
             id: 'shortcutsNotifications',

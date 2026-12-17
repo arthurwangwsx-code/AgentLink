@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/stream_events.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../state/interface_prefs_controller.dart';
 import 'step_detail_page.dart';
 import 'thinking_pill.dart';
 
@@ -10,6 +11,9 @@ class TurnProcessSection extends StatefulWidget {
   final List<ToolCallState> toolCalls;
   final bool streaming;
   final bool failed;
+  final bool isLatestMessage;
+  final StepDisplayMode displayMode;
+  final StepCollapseTiming collapseTiming;
 
   const TurnProcessSection({
     super.key,
@@ -17,6 +21,9 @@ class TurnProcessSection extends StatefulWidget {
     required this.toolCalls,
     this.streaming = false,
     this.failed = false,
+    this.isLatestMessage = false,
+    this.displayMode = StepDisplayMode.detailed,
+    this.collapseTiming = StepCollapseTiming.afterTurn,
   });
 
   @override
@@ -34,8 +41,11 @@ class _TurnProcessSectionState extends State<TurnProcessSection> {
     final hasTools = widget.toolCalls.isNotEmpty;
     if (!hasThinking && !hasTools) return const SizedBox.shrink();
 
-    // Streaming or failed turns stay visible so progress & failures are obvious.
-    if (widget.streaming || widget.failed) {
+    // Streaming, failed, or latest turn under `onNextMessage` timing stay visible.
+    final keepOpenForTiming =
+        widget.isLatestMessage &&
+        widget.collapseTiming == StepCollapseTiming.onNextMessage;
+    if (widget.streaming || widget.failed || keepOpenForTiming) {
       return _buildExpandedBody(context);
     }
 
@@ -86,12 +96,13 @@ class _TurnProcessSectionState extends State<TurnProcessSection> {
   }
 
   Widget _buildExpandedBody(BuildContext context) {
+    final compact = widget.displayMode == StepDisplayMode.compact;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.thinking.trim().isNotEmpty)
+        if (!compact && widget.thinking.trim().isNotEmpty)
           ThinkingPill(thinking: widget.thinking, streaming: widget.streaming),
-        if (widget.toolCalls.length >= 3)
+        if (widget.toolCalls.length >= (compact ? 1 : 3))
           ToolGroupRow(toolCalls: widget.toolCalls)
         else
           for (final call in widget.toolCalls) ToolRow(call: call),
