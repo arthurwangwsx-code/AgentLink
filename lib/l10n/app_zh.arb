@@ -1,6 +1,8 @@
 {
   "@@locale": "zh",
   "appTitle": "AgentLink",
+  "channelHttpsRequired": "请输入不含凭据、查询或片段的 HTTPS API 地址。",
+  "channelSecureStorageError": "无法安全保存 API 密钥，未添加此渠道。",
   "chatsTab": "聊天",
   "settingsTitle": "设置",
   "hostsAndChats": "主机与会话",

@@ -63,7 +63,7 @@ void main() {
         endpoints: endpoints,
         stagger: const Duration(milliseconds: 10),
         open: (ep, _) async {
-          if (ep.host.startsWith('192.')) {
+          if (ep == endpoints.first) {
             await Future<void>.delayed(const Duration(milliseconds: 120));
             return 'slow-lan';
           }
@@ -89,7 +89,7 @@ void main() {
         endpoints: endpoints,
         stagger: const Duration(milliseconds: 5),
         open: (ep, _) async {
-          if (ep.host.startsWith('192.')) throw const SocketException('down');
+          if (ep == endpoints.first) throw const SocketException('down');
           return 'ok';
         },
         dispose: (_) {},

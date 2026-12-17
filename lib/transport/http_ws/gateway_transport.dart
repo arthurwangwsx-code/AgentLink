@@ -42,6 +42,16 @@ class ModelChannelProfile {
 
   String get normalizedBaseUrl => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
+  static bool isValidBaseUrl(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        !uri.hasQuery &&
+        !uri.hasFragment;
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -75,11 +85,19 @@ class DirectGatewayClient {
 
   DirectGatewayClient({http.Client? client}) : _http = client ?? http.Client();
 
+  Uri _endpoint(ModelChannelProfile channel, String path) {
+    if (!ModelChannelProfile.isValidBaseUrl(channel.baseUrl)) {
+      throw const FormatException('Expected an HTTPS API base URL');
+    }
+    return Uri.parse('${channel.normalizedBaseUrl}/$path');
+  }
+
   Future<List<String>> fetchModels({
     required ModelChannelProfile channel,
     required String apiKey,
   }) async {
-    final uri = Uri.parse('${channel.normalizedBaseUrl}/models');
+    final request = http.Request('GET', _endpoint(channel, 'models'))
+      ..followRedirects = false;
     final headers = <String, String>{
       'Accept': 'application/json',
       if (channel.protocol == GatewayProtocol.anthropicMessages) ...{
@@ -88,8 +106,10 @@ class DirectGatewayClient {
       } else
         'Authorization': 'Bearer $apiKey',
     };
+    request.headers.addAll(headers);
     final resp = await _http
-        .get(uri, headers: headers)
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 15));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw HttpException('HTTP ${resp.statusCode}');
@@ -159,12 +179,14 @@ class DirectGatewayClient {
     void Function(String thinking)? onThinkingDelta,
   }) async {
     final isAnthropic = channel.protocol == GatewayProtocol.anthropicMessages;
-    final endpoint = isAnthropic
-        ? '${channel.normalizedBaseUrl}/messages'
-        : '${channel.normalizedBaseUrl}/chat/completions';
-    final req = http.Request('POST', Uri.parse(endpoint))
-      ..headers['Content-Type'] = 'application/json'
-      ..headers['Accept'] = 'text/event-stream';
+    final req =
+        http.Request(
+            'POST',
+            _endpoint(channel, isAnthropic ? 'messages' : 'chat/completions'),
+          )
+          ..followRedirects = false
+          ..headers['Content-Type'] = 'application/json'
+          ..headers['Accept'] = 'text/event-stream';
     if (isAnthropic) {
       req.headers['x-api-key'] = apiKey;
       req.headers['anthropic-version'] = '2023-06-01';
@@ -185,10 +207,13 @@ class DirectGatewayClient {
 
     final response = await _http.send(req);
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      await response.stream.listen((_) {}).cancel();
       throw HttpException('HTTP ${response.statusCode}');
     }
     await for (final line
-        in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+        in response.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
       final parsed = parseSseEventLine(line, protocol: channel.protocol);
       if (parsed.thinking.isNotEmpty) onThinkingDelta?.call(parsed.thinking);
       if (parsed.text.isNotEmpty) onTextDelta(parsed.text);

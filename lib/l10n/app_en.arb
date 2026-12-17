@@ -1,6 +1,8 @@
 {
   "@@locale": "en",
   "appTitle": "AgentLink",
+  "channelHttpsRequired": "Use an HTTPS API URL without credentials, a query, or a fragment.",
+  "channelSecureStorageError": "The API key could not be saved securely. The channel was not added.",
   "chatsTab": "Chats",
   "settingsTitle": "Settings",
   "hostsAndChats": "Hosts & chats",

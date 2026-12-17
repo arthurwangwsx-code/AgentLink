@@ -104,6 +104,18 @@ abstract class AppLocalizations {
   /// **'AgentLink'**
   String get appTitle;
 
+  /// No description provided for @channelHttpsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an HTTPS API URL without credentials, a query, or a fragment.'**
+  String get channelHttpsRequired;
+
+  /// No description provided for @channelSecureStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'The API key could not be saved securely. The channel was not added.'**
+  String get channelSecureStorageError;
+
   /// No description provided for @chatsTab.
   ///
   /// In en, this message translates to:

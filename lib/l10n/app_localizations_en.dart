@@ -13,6 +13,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'AgentLink';
 
   @override
+  String get channelHttpsRequired =>
+      'Use an HTTPS API URL without credentials, a query, or a fragment.';
+
+  @override
+  String get channelSecureStorageError =>
+      'The API key could not be saved securely. The channel was not added.';
+
+  @override
   String get chatsTab => 'Chats';
 
   @override

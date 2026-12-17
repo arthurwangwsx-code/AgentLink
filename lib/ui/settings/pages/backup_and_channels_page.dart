@@ -57,7 +57,9 @@ class _EncryptedBackupPageState extends State<EncryptedBackupPage> {
         'hosts': widget.connection.savedHosts.values
             .map((h) => h.toJson())
             .toList(),
-        'chats': widget.chat.conversations.map((k, v) => MapEntry(k, v.toJson())),
+        'chats': widget.chat.conversations.map(
+          (k, v) => MapEntry(k, v.toJson()),
+        ),
         'exportedAt': DateTime.now().millisecondsSinceEpoch,
       };
       final encrypted = await EncryptedBackupCodec.encrypt(
@@ -154,10 +156,8 @@ class _EncryptedBackupPageState extends State<EncryptedBackupPage> {
         children: [
           Text(
             l10n.encryptedBackupDesc,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-              height: 1.45,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: colors.onSurfaceVariant, height: 1.45),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -230,17 +230,15 @@ class _ModelChannelsPageState extends State<ModelChannelsPage> {
       _channels
         ..clear()
         ..addAll(
-          list
-              .map((s) {
-                try {
-                  return ModelChannelProfile.fromJson(
-                    jsonDecode(s) as Map<String, dynamic>,
-                  );
-                } catch (_) {
-                  return null;
-                }
-              })
-              .whereType<ModelChannelProfile>(),
+          list.map((s) {
+            try {
+              return ModelChannelProfile.fromJson(
+                jsonDecode(s) as Map<String, dynamic>,
+              );
+            } catch (_) {
+              return null;
+            }
+          }).whereType<ModelChannelProfile>(),
         );
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
@@ -283,9 +281,8 @@ class _ModelChannelsPageState extends State<ModelChannelsPage> {
               children: [
                 Text(
                   l10n.addModelChannelAction,
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
                 SegmentedButton<GatewayProtocol>(
@@ -326,7 +323,9 @@ class _ModelChannelsPageState extends State<ModelChannelsPage> {
                 TextField(
                   controller: apiKey,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'API Key / Token'),
+                  decoration: const InputDecoration(
+                    labelText: 'API Key / Token',
+                  ),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -372,7 +371,12 @@ class _ModelChannelsPageState extends State<ModelChannelsPage> {
                 FilledButton(
                   onPressed: () {
                     final url = baseUrl.text.trim();
-                    if (url.isEmpty) return;
+                    if (!ModelChannelProfile.isValidBaseUrl(url)) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l10n.channelHttpsRequired)),
+                      );
+                      return;
+                    }
                     final parsedModels = models.text
                         .split(',')
                         .map((m) => m.trim())
@@ -401,14 +405,22 @@ class _ModelChannelsPageState extends State<ModelChannelsPage> {
     models.dispose();
     if (result != null) {
       final (profile, key) = result;
-      _channels.add(profile);
-      await _persist();
       if (key.isNotEmpty) {
-        await widget.connection.secureCredentials.save(
+        final saved = await widget.connection.secureCredentials.save(
           'channel:${profile.id}',
           AuthCredential.password(key),
         );
+        if (!saved) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.channelSecureStorageError)),
+            );
+          }
+          return;
+        }
       }
+      _channels.add(profile);
+      await _persist();
       if (mounted) setState(() {});
     }
   }
@@ -446,9 +458,8 @@ class _ModelChannelsPageState extends State<ModelChannelsPage> {
                     Text(
                       l10n.noModelChannelsYet,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                     const SizedBox(height: 14),
                     FilledButton.icon(

@@ -4,6 +4,13 @@
 .flutter-plugins*
 .build/
 build/
+coverage/
+android/.kotlin/
+android/key.properties
+*.jks
+*.keystore
+*.mobileprovision
+*.p12
 ios/Pods/
 ios/Flutter/ephemeral/
 android/.gradle/

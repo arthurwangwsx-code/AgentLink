@@ -21,24 +21,26 @@ abstract final class SecretRedactor {
     caseSensitive: false,
   );
   static final _homePathMac = RegExp(r'/Users/[A-Za-z0-9._-]+/');
+  static final _quotedKeyValueSecret = RegExp(
+    r'''((?:"|')?\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)(?:"|')?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''',
+    caseSensitive: false,
+  );
   static final _homePathLinux = RegExp(r'/home/[A-Za-z0-9._-]+/');
 
   static String redact(String input) {
     if (input.isEmpty) return input;
     var out = input;
-    out = out.replaceAll(
-      _privateKeyBlock,
-      '[REDACTED PRIVATE KEY]',
-    );
+    out = out.replaceAll(_privateKeyBlock, '[REDACTED PRIVATE KEY]');
     out = out.replaceAllMapped(
       _urlCredentials,
       (m) => '${m.group(1)}://${m.group(2)}:[REDACTED]@',
     );
-    out = out.replaceAllMapped(
-      _bearerToken,
-      (m) => '${m.group(1)}[REDACTED]',
-    );
+    out = out.replaceAllMapped(_bearerToken, (m) => '${m.group(1)}[REDACTED]');
     out = out.replaceAll(_apiKeyPrefixes, '[REDACTED_KEY]');
+    out = out.replaceAllMapped(
+      _quotedKeyValueSecret,
+      (m) => '${m.group(1)}"[REDACTED]"',
+    );
     out = out.replaceAllMapped(
       _keyValueSecret,
       (m) => '${m.group(1)}${m.group(2)}[REDACTED]',

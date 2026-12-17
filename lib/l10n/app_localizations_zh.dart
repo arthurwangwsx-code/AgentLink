@@ -13,6 +13,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appTitle => 'AgentLink';
 
   @override
+  String get channelHttpsRequired => '请输入不含凭据、查询或片段的 HTTPS API 地址。';
+
+  @override
+  String get channelSecureStorageError => '无法安全保存 API 密钥，未添加此渠道。';
+
+  @override
   String get chatsTab => '聊天';
 
   @override

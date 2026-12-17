@@ -38,11 +38,7 @@ class EncryptedBackupCodec {
       nonce: salt,
     );
     final cipher = AesGcm.with256bits();
-    final box = await cipher.encrypt(
-      plainBytes,
-      secretKey: key,
-      nonce: nonce,
-    );
+    final box = await cipher.encrypt(plainBytes, secretKey: key, nonce: nonce);
 
     return jsonEncode({
       'magic': 'ACFBAK',
@@ -64,19 +60,34 @@ class EncryptedBackupCodec {
     final envelope = jsonDecode(rawArchive);
     if (envelope is! Map<String, dynamic> ||
         envelope['magic'] != 'ACFBAK' ||
-        envelope['version'] != formatVersion) {
+        envelope['version'] != formatVersion ||
+        envelope['kdf'] != 'pbkdf2-sha256' ||
+        envelope['iterations'] != _iterations) {
       throw const FormatException('Unsupported backup file format');
     }
-    final iterations = (envelope['iterations'] as num?)?.toInt() ?? _iterations;
-    final salt = base64Decode(envelope['salt'] as String);
-    final nonce = base64Decode(envelope['nonce'] as String);
-    final cipherText = base64Decode(envelope['cipher'] as String);
-    final macBytes = base64Decode(envelope['mac'] as String);
-    final expectedSha = envelope['sha256'] as String? ?? '';
+    List<int> field(String name, {int? length}) {
+      final raw = envelope[name];
+      if (raw is! String) throw const FormatException('Invalid backup field');
+      final bytes = base64Decode(raw);
+      if (length != null && bytes.length != length) {
+        throw const FormatException('Invalid backup field length');
+      }
+      return bytes;
+    }
+
+    final salt = field('salt', length: 16);
+    final nonce = field('nonce', length: 12);
+    final cipherText = field('cipher');
+    final macBytes = field('mac', length: 16);
+    final expectedSha = envelope['sha256'];
+    if (expectedSha is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha)) {
+      throw const FormatException('Invalid backup checksum');
+    }
 
     final pbkdf2 = Pbkdf2(
       macAlgorithm: Hmac.sha256(),
-      iterations: iterations,
+      iterations: _iterations,
       bits: 256,
     );
     final key = await pbkdf2.deriveKeyFromPassword(
@@ -89,7 +100,7 @@ class EncryptedBackupCodec {
       secretKey: key,
     );
     final actualSha = crypto.sha256.convert(plainBytes).toString();
-    if (expectedSha.isNotEmpty && actualSha != expectedSha) {
+    if (actualSha != expectedSha) {
       throw const FormatException('Backup integrity checksum mismatch');
     }
     final decoded = jsonDecode(utf8.decode(plainBytes));
