@@ -38,12 +38,14 @@ class ReplyText extends StatefulWidget {
   final String data;
   final bool streaming;
   final bool renderStreamingMarkdown;
+  final ValueChanged<String>? onAskFixCode;
 
   const ReplyText(
     this.data, {
     super.key,
     this.streaming = false,
     this.renderStreamingMarkdown = false,
+    this.onAskFixCode,
   });
 
   static final _markdown = RegExp(
@@ -125,7 +127,12 @@ class _ReplyTextState extends State<ReplyText> {
     return MarkdownBody(
       data: chunk,
       selectable: true,
-      builders: {'pre': _CodeBlockBuilder(l10n: l10n)},
+      builders: {
+        'pre': _CodeBlockBuilder(
+          l10n: l10n,
+          onAskFixCode: widget.onAskFixCode,
+        ),
+      },
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
         p: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
         code: TextStyle(
@@ -149,8 +156,9 @@ class _ReplyTextState extends State<ReplyText> {
 
 class _CodeBlockBuilder extends MarkdownElementBuilder {
   final AppLocalizations? l10n;
+  final ValueChanged<String>? onAskFixCode;
 
-  _CodeBlockBuilder({required this.l10n});
+  _CodeBlockBuilder({required this.l10n, this.onAskFixCode});
 
   @override
   Widget? visitElementAfterWithContext(
@@ -177,6 +185,9 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
       copyLabel: l10n?.copyCode ?? 'Copy',
       copiedLabel: l10n?.copied ?? 'Copied',
       wrapLabel: l10n?.wrapCodeLabel ?? 'Wrap',
+      previewLabel: l10n?.previewCodeAction ?? 'Preview',
+      askFixLabel: l10n?.askAgentFixPreview ?? 'Ask Agent to adjust',
+      onAskFix: onAskFixCode,
     );
   }
 }

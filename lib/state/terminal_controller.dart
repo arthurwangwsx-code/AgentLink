@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:xterm/xterm.dart';
 
-import '../domain/host_profile.dart';
 import '../remote/remote_fs_service.dart';
 import '../transport/chat_transport.dart';
 import 'connection_controller.dart';
@@ -217,7 +216,7 @@ class WorkspaceTerminalController extends ChangeNotifier {
     try {
       final pty = await (transport as PtyCapableTransport).openShellPty(
         host,
-        AuthCredential.password(connection.currentPassword),
+        connection.currentCredential,
         cols: 80,
         rows: 24,
       );

@@ -996,4 +996,240 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get approvalNeededNotificationTitle => 'Agent 等待工具权限审批';
+
+  @override
+  String get stagePrivateKeyInvalid => 'SSH 私钥格式或口令无效，请检查后重试。';
+
+  @override
+  String get hostDisplayNameOptional => '主机备注名（可选）';
+
+  @override
+  String get authMethodLabel => '认证方式';
+
+  @override
+  String get authMethodPassword => '密码';
+
+  @override
+  String get authMethodPrivateKey => 'SSH 私钥';
+
+  @override
+  String get privateKeyPemLabel => 'SSH 私钥内容（PEM / OpenSSH）';
+
+  @override
+  String get importKeyFileAction => '从文件导入私钥';
+
+  @override
+  String get keyPassphraseOptionalLabel => '私钥口令（可选）';
+
+  @override
+  String get rememberCredentialsTitle => '在本机安全记住凭据';
+
+  @override
+  String get rememberCredentialsDesc => '使用系统钥匙串/密钥库加密保存密码或私钥，重启免重输。';
+
+  @override
+  String get autoReconnectLastHostTitle => '启动时自动重连上次主机';
+
+  @override
+  String get autoReconnectLastHostDesc => '已保存凭据时，打开 App 自动连回上次使用的主机。';
+
+  @override
+  String get advancedHostEnvTitle => '默认工作目录、PATH 与环境变量';
+
+  @override
+  String get defaultWorkingDirOptional => '默认工作目录（可选）';
+
+  @override
+  String get extraPathOptionalLabel => '额外 PATH 前缀（可选）';
+
+  @override
+  String get envVarsLabel => '环境变量（每行一条 KEY=VALUE）';
+
+  @override
+  String get linkStepTcp => 'TCP 建连';
+
+  @override
+  String get linkStepFingerprint => '主机指纹校验';
+
+  @override
+  String get linkStepAuth => 'SSH 身份认证';
+
+  @override
+  String get linkStepDiscovery => '探测远端 Agent';
+
+  @override
+  String get networkDetailsTitle => '连接与网络详情';
+
+  @override
+  String get connectionStatusLabel => '当前状态';
+
+  @override
+  String get latencyLabel => '网络延迟';
+
+  @override
+  String get freshConnectionLabel => '新建连接';
+
+  @override
+  String get measureLatencyAction => '测量延迟';
+
+  @override
+  String get customAgentsTitle => '自定义 Agent';
+
+  @override
+  String customAgentsCountSubtitle(int count) {
+    return '当前主机已配置 $count 个自定义 CLI';
+  }
+
+  @override
+  String get addCustomAgentAction => '添加自定义 Agent';
+
+  @override
+  String get editCustomAgentTitle => '编辑自定义 Agent';
+
+  @override
+  String get noCustomAgentsYet => '当前主机尚未添加自定义 Agent CLI。';
+
+  @override
+  String get agentDisplayNameLabel => '显示名称';
+
+  @override
+  String get commandLineLabel => '启动命令行';
+
+  @override
+  String get saveAction => '保存';
+
+  @override
+  String get savedNotice => '已保存';
+
+  @override
+  String get configureAgentTooltip => '配置此 Agent';
+
+  @override
+  String get defaultModelPolicySection => '新对话默认值策略';
+
+  @override
+  String get policyFollowLast => '沿用上次选择';
+
+  @override
+  String get policyPinnedDefault => '固定默认值';
+
+  @override
+  String get policyFollowLastDesc => '在聊天中切换模型或思考深度时，自动更新为后续新对话默认。';
+
+  @override
+  String get policyPinnedDefaultDesc => '聊天中的切换仅对本对话临时生效，不会覆盖此处固定的默认值。';
+
+  @override
+  String get instructionsAndOverridesSection => '指令文件与启动覆盖';
+
+  @override
+  String get instructionFilesTitle => '指令文件（AGENTS.md）';
+
+  @override
+  String get instructionFileEmptyHint => '文件尚不存在或为空，输入内容后点保存即可写入远端工作区。';
+
+  @override
+  String get instructionFileSaved => '指令文件已保存到远端主机';
+
+  @override
+  String get instructionFileSaveFailed => '保存指令文件失败';
+
+  @override
+  String get extraCliArgsLabel => '附加启动参数（可选）';
+
+  @override
+  String get handoffTitle => '换个 Agent 接着做';
+
+  @override
+  String get handoffSubtitle => '选择同一主机上的另一个 Agent，带走当前上下文无缝续聊。';
+
+  @override
+  String get handoffNoOtherAgents => '当前主机暂无其他可用的 Agent 后端。';
+
+  @override
+  String get handoffBriefLabel => '交接摘要（可编辑）';
+
+  @override
+  String get handoffStartAction => '在所选 Agent 中继续';
+
+  @override
+  String get usageSheetTitle => '上下文与 Token 用量';
+
+  @override
+  String get usageUnavailableHint => '当前后端暂未上报本轮 Token 用量信息。';
+
+  @override
+  String get contextWindowLabel => '上下文窗口';
+
+  @override
+  String get inputTokensLabel => '输入';
+
+  @override
+  String get outputTokensLabel => '输出';
+
+  @override
+  String get cachedTokensLabel => '缓存';
+
+  @override
+  String get compactContextAction => '压缩上下文（/compact）';
+
+  @override
+  String get slashHandoffDesc => '把当前对话交接给另一个 Agent 继续';
+
+  @override
+  String get slashCompactDesc => '让 Agent 汇总并压缩当前上下文';
+
+  @override
+  String get copyFullOutputAction => '复制完整输出';
+
+  @override
+  String get stepArgsHeader => '调用参数';
+
+  @override
+  String get stepOutputHeader => '执行输出';
+
+  @override
+  String get outputTruncatedNotice => '展示上限 60K（复制可获取全文）';
+
+  @override
+  String get stepNoOutput => '该步骤暂无文本输出。';
+
+  @override
+  String get agentQuestionTitle => 'Agent 需要你的回复';
+
+  @override
+  String get otherAnswerAction => '其他回答…';
+
+  @override
+  String get typeAnswerHint => '输入你的回答…';
+
+  @override
+  String get submitAnswerAction => '提交回答';
+
+  @override
+  String get answeredReceiptPrefix => '已回答';
+
+  @override
+  String get composerAnswerPendingHint => '直接发送文字将回答当前待答问题';
+
+  @override
+  String get retryTurnAction => '重试';
+
+  @override
+  String get continueTurnAction => '继续';
+
+  @override
+  String get starterRepoOverview => '帮我梳理当前仓库的整体架构';
+
+  @override
+  String get starterGitChanges => '查看并审查最近的 git 代码改动';
+
+  @override
+  String get starterRunTests => '运行测试并定位潜在问题';
+
+  @override
+  String get previewCodeAction => '预览';
+
+  @override
+  String get askAgentFixPreview => '让 Agent 调整';
 }

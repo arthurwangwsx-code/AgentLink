@@ -2,11 +2,16 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../domain/custom_agent_profile.dart';
 import '../domain/host_profile.dart';
 import '../domain/host_workspace_models.dart';
 
 class PreferencesStore {
   static const _hostsKey = 'verifiedHosts';
+  static const _lastHostKey = 'lastConnectedHostKey';
+  static const _autoReconnectKey = 'autoReconnectLastHost';
+  static const _customAgentsKey = 'customAgentsV1';
+  static const _backendConfigsKey = 'agentBackendConfigsV1';
   static const _workspacesKey = 'hostWorkspacesV1';
   static const _activeWorkspaceByHostKey = 'activeWorkspaceByHostV1';
   static const _foldersKey = 'chatFoldersV1';
@@ -165,5 +170,80 @@ class PreferencesStore {
   Future<void> saveNotificationsEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_notificationsEnabledKey, value);
+  }
+
+  Future<bool> loadAutoReconnectLastHost() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_autoReconnectKey) ?? true;
+  }
+
+  Future<void> saveAutoReconnectLastHost(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_autoReconnectKey, value);
+  }
+
+  Future<String?> loadLastHostKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_lastHostKey);
+    return (raw == null || raw.isEmpty) ? null : raw;
+  }
+
+  Future<void> saveLastHostKey(String? hostKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (hostKey == null || hostKey.isEmpty) {
+      await prefs.remove(_lastHostKey);
+    } else {
+      await prefs.setString(_lastHostKey, hostKey);
+    }
+  }
+
+  Future<List<CustomAgentConfig>> loadCustomAgents() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_customAgentsKey) ?? const [];
+    final out = <CustomAgentConfig>[];
+    for (final item in list) {
+      try {
+        final cfg = CustomAgentConfig.fromJson(
+          jsonDecode(item) as Map<String, dynamic>,
+        );
+        if (cfg.id.isNotEmpty && cfg.hostKey.isNotEmpty) out.add(cfg);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> saveCustomAgents(Iterable<CustomAgentConfig> agents) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _customAgentsKey,
+      agents.map((a) => jsonEncode(a.toJson())).toList(),
+    );
+  }
+
+  Future<Map<String, AgentBackendConfig>> loadBackendConfigs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_backendConfigsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map(
+        (k, v) => MapEntry(
+          k,
+          AgentBackendConfig.fromJson(v as Map<String, dynamic>),
+        ),
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveBackendConfigs(
+    Map<String, AgentBackendConfig> configs,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _backendConfigsKey,
+      jsonEncode(configs.map((k, v) => MapEntry(k, v.toJson()))),
+    );
   }
 }

@@ -16,6 +16,8 @@ class ConversationInspector extends StatelessWidget {
   final VoidCallback? onOpenTerminal;
   final VoidCallback? onOpenFiles;
   final VoidCallback? onOpenExport;
+  final VoidCallback? onOpenHandoff;
+  final VoidCallback? onOpenUsage;
   final VoidCallback? onClose;
 
   const ConversationInspector({
@@ -25,6 +27,8 @@ class ConversationInspector extends StatelessWidget {
     this.onOpenTerminal,
     this.onOpenFiles,
     this.onOpenExport,
+    this.onOpenHandoff,
+    this.onOpenUsage,
     this.onClose,
   });
 
@@ -198,12 +202,42 @@ class ConversationInspector extends StatelessWidget {
                           ),
                       ],
                     ),
-                    if (onOpenExport != null) ...[
+                    if (onOpenExport != null ||
+                        onOpenHandoff != null ||
+                        onOpenUsage != null) ...[
                       const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: onOpenExport,
-                        icon: const Icon(Icons.ios_share_rounded, size: 17),
-                        label: Text(l10n.exportConversationAction),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (onOpenHandoff != null)
+                            OutlinedButton.icon(
+                              onPressed: onOpenHandoff,
+                              icon: const Icon(
+                                Icons.swap_calls_rounded,
+                                size: 17,
+                              ),
+                              label: Text(l10n.handoffTitle),
+                            ),
+                          if (onOpenUsage != null)
+                            OutlinedButton.icon(
+                              onPressed: onOpenUsage,
+                              icon: const Icon(
+                                Icons.data_usage_rounded,
+                                size: 17,
+                              ),
+                              label: Text(l10n.usageSheetTitle),
+                            ),
+                          if (onOpenExport != null)
+                            OutlinedButton.icon(
+                              onPressed: onOpenExport,
+                              icon: const Icon(
+                                Icons.ios_share_rounded,
+                                size: 17,
+                              ),
+                              label: Text(l10n.exportConversationAction),
+                            ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 16),

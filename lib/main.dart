@@ -17,7 +17,10 @@ import 'state/workstation_prefs_controller.dart';
 import 'ui/chat/chat_page.dart';
 import 'ui/chat/inspector_panel.dart';
 import 'ui/chat/share/local_export_sheet.dart';
+import 'ui/chat/widgets/agent_handoff_sheet.dart';
+import 'ui/chat/widgets/usage_sheet.dart';
 import 'ui/drawer/chat_drawer.dart';
+import 'ui/remote/network_details_sheet.dart';
 import 'ui/settings/settings_registry.dart';
 import 'ui/settings/settings_router.dart';
 import 'ui/shell/adaptive_layout.dart';
@@ -206,6 +209,9 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     await widget.chat.loadFolders();
     final skipArchive = const String.fromEnvironment('QA_HOST').isNotEmpty;
     await widget.chat.loadArchive(skipForQa: skipArchive);
+    if (!skipArchive) {
+      unawaited(widget.connection.tryAutoReconnectLastHost());
+    }
     if (!mounted) return;
     final draft = widget.chat.activeConversation?.draft ?? '';
     if (_input.text.isEmpty && draft.isNotEmpty) {
@@ -308,6 +314,39 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     );
   }
 
+  void _openHandoff() {
+    final conv = widget.chat.activeConversation;
+    final host = widget.connection.verifiedHost;
+    if (conv == null || host == null) return;
+    showAgentHandoffSheet(
+      context,
+      conversation: conv,
+      availableAgents: widget.connection.candidates,
+      currentAgent: widget.connection.selectedAgent,
+      onHandoff: (target, prompt) {
+        final draft = widget.chat.handoffToAgent(host, target, prompt);
+        _input.text = draft;
+      },
+    );
+  }
+
+  void _openUsage() {
+    final conv = widget.chat.activeConversation;
+    showUsageSheet(
+      context,
+      usage: conv?.latestUsage,
+      modelId:
+          widget.connection.currentCapabilities.currentModelId ?? conv?.modelId,
+      onCompact: widget.connection.isAgentOnline && !widget.chat.running
+          ? () => unawaited(
+              widget.chat.sendMessage(
+                'Please summarize our progress concisely so we can compact context and continue.',
+              ),
+            )
+          : null,
+    );
+  }
+
   void _openInspector(AdaptiveLayoutPlan plan) {
     if (plan.canShowPersistentInspector) {
       setState(() => _inspectorPinned = !_inspectorPinned);
@@ -332,6 +371,19 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
               ? () {
                   Navigator.pop(ctx);
                   _openTerminal();
+                }
+              : null,
+          onOpenHandoff: widget.connection.isSshVerified &&
+                  widget.chat.activeConversation != null
+              ? () {
+                  Navigator.pop(ctx);
+                  _openHandoff();
+                }
+              : null,
+          onOpenUsage: widget.chat.activeConversation != null
+              ? () {
+                  Navigator.pop(ctx);
+                  _openUsage();
                 }
               : null,
           onOpenExport: widget.chat.activeConversation != null
@@ -389,7 +441,14 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
 
   void _handleQuickStatusPill() {
     if (widget.connection.verifiedHost != null) {
-      _openSettings(route: SettingsRouteId.agentsBackends);
+      showNetworkDetailsSheet(
+        context,
+        connection: widget.connection,
+        onOpenAgents: () =>
+            _openSettings(route: SettingsRouteId.agentsBackends),
+        onOpenHostSetup: () =>
+            _openSettings(route: SettingsRouteId.hostConnection),
+      );
     } else {
       _openSettings(route: SettingsRouteId.hostConnection);
     }
@@ -452,6 +511,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
           onOpenFiles: _openWorkspaceFiles,
           onOpenTerminal: _openTerminal,
           onOpenInspector: () => _openInspector(plan),
+          onOpenHandoff: _openHandoff,
+          onOpenUsage: _openUsage,
           hardwareEnterSends: widget.workstationPrefs.hardwareEnterSends,
         );
 
@@ -490,6 +551,13 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
                           : null,
                       onOpenTerminal: widget.connection.isSshVerified
                           ? _openTerminal
+                          : null,
+                      onOpenHandoff: widget.connection.isSshVerified &&
+                              widget.chat.activeConversation != null
+                          ? _openHandoff
+                          : null,
+                      onOpenUsage: widget.chat.activeConversation != null
+                          ? _openUsage
                           : null,
                       onOpenExport: widget.chat.activeConversation != null
                           ? () => showLocalExportSheet(

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../domain/host_profile.dart';
 import '../domain/host_workspace_models.dart';
 import '../remote/remote_fs_service.dart';
 import '../storage/preferences_store.dart';
@@ -155,11 +154,7 @@ class WorkspaceController extends ChangeNotifier {
     final host = connection.verifiedHost;
     if (host == null) return '/';
     final transport = connection.transports.resolve(host.transport);
-    return fs.resolveHomeDir(
-      transport,
-      host,
-      AuthCredential.password(connection.currentPassword),
-    );
+    return fs.resolveHomeDir(transport, host, connection.currentCredential);
   }
 
   Future<List<RemoteFileEntry>> listDirectory(
@@ -172,7 +167,7 @@ class WorkspaceController extends ChangeNotifier {
     return fs.listDirectory(
       transport,
       host,
-      AuthCredential.password(connection.currentPassword),
+      connection.currentCredential,
       dirPath,
       showHidden: showHidden,
     );
@@ -188,7 +183,7 @@ class WorkspaceController extends ChangeNotifier {
     return fs.searchFiles(
       transport,
       host,
-      AuthCredential.password(connection.currentPassword),
+      connection.currentCredential,
       rootPath,
       query,
     );
@@ -200,7 +195,7 @@ class WorkspaceController extends ChangeNotifier {
       return RemoteFilePreview(entry: entry, errorMessage: 'No active host');
     }
     final transport = connection.transports.resolve(host.transport);
-    final cred = AuthCredential.password(connection.currentPassword);
+    final cred = connection.currentCredential;
     if (entry.isImage) {
       return fs.readImagePreview(transport, host, cred, entry);
     }

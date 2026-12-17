@@ -1999,6 +1999,474 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Agent awaiting tool approval'**
   String get approvalNeededNotificationTitle;
+
+  /// No description provided for @stagePrivateKeyInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key format or passphrase is invalid.'**
+  String get stagePrivateKeyInvalid;
+
+  /// No description provided for @hostDisplayNameOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name (optional)'**
+  String get hostDisplayNameOptional;
+
+  /// No description provided for @authMethodLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication'**
+  String get authMethodLabel;
+
+  /// No description provided for @authMethodPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get authMethodPassword;
+
+  /// No description provided for @authMethodPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key'**
+  String get authMethodPrivateKey;
+
+  /// No description provided for @privateKeyPemLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH private key (PEM / OpenSSH)'**
+  String get privateKeyPemLabel;
+
+  /// No description provided for @importKeyFileAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import key file'**
+  String get importKeyFileAction;
+
+  /// No description provided for @keyPassphraseOptionalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Key passphrase (optional)'**
+  String get keyPassphraseOptionalLabel;
+
+  /// No description provided for @rememberCredentialsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember credentials securely'**
+  String get rememberCredentialsTitle;
+
+  /// No description provided for @rememberCredentialsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Store password or private key in OS Keychain / Keystore on this device.'**
+  String get rememberCredentialsDesc;
+
+  /// No description provided for @autoReconnectLastHostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-reconnect last host'**
+  String get autoReconnectLastHostTitle;
+
+  /// No description provided for @autoReconnectLastHostDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect automatically on launch when credentials are saved.'**
+  String get autoReconnectLastHostDesc;
+
+  /// No description provided for @advancedHostEnvTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Default directory, PATH & environment'**
+  String get advancedHostEnvTitle;
+
+  /// No description provided for @defaultWorkingDirOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Default working directory (optional)'**
+  String get defaultWorkingDirOptional;
+
+  /// No description provided for @extraPathOptionalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra PATH prefix (optional)'**
+  String get extraPathOptionalLabel;
+
+  /// No description provided for @envVarsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment variables (KEY=VALUE per line)'**
+  String get envVarsLabel;
+
+  /// No description provided for @linkStepTcp.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP connection'**
+  String get linkStepTcp;
+
+  /// No description provided for @linkStepFingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Host fingerprint verification'**
+  String get linkStepFingerprint;
+
+  /// No description provided for @linkStepAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH authentication'**
+  String get linkStepAuth;
+
+  /// No description provided for @linkStepDiscovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Discovering remote agents'**
+  String get linkStepDiscovery;
+
+  /// No description provided for @networkDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection & network details'**
+  String get networkDetailsTitle;
+
+  /// No description provided for @connectionStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get connectionStatusLabel;
+
+  /// No description provided for @latencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Latency'**
+  String get latencyLabel;
+
+  /// No description provided for @freshConnectionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Fresh'**
+  String get freshConnectionLabel;
+
+  /// No description provided for @measureLatencyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure latency'**
+  String get measureLatencyAction;
+
+  /// No description provided for @customAgentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom agents'**
+  String get customAgentsTitle;
+
+  /// No description provided for @customAgentsCountSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} custom CLI(s) on this host'**
+  String customAgentsCountSubtitle(int count);
+
+  /// No description provided for @addCustomAgentAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add custom agent'**
+  String get addCustomAgentAction;
+
+  /// No description provided for @editCustomAgentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit custom agent'**
+  String get editCustomAgentTitle;
+
+  /// No description provided for @noCustomAgentsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No custom agent CLIs configured for this host yet.'**
+  String get noCustomAgentsYet;
+
+  /// No description provided for @agentDisplayNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get agentDisplayNameLabel;
+
+  /// No description provided for @commandLineLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Command line'**
+  String get commandLineLabel;
+
+  /// No description provided for @saveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get saveAction;
+
+  /// No description provided for @savedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get savedNotice;
+
+  /// No description provided for @configureAgentTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure agent'**
+  String get configureAgentTooltip;
+
+  /// No description provided for @defaultModelPolicySection.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat defaults'**
+  String get defaultModelPolicySection;
+
+  /// No description provided for @policyFollowLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow last used'**
+  String get policyFollowLast;
+
+  /// No description provided for @policyPinnedDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned default'**
+  String get policyPinnedDefault;
+
+  /// No description provided for @policyFollowLastDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching model or effort in chat updates the default for future new chats.'**
+  String get policyFollowLastDesc;
+
+  /// No description provided for @policyPinnedDefaultDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'In-chat switches stay temporary and will not overwrite your saved default.'**
+  String get policyPinnedDefaultDesc;
+
+  /// No description provided for @instructionsAndOverridesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions & launch overrides'**
+  String get instructionsAndOverridesSection;
+
+  /// No description provided for @instructionFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Instruction files (AGENTS.md)'**
+  String get instructionFilesTitle;
+
+  /// No description provided for @instructionFileEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'File is empty or does not exist yet. Type instructions and tap Save to create it.'**
+  String get instructionFileEmptyHint;
+
+  /// No description provided for @instructionFileSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Instruction file saved to remote host'**
+  String get instructionFileSaved;
+
+  /// No description provided for @instructionFileSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save instruction file'**
+  String get instructionFileSaveFailed;
+
+  /// No description provided for @extraCliArgsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra CLI arguments (optional)'**
+  String get extraCliArgsLabel;
+
+  /// No description provided for @handoffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in another Agent'**
+  String get handoffTitle;
+
+  /// No description provided for @handoffSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick another Agent on this host to hand over the current context.'**
+  String get handoffSubtitle;
+
+  /// No description provided for @handoffNoOtherAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'No other Agent backends available on this host yet.'**
+  String get handoffNoOtherAgents;
+
+  /// No description provided for @handoffBriefLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Handoff summary (editable)'**
+  String get handoffBriefLabel;
+
+  /// No description provided for @handoffStartAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in selected Agent'**
+  String get handoffStartAction;
+
+  /// No description provided for @usageSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Context & token usage'**
+  String get usageSheetTitle;
+
+  /// No description provided for @usageUnavailableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This backend has not reported token usage for the current turn yet.'**
+  String get usageUnavailableHint;
+
+  /// No description provided for @contextWindowLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Context window'**
+  String get contextWindowLabel;
+
+  /// No description provided for @inputTokensLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Input'**
+  String get inputTokensLabel;
+
+  /// No description provided for @outputTokensLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get outputTokensLabel;
+
+  /// No description provided for @cachedTokensLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached'**
+  String get cachedTokensLabel;
+
+  /// No description provided for @compactContextAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact context (/compact)'**
+  String get compactContextAction;
+
+  /// No description provided for @slashHandoffDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand off this conversation to another Agent'**
+  String get slashHandoffDesc;
+
+  /// No description provided for @slashCompactDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the Agent to summarize & compact context'**
+  String get slashCompactDesc;
+
+  /// No description provided for @copyFullOutputAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy full output'**
+  String get copyFullOutputAction;
+
+  /// No description provided for @stepArgsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Arguments'**
+  String get stepArgsHeader;
+
+  /// No description provided for @stepOutputHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get stepOutputHeader;
+
+  /// No description provided for @outputTruncatedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Display capped at 60K (Copy gets full text)'**
+  String get outputTruncatedNotice;
+
+  /// No description provided for @stepNoOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'No output recorded for this step.'**
+  String get stepNoOutput;
+
+  /// No description provided for @agentQuestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent needs your input'**
+  String get agentQuestionTitle;
+
+  /// No description provided for @otherAnswerAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Other…'**
+  String get otherAnswerAction;
+
+  /// No description provided for @typeAnswerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type your answer…'**
+  String get typeAnswerHint;
+
+  /// No description provided for @submitAnswerAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit answer'**
+  String get submitAnswerAction;
+
+  /// No description provided for @answeredReceiptPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get answeredReceiptPrefix;
+
+  /// No description provided for @composerAnswerPendingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending text will answer the pending question'**
+  String get composerAnswerPendingHint;
+
+  /// No description provided for @retryTurnAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retryTurnAction;
+
+  /// No description provided for @continueTurnAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueTurnAction;
+
+  /// No description provided for @starterRepoOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Summarize this repository structure'**
+  String get starterRepoOverview;
+
+  /// No description provided for @starterGitChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Review recent git changes'**
+  String get starterGitChanges;
+
+  /// No description provided for @starterRunTests.
+  ///
+  /// In en, this message translates to:
+  /// **'Run tests and diagnose any issues'**
+  String get starterRunTests;
+
+  /// No description provided for @previewCodeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get previewCodeAction;
+
+  /// No description provided for @askAgentFixPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Agent to adjust'**
+  String get askAgentFixPreview;
 }
 
 class _AppLocalizationsDelegate

@@ -8,7 +8,10 @@ class ToolCallState {
   final String verb;
   final String summary;
   final ToolCallStatus status;
+  final String? argsJson;
   final String? output;
+  final int? exitCode;
+  final int? durationMs;
   final int? addedLines;
   final int? removedLines;
 
@@ -17,7 +20,10 @@ class ToolCallState {
     required this.verb,
     required this.summary,
     this.status = ToolCallStatus.running,
+    this.argsJson,
     this.output,
+    this.exitCode,
+    this.durationMs,
     this.addedLines,
     this.removedLines,
   });
@@ -26,7 +32,10 @@ class ToolCallState {
     String? verb,
     String? summary,
     ToolCallStatus? status,
+    String? argsJson,
     String? output,
+    int? exitCode,
+    int? durationMs,
     int? addedLines,
     int? removedLines,
   }) => ToolCallState(
@@ -34,7 +43,10 @@ class ToolCallState {
     verb: verb ?? this.verb,
     summary: summary ?? this.summary,
     status: status ?? this.status,
+    argsJson: argsJson ?? this.argsJson,
     output: output ?? this.output,
+    exitCode: exitCode ?? this.exitCode,
+    durationMs: durationMs ?? this.durationMs,
     addedLines: addedLines ?? this.addedLines,
     removedLines: removedLines ?? this.removedLines,
   );
@@ -44,8 +56,12 @@ class ToolCallState {
     'verb': verb,
     'summary': summary,
     'status': status.name,
+    if (argsJson != null && argsJson!.isNotEmpty)
+      'args': argsJson!.length > 4000 ? argsJson!.substring(0, 4000) : argsJson,
     if (output != null && output!.isNotEmpty)
-      'output': output!.length > 2000 ? output!.substring(0, 2000) : output,
+      'output': output!.length > 16000 ? output!.substring(0, 16000) : output,
+    if (exitCode != null) 'exitCode': exitCode,
+    if (durationMs != null) 'durationMs': durationMs,
     if (addedLines != null) 'added': addedLines,
     if (removedLines != null) 'removed': removedLines,
   };
@@ -58,10 +74,92 @@ class ToolCallState {
       (v) => v.name == json['status'],
       orElse: () => ToolCallStatus.completed,
     ),
+    argsJson: json['args'] as String?,
     output: json['output'] as String?,
+    exitCode: json['exitCode'] as int?,
+    durationMs: json['durationMs'] as int?,
     addedLines: json['added'] as int?,
     removedLines: json['removed'] as int?,
   );
+}
+
+class TokenUsageSnapshot {
+  final int inputTokens;
+  final int outputTokens;
+  final int cachedTokens;
+  final int? contextUsed;
+  final int? contextWindow;
+
+  const TokenUsageSnapshot({
+    this.inputTokens = 0,
+    this.outputTokens = 0,
+    this.cachedTokens = 0,
+    this.contextUsed,
+    this.contextWindow,
+  });
+
+  int get totalTokens => inputTokens + outputTokens;
+
+  double? get contextFraction {
+    final used = contextUsed ?? (inputTokens > 0 ? inputTokens : null);
+    final window = contextWindow;
+    if (used == null || window == null || window <= 0) return null;
+    return (used / window).clamp(0.0, 1.0);
+  }
+
+  static String formatCount(int count) {
+    if (count >= 1000000) {
+      return '${(count / 1000000).toStringAsFixed(1)}M';
+    }
+    if (count >= 1000) {
+      return '${(count / 1000).toStringAsFixed(1)}K';
+    }
+    return '$count';
+  }
+
+  Map<String, dynamic> toJson() => {
+    'in': inputTokens,
+    'out': outputTokens,
+    if (cachedTokens > 0) 'cached': cachedTokens,
+    if (contextUsed != null) 'ctxUsed': contextUsed,
+    if (contextWindow != null) 'ctxWindow': contextWindow,
+  };
+
+  factory TokenUsageSnapshot.fromJson(Map<String, dynamic> json) =>
+      TokenUsageSnapshot(
+        inputTokens: (json['in'] as num?)?.toInt() ?? 0,
+        outputTokens: (json['out'] as num?)?.toInt() ?? 0,
+        cachedTokens: (json['cached'] as num?)?.toInt() ?? 0,
+        contextUsed: (json['ctxUsed'] as num?)?.toInt(),
+        contextWindow: (json['ctxWindow'] as num?)?.toInt(),
+      );
+}
+
+class AnsweredQuestionRecord {
+  final String prompt;
+  final List<String> answers;
+  final int timestampMs;
+
+  AnsweredQuestionRecord({
+    required this.prompt,
+    required this.answers,
+    int? timestampMs,
+  }) : timestampMs = timestampMs ?? DateTime.now().millisecondsSinceEpoch;
+
+  Map<String, dynamic> toJson() => {
+    'prompt': prompt,
+    'answers': answers,
+    'ts': timestampMs,
+  };
+
+  factory AnsweredQuestionRecord.fromJson(Map<String, dynamic> json) =>
+      AnsweredQuestionRecord(
+        prompt: json['prompt'] as String? ?? '',
+        answers: (json['answers'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        timestampMs: json['ts'] as int?,
+      );
 }
 
 enum PermissionDecision { deny, allowOnce, allowForChat }
@@ -204,6 +302,11 @@ class TurnDiffSummaryEvent extends AgentStreamEvent {
 class SessionBoundEvent extends AgentStreamEvent {
   final String remoteSessionId;
   const SessionBoundEvent(this.remoteSessionId);
+}
+
+class UsageUpdateEvent extends AgentStreamEvent {
+  final TokenUsageSnapshot usage;
+  const UsageUpdateEvent(this.usage);
 }
 
 class CompletedEvent extends AgentStreamEvent {

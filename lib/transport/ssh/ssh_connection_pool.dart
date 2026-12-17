@@ -149,6 +149,22 @@ Future<ManagedSshClient> defaultDartSshConnector(
   String? offered;
   var verified = false;
   final password = credential.password;
+  List<SSHKeyPair>? identities;
+  if (credential.method == SshAuthMethod.privateKey &&
+      credential.privateKeyPem != null &&
+      credential.privateKeyPem!.trim().isNotEmpty) {
+    try {
+      identities = SSHKeyPair.fromPem(
+        credential.privateKeyPem!.trim(),
+        credential.passphrase?.isNotEmpty == true
+            ? credential.passphrase
+            : null,
+      );
+    } catch (_) {
+      socket.destroy();
+      throw const LinkIssue('privateKeyInvalid');
+    }
+  }
   final client = SSHClient(
     socket,
     username: target.user,
@@ -156,12 +172,18 @@ Future<ManagedSshClient> defaultDartSshConnector(
     keepAliveInterval: null,
     handshakeTimeout: timeout,
     authTimeout: timeout,
+    identities: identities,
     onVerifyHostKey: (_, bytes) {
       offered = ascii.decode(bytes, allowInvalid: true);
       verified = fingerprintMatches(target.fingerprint, offered!);
       return verified;
     },
-    onPasswordRequest: () => verified && password != null ? password : null,
+    onPasswordRequest: () =>
+        verified &&
+            credential.method == SshAuthMethod.password &&
+            password != null
+        ? password
+        : null,
   );
   unawaited(client.done.then<void>((_) {}, onError: (Object _) {}));
   try {
@@ -510,6 +532,11 @@ class SshConnectionPool {
     return true;
   }
 
-  int _credentialStamp(AuthCredential credential) =>
-      Object.hash(credential.password, credential.hasSecret);
+  int _credentialStamp(AuthCredential credential) => Object.hash(
+    credential.method,
+    credential.password,
+    credential.privateKeyPem,
+    credential.passphrase,
+    credential.hasSecret,
+  );
 }

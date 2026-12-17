@@ -83,8 +83,11 @@ class ChatMessage {
   final List<ToolCallState> toolCalls;
   final List<FileDiffSummary> diffs;
   final List<MessageAttachmentRef> attachments;
+  final List<AnsweredQuestionRecord> answeredQuestions;
   final List<ChatMessageVersion> versions;
   int activeVersionIndex;
+  String? modelId;
+  String? effortId;
   int? elapsedMs;
   bool failed;
   final int timestampMs;
@@ -96,14 +99,18 @@ class ChatMessage {
     List<ToolCallState>? toolCalls,
     List<FileDiffSummary>? diffs,
     List<MessageAttachmentRef>? attachments,
+    List<AnsweredQuestionRecord>? answeredQuestions,
     List<ChatMessageVersion>? versions,
     this.activeVersionIndex = 0,
+    this.modelId,
+    this.effortId,
     this.elapsedMs,
     this.failed = false,
     int? timestampMs,
   }) : toolCalls = toolCalls ?? [],
        diffs = diffs ?? [],
        attachments = attachments ?? [],
+       answeredQuestions = answeredQuestions ?? [],
        versions = versions ?? [],
        timestampMs = timestampMs ?? DateTime.now().millisecondsSinceEpoch;
 
@@ -161,9 +168,13 @@ class ChatMessage {
     if (diffs.isNotEmpty) 'diffs': diffs.map((d) => d.toJson()).toList(),
     if (attachments.isNotEmpty)
       'attachments': attachments.map((a) => a.toJson()).toList(),
+    if (answeredQuestions.isNotEmpty)
+      'answeredQuestions': answeredQuestions.map((q) => q.toJson()).toList(),
     if (versions.length > 1)
       'versions': versions.map((v) => v.toJson()).toList(),
     if (versions.length > 1) 'activeVersion': activeVersionIndex,
+    if (modelId != null) 'modelId': modelId,
+    if (effortId != null) 'effortId': effortId,
     if (elapsedMs != null) 'elapsedMs': elapsedMs,
     if (failed) 'failed': true,
     'ts': timestampMs,
@@ -185,11 +196,17 @@ class ChatMessage {
         .whereType<Map<String, dynamic>>()
         .map(MessageAttachmentRef.fromJson)
         .toList(),
+    answeredQuestions: (data['answeredQuestions'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(AnsweredQuestionRecord.fromJson)
+        .toList(),
     versions: (data['versions'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(ChatMessageVersion.fromJson)
         .toList(),
     activeVersionIndex: data['activeVersion'] as int? ?? 0,
+    modelId: data['modelId'] as String?,
+    effortId: data['effortId'] as String?,
     elapsedMs: data['elapsedMs'] as int?,
     failed: data['failed'] == true,
     timestampMs: data['ts'] as int?,
@@ -215,6 +232,7 @@ class ConversationRecord {
   String? modelId;
   String? effortId;
   String? modeId;
+  TokenUsageSnapshot? latestUsage;
   int updatedAtMs;
   String draft;
   final List<ChatMessage> entries;
@@ -238,6 +256,7 @@ class ConversationRecord {
     this.modelId,
     this.effortId,
     this.modeId,
+    this.latestUsage,
     int? updatedAtMs,
     this.draft = '',
     List<ChatMessage>? entries,
@@ -282,6 +301,7 @@ class ConversationRecord {
     if (modelId != null) 'modelId': modelId,
     if (effortId != null) 'effortId': effortId,
     if (modeId != null) 'modeId': modeId,
+    if (latestUsage != null) 'usage': latestUsage!.toJson(),
     'updatedAt': updatedAtMs,
     'draft': draft,
     'entries': entries
@@ -318,6 +338,9 @@ class ConversationRecord {
       modelId: data['modelId'] as String?,
       effortId: data['effortId'] as String?,
       modeId: data['modeId'] as String?,
+      latestUsage: data['usage'] is Map<String, dynamic>
+          ? TokenUsageSnapshot.fromJson(data['usage'] as Map<String, dynamic>)
+          : null,
       updatedAtMs: data['updatedAt'] as int?,
       draft: data['draft'] as String? ?? '',
       entries: (data['entries'] as List? ?? const [])

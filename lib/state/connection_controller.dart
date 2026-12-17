@@ -1,20 +1,53 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 
 import '../backends/agent_adapter.dart';
 import '../backends/discovery_registry.dart';
+import '../backends/remote_env_prefix.dart';
 import '../backends/remote_file_staging.dart';
 import '../core/errors.dart';
 import '../domain/agent_capabilities.dart';
 import '../domain/agent_profile.dart';
 import '../domain/attachment_models.dart';
 import '../domain/connection_metrics.dart';
+import '../domain/custom_agent_profile.dart';
 import '../domain/host_profile.dart';
+import '../remote/remote_fs_service.dart';
 import '../storage/capabilities_cache_store.dart';
 import '../storage/preferences_store.dart';
+import '../storage/secure_credentials_store.dart';
 import '../transport/transport_registry.dart';
 import 'permission_policy_controller.dart';
+
+enum LinkStepStatus { pending, running, ok, failed }
+
+class LinkProgressStep {
+  final String id;
+  final LinkStepStatus status;
+  final int? elapsedMs;
+  final String? detail;
+
+  const LinkProgressStep({
+    required this.id,
+    this.status = LinkStepStatus.pending,
+    this.elapsedMs,
+    this.detail,
+  });
+
+  LinkProgressStep copyWith({
+    LinkStepStatus? status,
+    int? elapsedMs,
+    String? detail,
+  }) => LinkProgressStep(
+    id: id,
+    status: status ?? this.status,
+    elapsedMs: elapsedMs ?? this.elapsedMs,
+    detail: detail ?? this.detail,
+  );
+}
 
 class ConnectionController extends ChangeNotifier {
   final TransportRegistry transports;
@@ -22,19 +55,26 @@ class ConnectionController extends ChangeNotifier {
   final DiscoveryRegistry discovery;
   final RemoteFileStaging fileStaging;
   final PreferencesStore prefs;
+  final SecureCredentialsStore secureCredentials;
   final CapabilitiesCacheStore capabilitiesCache;
   final PermissionPolicyController permissionPolicy;
 
   final Map<String, HostProfile> savedHosts = {};
   final List<AgentProfile> candidates = [];
+  final List<CustomAgentConfig> customAgents = [];
+  final Map<String, AgentBackendConfig> backendConfigs = {};
 
   HostProfile? verifiedHost;
   AgentProfile? selectedAgent;
   AgentSession? activeSession;
   AgentCapabilities currentCapabilities = AgentCapabilities.empty;
   BackendDefaults currentDefaults = const BackendDefaults();
-  String _password = '';
-  final Map<String, String> _hostPasswords = {};
+  AuthCredential _activeCredential = const AuthCredential.none();
+  final Map<String, AuthCredential> _hostCredentials = {};
+
+  List<LinkProgressStep> linkProgress = const [];
+  bool autoReconnectLastHost = true;
+  String? lastHostKey;
 
   String phase = 'offline';
   String? errorStage;
@@ -58,6 +98,7 @@ class ConnectionController extends ChangeNotifier {
     DiscoveryRegistry? discovery,
     RemoteFileStaging? fileStaging,
     PreferencesStore? prefs,
+    SecureCredentialsStore? secureCredentials,
     CapabilitiesCacheStore? capabilitiesCache,
     PermissionPolicyController? permissionPolicy,
   }) : transports = transports ?? TransportRegistry(),
@@ -65,6 +106,7 @@ class ConnectionController extends ChangeNotifier {
        discovery = discovery ?? const DiscoveryRegistry(),
        fileStaging = fileStaging ?? const RemoteFileStaging(),
        prefs = prefs ?? PreferencesStore(),
+       secureCredentials = secureCredentials ?? SecureCredentialsStore(),
        capabilitiesCache = capabilitiesCache ?? CapabilitiesCacheStore(),
        permissionPolicy = permissionPolicy ?? PermissionPolicyController() {
     _lostSub = this.transports
@@ -73,12 +115,18 @@ class ConnectionController extends ChangeNotifier {
         .listen(_handleTransportDrop);
   }
 
-  String get currentPassword => _password;
+  String get currentPassword => _activeCredential.password ?? '';
+
+  AuthCredential get currentCredential => _activeCredential;
 
   bool hasCachedPassword(String hostKey) =>
-      (_hostPasswords[hostKey] ?? '').isNotEmpty;
+      _hostCredentials[hostKey]?.hasSecret ?? false;
 
-  String? cachedPasswordFor(String hostKey) => _hostPasswords[hostKey];
+  String? cachedPasswordFor(String hostKey) =>
+      _hostCredentials[hostKey]?.password;
+
+  AuthCredential? cachedCredentialFor(String hostKey) =>
+      _hostCredentials[hostKey];
 
   bool get isAgentOnline => activeSession != null && !activeSession!.isClosed;
 
@@ -89,22 +137,79 @@ class ConnectionController extends ChangeNotifier {
   String? get currentBackendId {
     final agent = selectedAgent;
     if (agent == null) return null;
-    return '${agent.protocol.wireName}:${agent.executable}';
+    return backendIdFor(agent);
   }
+
+  static String backendIdFor(AgentProfile agent) =>
+      '${agent.protocol.wireName}:${agent.executable}';
+
+  String _backendConfigKey(String hostKey, String backendId) =>
+      '$hostKey::$backendId';
+
+  AgentBackendConfig backendConfigFor(String hostKey, String backendId) =>
+      backendConfigs[_backendConfigKey(hostKey, backendId)] ??
+      const AgentBackendConfig();
+
+  List<CustomAgentConfig> customAgentsForHost(String hostKey) =>
+      customAgents.where((a) => a.hostKey == hostKey).toList(growable: false);
 
   Future<void> loadHosts() async {
     try {
       final loaded = await prefs.loadHosts();
+      final custom = await prefs.loadCustomAgents();
+      final configs = await prefs.loadBackendConfigs();
+      autoReconnectLastHost = await prefs.loadAutoReconnectLastHost();
+      lastHostKey = await prefs.loadLastHostKey();
       savedHosts
         ..clear()
         ..addAll(loaded);
+      customAgents
+        ..clear()
+        ..addAll(custom);
+      backendConfigs
+        ..clear()
+        ..addAll(configs);
+      for (final host in savedHosts.values) {
+        if (host.rememberCredentials) {
+          final stored = await secureCredentials.read(host.hostKey);
+          if (stored != null && stored.hasSecret) {
+            _hostCredentials[host.hostKey] = stored;
+          }
+        }
+      }
       notifyListeners();
     } catch (_) {}
   }
 
+  Future<void> setAutoReconnectLastHost(bool value) async {
+    if (autoReconnectLastHost == value) return;
+    autoReconnectLastHost = value;
+    notifyListeners();
+    try {
+      await prefs.saveAutoReconnectLastHost(value);
+    } catch (_) {}
+  }
+
+  Future<void> tryAutoReconnectLastHost() async {
+    if (!autoReconnectLastHost || verifiedHost != null || busy) return;
+    final key = lastHostKey;
+    if (key == null) return;
+    final host = savedHosts[key];
+    if (host == null || !host.rememberCredentials || host.fingerprint.isEmpty) {
+      return;
+    }
+    final cred =
+        _hostCredentials[key] ?? await secureCredentials.read(host.hostKey);
+    if (cred == null || !cred.hasSecret) return;
+    await testAndDiscoverWithCredential(host, cred);
+  }
+
   void setPasswordInMemory(String value) {
-    if (_password == value) return;
-    _password = value;
+    if (_activeCredential.method == SshAuthMethod.password &&
+        _activeCredential.password == value) {
+      return;
+    }
+    _activeCredential = AuthCredential.password(value);
   }
 
   void invalidateSession({bool clearHost = true, bool disconnectPool = false}) {
@@ -193,60 +298,229 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
-  Future<bool> testAndDiscover(HostProfile target, String password) async {
+  Future<bool> testAndDiscover(HostProfile target, String password) =>
+      testAndDiscoverWithCredential(target, AuthCredential.password(password));
+
+  Future<bool> testAndDiscoverWithCredential(
+    HostProfile target,
+    AuthCredential credential,
+  ) async {
     if (!target.isValidEndpoint ||
         busy ||
         target.fingerprint.isEmpty ||
-        password.isEmpty) {
+        !credential.hasSecret) {
       return false;
     }
     final rev = ++_revision;
-    _password = password;
-    _hostPasswords[target.hostKey] = password;
+    _activeCredential = credential;
+    _hostCredentials[target.hostKey] = credential;
     busy = true;
     phase = 'discovering';
     errorStage = null;
     observedFingerprint = null;
     verifiedHost = null;
     candidates.clear();
+    linkProgress = const [
+      LinkProgressStep(id: 'tcp', status: LinkStepStatus.running),
+      LinkProgressStep(id: 'fingerprint'),
+      LinkProgressStep(id: 'auth'),
+      LinkProgressStep(id: 'discovery'),
+    ];
     notifyListeners();
 
     final transport = transports.resolve(target.transport);
-    final credential = AuthCredential.password(password);
+    final connectSw = Stopwatch()..start();
 
     try {
       final snap = await transport.ensureConnected(target, credential);
+      connectSw.stop();
       if (rev != _revision) return false;
+
+      linkProgress = [
+        LinkProgressStep(
+          id: 'tcp',
+          status: LinkStepStatus.ok,
+          elapsedMs: snap.rttMs,
+        ),
+        const LinkProgressStep(id: 'fingerprint', status: LinkStepStatus.ok),
+        LinkProgressStep(
+          id: 'auth',
+          status: LinkStepStatus.ok,
+          elapsedMs: connectSw.elapsedMilliseconds,
+        ),
+        const LinkProgressStep(id: 'discovery', status: LinkStepStatus.running),
+      ];
 
       verifiedHost = target;
       latency = snap;
       phase = 'ssh';
       savedHosts[target.hostKey] = target;
+      lastHostKey = target.hostKey;
       notifyListeners();
 
       try {
         await prefs.saveHosts(savedHosts.values);
+        await prefs.saveLastHostKey(target.hostKey);
+        if (target.rememberCredentials) {
+          await secureCredentials.save(target.hostKey, credential);
+        } else {
+          await secureCredentials.delete(target.hostKey);
+        }
       } catch (_) {
         storageIssue = true;
       }
 
+      final discSw = Stopwatch()..start();
       final found = await discovery.discover(transport, target, credential);
+      discSw.stop();
       if (rev != _revision) return false;
-      candidates
-        ..clear()
-        ..addAll(found);
+      _rebuildCandidates(target, found);
+      linkProgress = [
+        linkProgress[0],
+        linkProgress[1],
+        linkProgress[2],
+        LinkProgressStep(
+          id: 'discovery',
+          status: LinkStepStatus.ok,
+          elapsedMs: discSw.elapsedMilliseconds,
+        ),
+      ];
       latency = transport.latestLatency(target) ?? latency;
       return true;
     } catch (error) {
       if (rev != _revision) return false;
       phase = verifiedHost == null ? 'offline' : 'ssh';
       _captureError(error, fallback: 'discovery');
+      _markProgressFailed(errorStage ?? 'network');
       return false;
     } finally {
       if (rev == _revision) {
         busy = false;
         notifyListeners();
       }
+    }
+  }
+
+  void _markProgressFailed(String stage) {
+    final failId = switch (stage) {
+      'network' || 'handshake' => 'tcp',
+      'unverified' || 'mismatch' || 'pin' => 'fingerprint',
+      'authentication' || 'privateKeyInvalid' => 'auth',
+      _ => 'discovery',
+    };
+    var seenFail = false;
+    linkProgress = [
+      for (final step in linkProgress)
+        if (step.id == failId) ...[
+          (() {
+            seenFail = true;
+            return step.copyWith(status: LinkStepStatus.failed, detail: stage);
+          })(),
+        ] else if (!seenFail && step.status == LinkStepStatus.running)
+          step.copyWith(status: LinkStepStatus.ok)
+        else
+          step,
+    ];
+  }
+
+  void _rebuildCandidates(HostProfile host, List<AgentProfile> discovered) {
+    final fallbackCwd = host.defaultCwd.trim().isNotEmpty
+        ? host.defaultCwd.trim()
+        : (discovered.isNotEmpty ? discovered.first.cwd : '/');
+    final merged = <AgentProfile>[...discovered];
+    for (final custom in customAgentsForHost(host.hostKey)) {
+      final profile = custom.toAgentProfile(fallbackCwd: fallbackCwd);
+      if (profile.executable.isEmpty) continue;
+      merged.add(profile);
+    }
+    candidates
+      ..clear()
+      ..addAll(merged);
+  }
+
+  Future<void> saveCustomAgent(CustomAgentConfig config) async {
+    final idx = customAgents.indexWhere((a) => a.id == config.id);
+    if (idx >= 0) {
+      customAgents[idx] = config;
+    } else {
+      customAgents.add(config);
+    }
+    if (verifiedHost != null && verifiedHost!.hostKey == config.hostKey) {
+      final discoveredOnly = candidates
+          .where(
+            (c) => !customAgentsForHost(
+              config.hostKey,
+            ).any((custom) => custom.toAgentProfile().executable == c.executable && custom.title == c.title),
+          )
+          .toList();
+      _rebuildCandidates(verifiedHost!, discoveredOnly);
+    }
+    notifyListeners();
+    try {
+      await prefs.saveCustomAgents(customAgents);
+    } catch (_) {}
+  }
+
+  Future<void> deleteCustomAgent(String id) async {
+    customAgents.removeWhere((a) => a.id == id);
+    notifyListeners();
+    try {
+      await prefs.saveCustomAgents(customAgents);
+    } catch (_) {}
+  }
+
+  Future<void> saveBackendConfig(
+    String hostKey,
+    String backendId,
+    AgentBackendConfig config,
+  ) async {
+    backendConfigs[_backendConfigKey(hostKey, backendId)] = config;
+    notifyListeners();
+    try {
+      await prefs.saveBackendConfigs(backendConfigs);
+    } catch (_) {}
+  }
+
+  Future<String?> readRemoteTextFile(String remotePath) async {
+    final host = verifiedHost;
+    if (host == null) return null;
+    final transport = transports.resolve(host.transport);
+    final envPrefix = buildRemoteEnvPrefix(
+      extraPath: host.extraPath,
+      envVars: host.envVars,
+    );
+    final q = posixShellQuote(remotePath);
+    final ch = await transport.openCommand(
+      host,
+      currentCredential,
+      '${envPrefix}if [ -f $q ]; then head -c 524288 $q; fi',
+    );
+    final out = BytesBuilder(copy: false);
+    final sub = ch.stdout.listen(out.add);
+    try {
+      await ch.done.timeout(const Duration(seconds: 15));
+    } finally {
+      await sub.cancel();
+      await ch.close();
+    }
+    return utf8.decode(out.takeBytes(), allowMalformed: true);
+  }
+
+  Future<bool> writeRemoteTextFile(String remotePath, String content) async {
+    final host = verifiedHost;
+    if (host == null) return false;
+    final transport = transports.resolve(host.transport);
+    final q = posixShellQuote(remotePath);
+    final tmp = posixShellQuote('$remotePath.acf.tmp');
+    final b64 = base64Encode(utf8.encode(content));
+    final cmd =
+        'printf %s ${posixShellQuote(b64)} | base64 -d > $tmp && mv $tmp $q';
+    final ch = await transport.openCommand(host, currentCredential, cmd);
+    try {
+      await ch.done.timeout(const Duration(seconds: 15));
+      return ch.exitCode == null || ch.exitCode == 0;
+    } finally {
+      await ch.close();
     }
   }
 
@@ -353,7 +627,7 @@ class ConnectionController extends ChangeNotifier {
 
     final transport = transports.resolve(host.transport);
     final adapter = adapters.resolve(agent.protocol);
-    final credential = AuthCredential.password(_password);
+    final credential = currentCredential;
     final effectiveDefaults = BackendDefaults(
       modelId: conversationOverrides?.modelId ?? currentDefaults.modelId,
       effortId: conversationOverrides?.effortId ?? currentDefaults.effortId,
@@ -442,7 +716,20 @@ class ConnectionController extends ChangeNotifier {
         modelId: modelId,
         effortId: currentCapabilities.currentEffortId,
       );
+    } else if (_shouldFollowLastDefault()) {
+      await _persistDefaults(
+        modelId: modelId,
+        effortId: currentCapabilities.currentEffortId,
+      );
     }
+  }
+
+  bool _shouldFollowLastDefault() {
+    final host = verifiedHost;
+    final bid = currentBackendId;
+    if (host == null || bid == null) return false;
+    return backendConfigFor(host.hostKey, bid).defaultPolicy ==
+        DefaultModelPolicy.followLast;
   }
 
   Future<void> setEffort(String? effortId, {bool saveAsDefault = false}) async {
@@ -457,7 +744,7 @@ class ConnectionController extends ChangeNotifier {
       );
       notifyListeners();
     }
-    if (saveAsDefault) {
+    if (saveAsDefault || _shouldFollowLastDefault()) {
       await _persistDefaults(effortId: effortId);
     }
   }
@@ -471,7 +758,7 @@ class ConnectionController extends ChangeNotifier {
       currentCapabilities = currentCapabilities.copyWith(currentModeId: modeId);
       notifyListeners();
     }
-    if (saveAsDefault) {
+    if (saveAsDefault || _shouldFollowLastDefault()) {
       await _persistDefaults(modeId: modeId);
     }
   }
@@ -506,7 +793,7 @@ class ConnectionController extends ChangeNotifier {
     return fileStaging.stageBytes(
       transport: transport,
       host: host,
-      credential: AuthCredential.password(_password),
+      credential: currentCredential,
       cwd: agent.cwd,
       fileName: fileName,
       bytes: bytes,
@@ -529,7 +816,7 @@ class ConnectionController extends ChangeNotifier {
     final files = await fileStaging.listWorkspaceFiles(
       transport: transport,
       host: host,
-      credential: AuthCredential.password(_password),
+      credential: currentCredential,
       cwd: agent.cwd,
     );
     _cachedFiles = files;
@@ -537,6 +824,8 @@ class ConnectionController extends ChangeNotifier {
     _cachedFilesCwd = agent.cwd;
     return files;
   }
+
+  Future<void> measureLatency() => refreshLatency();
 
   Future<void> refreshLatency() async {
     final host = verifiedHost;
@@ -561,14 +850,25 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
-  Future<bool> switchHost(HostProfile target, {String? password}) async {
-    final secret = password ?? _hostPasswords[target.hostKey] ?? '';
-    if (secret.isEmpty) return false;
+  Future<bool> switchHost(
+    HostProfile target, {
+    String? password,
+    AuthCredential? credential,
+  }) async {
+    final cred =
+        credential ??
+        (password != null && password.isNotEmpty
+            ? AuthCredential.password(password)
+            : _hostCredentials[target.hostKey]) ??
+        (target.rememberCredentials
+            ? await secureCredentials.read(target.hostKey)
+            : null);
+    if (cred == null || !cred.hasSecret) return false;
     final stored = savedHosts[target.hostKey] ?? target;
     final effective = stored.fingerprint.isNotEmpty ? stored : target;
     if (effective.fingerprint.isEmpty) return false;
     invalidateSession(clearHost: true, disconnectPool: false);
-    return testAndDiscover(effective, secret);
+    return testAndDiscoverWithCredential(effective, cred);
   }
 
   Future<void> renameHostLabel(HostProfile target, String label) async {
@@ -589,10 +889,11 @@ class ConnectionController extends ChangeNotifier {
   Future<void> forgetHost(HostProfile target) async {
     final id = target.hostKey;
     savedHosts.remove(id);
-    _hostPasswords.remove(id);
+    _hostCredentials.remove(id);
+    await secureCredentials.delete(id);
     if (verifiedHost?.hostKey == id) {
       invalidateSession(clearHost: true, disconnectPool: true);
-      _password = '';
+      _activeCredential = const AuthCredential.none();
     } else {
       final transport = transports.resolve(target.transport);
       unawaited(transport.disconnect(id));

@@ -7,6 +7,7 @@ import '../core/shell_quote.dart';
 import '../domain/agent_profile.dart';
 import '../domain/host_profile.dart';
 import '../transport/chat_transport.dart';
+import 'remote_env_prefix.dart';
 
 const discoverCommand = r"""
 /bin/sh -c '
@@ -103,10 +104,14 @@ class DiscoveryRegistry {
     HostProfile host,
     AuthCredential credential,
   ) async {
+    final envPrefix = buildRemoteEnvPrefix(
+      extraPath: host.extraPath,
+      envVars: host.envVars,
+    );
     final channel = await transport.openCommand(
       host,
       credential,
-      discoverCommand,
+      '$envPrefix$discoverCommand',
     );
     final stderrSub = channel.stderr.listen((_) {}, onError: (Object _) {});
     final output = BytesBuilder(copy: false);
@@ -117,7 +122,22 @@ class DiscoveryRegistry {
         }
         output.add(packet);
       }
-      return parseDiscovery(utf8.decode(output.takeBytes()));
+      final parsed = parseDiscovery(utf8.decode(output.takeBytes()));
+      final customCwd = host.defaultCwd.trim();
+      if (customCwd.isEmpty || !isValidAbsolutePosixPath(customCwd)) {
+        return parsed;
+      }
+      return parsed
+          .map(
+            (a) => AgentProfile(
+              a.title,
+              a.executable,
+              customCwd,
+              a.args,
+              a.protocol,
+            ),
+          )
+          .toList();
     } catch (_) {
       throw const LinkIssue('discovery');
     } finally {

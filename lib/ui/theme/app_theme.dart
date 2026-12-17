@@ -113,6 +113,7 @@ String explainStage(AppLocalizations l10n, String stage) => switch (stage) {
   'unverified' => l10n.stageUnverified,
   'mismatch' => l10n.stageMismatch,
   'authentication' => l10n.stageAuthentication,
+  'privateKeyInvalid' => l10n.stagePrivateKeyInvalid,
   'ssh' => l10n.stageSsh,
   'discovering' => l10n.stageDiscovering,
   'discovery' => l10n.stageDiscovery,

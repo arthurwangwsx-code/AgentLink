@@ -1034,4 +1034,254 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get approvalNeededNotificationTitle => 'Agent awaiting tool approval';
+
+  @override
+  String get stagePrivateKeyInvalid =>
+      'Private key format or passphrase is invalid.';
+
+  @override
+  String get hostDisplayNameOptional => 'Display name (optional)';
+
+  @override
+  String get authMethodLabel => 'Authentication';
+
+  @override
+  String get authMethodPassword => 'Password';
+
+  @override
+  String get authMethodPrivateKey => 'Private key';
+
+  @override
+  String get privateKeyPemLabel => 'SSH private key (PEM / OpenSSH)';
+
+  @override
+  String get importKeyFileAction => 'Import key file';
+
+  @override
+  String get keyPassphraseOptionalLabel => 'Key passphrase (optional)';
+
+  @override
+  String get rememberCredentialsTitle => 'Remember credentials securely';
+
+  @override
+  String get rememberCredentialsDesc =>
+      'Store password or private key in OS Keychain / Keystore on this device.';
+
+  @override
+  String get autoReconnectLastHostTitle => 'Auto-reconnect last host';
+
+  @override
+  String get autoReconnectLastHostDesc =>
+      'Reconnect automatically on launch when credentials are saved.';
+
+  @override
+  String get advancedHostEnvTitle => 'Default directory, PATH & environment';
+
+  @override
+  String get defaultWorkingDirOptional =>
+      'Default working directory (optional)';
+
+  @override
+  String get extraPathOptionalLabel => 'Extra PATH prefix (optional)';
+
+  @override
+  String get envVarsLabel => 'Environment variables (KEY=VALUE per line)';
+
+  @override
+  String get linkStepTcp => 'TCP connection';
+
+  @override
+  String get linkStepFingerprint => 'Host fingerprint verification';
+
+  @override
+  String get linkStepAuth => 'SSH authentication';
+
+  @override
+  String get linkStepDiscovery => 'Discovering remote agents';
+
+  @override
+  String get networkDetailsTitle => 'Connection & network details';
+
+  @override
+  String get connectionStatusLabel => 'Status';
+
+  @override
+  String get latencyLabel => 'Latency';
+
+  @override
+  String get freshConnectionLabel => 'Fresh';
+
+  @override
+  String get measureLatencyAction => 'Measure latency';
+
+  @override
+  String get customAgentsTitle => 'Custom agents';
+
+  @override
+  String customAgentsCountSubtitle(int count) {
+    return '$count custom CLI(s) on this host';
+  }
+
+  @override
+  String get addCustomAgentAction => 'Add custom agent';
+
+  @override
+  String get editCustomAgentTitle => 'Edit custom agent';
+
+  @override
+  String get noCustomAgentsYet =>
+      'No custom agent CLIs configured for this host yet.';
+
+  @override
+  String get agentDisplayNameLabel => 'Display name';
+
+  @override
+  String get commandLineLabel => 'Command line';
+
+  @override
+  String get saveAction => 'Save';
+
+  @override
+  String get savedNotice => 'Saved';
+
+  @override
+  String get configureAgentTooltip => 'Configure agent';
+
+  @override
+  String get defaultModelPolicySection => 'New chat defaults';
+
+  @override
+  String get policyFollowLast => 'Follow last used';
+
+  @override
+  String get policyPinnedDefault => 'Pinned default';
+
+  @override
+  String get policyFollowLastDesc =>
+      'Switching model or effort in chat updates the default for future new chats.';
+
+  @override
+  String get policyPinnedDefaultDesc =>
+      'In-chat switches stay temporary and will not overwrite your saved default.';
+
+  @override
+  String get instructionsAndOverridesSection =>
+      'Instructions & launch overrides';
+
+  @override
+  String get instructionFilesTitle => 'Instruction files (AGENTS.md)';
+
+  @override
+  String get instructionFileEmptyHint =>
+      'File is empty or does not exist yet. Type instructions and tap Save to create it.';
+
+  @override
+  String get instructionFileSaved => 'Instruction file saved to remote host';
+
+  @override
+  String get instructionFileSaveFailed => 'Failed to save instruction file';
+
+  @override
+  String get extraCliArgsLabel => 'Extra CLI arguments (optional)';
+
+  @override
+  String get handoffTitle => 'Continue in another Agent';
+
+  @override
+  String get handoffSubtitle =>
+      'Pick another Agent on this host to hand over the current context.';
+
+  @override
+  String get handoffNoOtherAgents =>
+      'No other Agent backends available on this host yet.';
+
+  @override
+  String get handoffBriefLabel => 'Handoff summary (editable)';
+
+  @override
+  String get handoffStartAction => 'Open in selected Agent';
+
+  @override
+  String get usageSheetTitle => 'Context & token usage';
+
+  @override
+  String get usageUnavailableHint =>
+      'This backend has not reported token usage for the current turn yet.';
+
+  @override
+  String get contextWindowLabel => 'Context window';
+
+  @override
+  String get inputTokensLabel => 'Input';
+
+  @override
+  String get outputTokensLabel => 'Output';
+
+  @override
+  String get cachedTokensLabel => 'Cached';
+
+  @override
+  String get compactContextAction => 'Compact context (/compact)';
+
+  @override
+  String get slashHandoffDesc => 'Hand off this conversation to another Agent';
+
+  @override
+  String get slashCompactDesc => 'Ask the Agent to summarize & compact context';
+
+  @override
+  String get copyFullOutputAction => 'Copy full output';
+
+  @override
+  String get stepArgsHeader => 'Arguments';
+
+  @override
+  String get stepOutputHeader => 'Output';
+
+  @override
+  String get outputTruncatedNotice =>
+      'Display capped at 60K (Copy gets full text)';
+
+  @override
+  String get stepNoOutput => 'No output recorded for this step.';
+
+  @override
+  String get agentQuestionTitle => 'Agent needs your input';
+
+  @override
+  String get otherAnswerAction => 'Other…';
+
+  @override
+  String get typeAnswerHint => 'Type your answer…';
+
+  @override
+  String get submitAnswerAction => 'Submit answer';
+
+  @override
+  String get answeredReceiptPrefix => 'Answered';
+
+  @override
+  String get composerAnswerPendingHint =>
+      'Sending text will answer the pending question';
+
+  @override
+  String get retryTurnAction => 'Retry';
+
+  @override
+  String get continueTurnAction => 'Continue';
+
+  @override
+  String get starterRepoOverview => 'Summarize this repository structure';
+
+  @override
+  String get starterGitChanges => 'Review recent git changes';
+
+  @override
+  String get starterRunTests => 'Run tests and diagnose any issues';
+
+  @override
+  String get previewCodeAction => 'Preview';
+
+  @override
+  String get askAgentFixPreview => 'Ask Agent to adjust';
 }

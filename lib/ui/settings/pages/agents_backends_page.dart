@@ -6,6 +6,8 @@ import '../../../state/connection_controller.dart';
 import '../../theme/app_theme.dart';
 import '../settings_router.dart';
 import '../settings_widgets.dart';
+import 'agent_detail_config_page.dart';
+import 'custom_agents_page.dart';
 
 class AgentsBackendsPage extends StatefulWidget {
   final ConnectionController connection;
@@ -122,7 +124,40 @@ class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
                               widget.onOpenAgent(agent);
                               SettingsRouter.returnToChat(context);
                             },
+                            onConfigure: () => SettingsRouter.pushPage(
+                              context,
+                              AgentDetailConfigPage(
+                                connection: conn,
+                                agent: agent,
+                                onOpenAgent: widget.onOpenAgent,
+                              ),
+                            ),
                           ),
+                      ListTile(
+                        key: const Key('openCustomAgentsPage'),
+                        leading: Icon(
+                          Icons.extension_outlined,
+                          color: colors.primary,
+                        ),
+                        title: Text(l10n.customAgentsTitle),
+                        subtitle: Text(
+                          l10n.customAgentsCountSubtitle(
+                            conn
+                                .customAgentsForHost(
+                                  conn.verifiedHost?.hostKey ?? '',
+                                )
+                                .length,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => SettingsRouter.pushPage(
+                          context,
+                          CustomAgentsPage(
+                            connection: conn,
+                            onOpenAgent: widget.onOpenAgent,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -231,11 +266,13 @@ class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
 class AgentCandidateRow extends StatelessWidget {
   final AgentProfile agent;
   final VoidCallback onTap;
+  final VoidCallback? onConfigure;
 
   const AgentCandidateRow({
     super.key,
     required this.agent,
     required this.onTap,
+    this.onConfigure,
   });
 
   @override
@@ -274,7 +311,18 @@ class AgentCandidateRow extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
       ),
-      trailing: const Icon(Icons.chevron_right_rounded),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onConfigure != null)
+            IconButton(
+              tooltip: l10n.configureAgentTooltip,
+              icon: const Icon(Icons.tune_rounded, size: 19),
+              onPressed: onConfigure,
+            ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
       onTap: onTap,
     );
   }

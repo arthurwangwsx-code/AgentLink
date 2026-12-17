@@ -36,6 +36,9 @@ class SyntaxCodeBlockCard extends StatefulWidget {
   final String copyLabel;
   final String copiedLabel;
   final String wrapLabel;
+  final String previewLabel;
+  final String askFixLabel;
+  final ValueChanged<String>? onAskFix;
 
   const SyntaxCodeBlockCard({
     super.key,
@@ -44,6 +47,9 @@ class SyntaxCodeBlockCard extends StatefulWidget {
     required this.copyLabel,
     required this.copiedLabel,
     this.wrapLabel = 'Wrap',
+    this.previewLabel = 'Preview',
+    this.askFixLabel = 'Ask Agent to adjust',
+    this.onAskFix,
   });
 
   @override
@@ -95,6 +101,77 @@ class _SyntaxCodeBlockCardState extends State<SyntaxCodeBlockCard> {
     }
   }
 
+  bool get _isPreviewableMarkup {
+    final lang = widget.language.trim().toLowerCase();
+    return (lang == 'html' || lang == 'svg') && widget.code.trim().isNotEmpty;
+  }
+
+  void _openOfflinePreview() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.65,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${widget.language.toUpperCase()} · ${widget.previewLabel}',
+                      style: Theme.of(ctx).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (widget.onAskFix != null)
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        widget.onAskFix!(widget.code);
+                      },
+                      icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                      label: Text(widget.askFixLabel),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Theme.of(
+                        ctx,
+                      ).colorScheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      widget.code,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -134,6 +211,20 @@ class _SyntaxCodeBlockCardState extends State<SyntaxCodeBlockCard> {
                   ),
                 ),
                 const Spacer(),
+                if (_isPreviewableMarkup)
+                  TextButton.icon(
+                    onPressed: _openOfflinePreview,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    icon: const Icon(Icons.preview_outlined, size: 14),
+                    label: Text(
+                      widget.previewLabel,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ),
                 TextButton.icon(
                   onPressed: () => setState(() => _wrapLines = !_wrapLines),
                   style: TextButton.styleFrom(

@@ -12,11 +12,13 @@ import '../../state/connection_controller.dart';
 import '../theme/app_theme.dart';
 import 'blocks/diff_viewer_page.dart';
 import 'blocks/interactive_cards.dart';
+import 'blocks/question_card.dart';
 import 'blocks/tool_rows.dart';
 import 'composer/composer_bar.dart';
 import 'model_effort_sheet.dart';
 import 'reply_text.dart';
 import 'share/local_export_sheet.dart';
+import 'widgets/empty_actions.dart';
 import 'widgets/image_gallery.dart';
 
 class ChatPage extends StatefulWidget {
@@ -31,6 +33,8 @@ class ChatPage extends StatefulWidget {
   final VoidCallback? onOpenTerminal;
   final VoidCallback? onOpenFiles;
   final VoidCallback? onOpenInspector;
+  final VoidCallback? onOpenHandoff;
+  final VoidCallback? onOpenUsage;
   final bool hardwareEnterSends;
 
   const ChatPage({
@@ -46,6 +50,8 @@ class ChatPage extends StatefulWidget {
     this.onOpenTerminal,
     this.onOpenFiles,
     this.onOpenInspector,
+    this.onOpenHandoff,
+    this.onOpenUsage,
     this.hardwareEnterSends = false,
   });
 
@@ -56,6 +62,7 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final _scroll = ScrollController();
   bool _showScrollToBottom = false;
+  bool _userDetachedFromBottom = false;
 
   @override
   void initState() {
@@ -65,14 +72,31 @@ class _ChatPageState extends State<ChatPage> {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
-    final away = _scroll.position.extentAfter > 160;
+    final extentAfter = _scroll.position.extentAfter;
+    final away = extentAfter > 160;
+    if (extentAfter <= 40 && _userDetachedFromBottom) {
+      _userDetachedFromBottom = false;
+    }
     if (away != _showScrollToBottom) {
       setState(() => _showScrollToBottom = away);
     }
   }
 
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is UserScrollNotification && _scroll.hasClients) {
+      final extentAfter = _scroll.position.extentAfter;
+      if (extentAfter > 80) {
+        _userDetachedFromBottom = true;
+      } else if (extentAfter <= 40) {
+        _userDetachedFromBottom = false;
+      }
+    }
+    return false;
+  }
+
   void _scrollToBottom({bool animated = true}) {
     if (!_scroll.hasClients) return;
+    _userDetachedFromBottom = false;
     final max = _scroll.position.maxScrollExtent;
     if (animated) {
       _scroll.animateTo(
@@ -86,8 +110,11 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _autoScrollIfNearBottom() {
+    if (_userDetachedFromBottom) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients && _scroll.position.extentAfter < 140) {
+      if (_scroll.hasClients &&
+          !_userDetachedFromBottom &&
+          _scroll.position.extentAfter < 140) {
         _scroll.jumpTo(_scroll.position.maxScrollExtent);
       }
     });
@@ -96,7 +123,17 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _send() async {
     final text = widget.inputController.text.trim();
     if (text.isEmpty && widget.chat.pendingAttachments.isEmpty) return;
+    // Direct-answer shortcut when exactly one pending question is active.
+    if (widget.chat.pendingQuestion != null &&
+        widget.chat.pendingPermission == null &&
+        widget.chat.pendingAttachments.isEmpty &&
+        text.isNotEmpty) {
+      widget.inputController.clear();
+      await widget.chat.answerQuestion([text]);
+      return;
+    }
     widget.inputController.clear();
+    _userDetachedFromBottom = false;
     _autoScrollIfNearBottom();
     await widget.chat.sendMessage(text, onStreamTick: _autoScrollIfNearBottom);
   }
@@ -405,71 +442,109 @@ class _ChatPageState extends State<ChatPage> {
                   child: Stack(
                     children: [
                       if (chat.entries.isEmpty)
-                        _EmptyWorkspace(
+                        EmptyChatActions(
                           title: l10n.emptyChatTitle,
                           subtitle: l10n.emptyChatSubtitle,
                           actionLabel: agent == null
                               ? l10n.emptyChatAction
                               : l10n.connectAction,
-                          showAction: !online,
-                          onAction: widget.onConnectOrSetup,
+                          showConnectAction: !online,
+                          onConnectAction: widget.onConnectOrSetup,
+                          hostLabel: conn.verifiedHost?.displayLabel,
+                          workspacePath:
+                              chat.activeConversation?.cwd ?? agent?.cwd,
+                          agentLabel: agent?.title,
+                          onPickStarterPrompt: online
+                              ? (prompt) {
+                                  widget.inputController.text = prompt;
+                                  unawaited(_send());
+                                }
+                              : null,
                         )
                       else
-                        ListView.builder(
-                          controller: _scroll,
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                          itemCount: chat.entries.length,
-                          itemBuilder: (context, index) {
-                            final message = chat.entries[index];
-                            final isStreamingLast =
-                                chat.running &&
-                                !message.isUser &&
-                                index == chat.entries.length - 1;
-                            final canRegenerate =
-                                !chat.running &&
-                                online &&
-                                !message.isUser &&
-                                index > 0 &&
-                                chat.entries[index - 1].isUser;
-                            final canEditResend =
-                                !chat.running && message.isUser;
-                            return _MessageRow(
-                              message: message,
-                              isStreamingLast: isStreamingLast,
-                              streamingNotifier: chat.streamingText,
-                              streamingThinkingNotifier: chat.streamingThinking,
-                              waitingLabel: l10n.waitingReply,
-                              l10n: l10n,
-                              onQuote: () => chat.setQuote(message.body),
-                              onRegenerate: canRegenerate
-                                  ? () => unawaited(
-                                      chat.regenerateReply(
+                        NotificationListener<ScrollNotification>(
+                          onNotification: _onScrollNotification,
+                          child: ListView.builder(
+                            controller: _scroll,
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                            itemCount: chat.entries.length,
+                            itemBuilder: (context, index) {
+                              final message = chat.entries[index];
+                              final isStreamingLast =
+                                  chat.running &&
+                                  !message.isUser &&
+                                  index == chat.entries.length - 1;
+                              final canRegenerate =
+                                  !chat.running &&
+                                  online &&
+                                  !message.isUser &&
+                                  index > 0 &&
+                                  chat.entries[index - 1].isUser;
+                              final canEditResend =
+                                  !chat.running && message.isUser;
+                              return _MessageRow(
+                                message: message,
+                                isStreamingLast: isStreamingLast,
+                                streamingNotifier: chat.streamingText,
+                                streamingThinkingNotifier:
+                                    chat.streamingThinking,
+                                waitingLabel: l10n.waitingReply,
+                                l10n: l10n,
+                                onQuote: () => chat.setQuote(message.body),
+                                onAskFixCode: (code) {
+                                  chat.setQuote(
+                                    code.length > 300
+                                        ? '${code.substring(0, 300)}…'
+                                        : code,
+                                  );
+                                  widget.inputController.text =
+                                      'Please adjust or fix this markup snippet: ';
+                                },
+                                onRegenerate: canRegenerate
+                                    ? () => unawaited(
+                                        chat.regenerateReply(
+                                          index,
+                                          onStreamTick: _autoScrollIfNearBottom,
+                                        ),
+                                      )
+                                    : null,
+                                onContinueFailed:
+                                    !chat.running && message.failed
+                                    ? () async {
+                                        if (!conn.isAgentOnline) {
+                                          await chat.connectActiveAgent();
+                                        }
+                                        if (conn.isAgentOnline) {
+                                          await chat.sendMessage(
+                                            'Please continue from where you stopped.',
+                                            onStreamTick:
+                                                _autoScrollIfNearBottom,
+                                          );
+                                        }
+                                      }
+                                    : null,
+                                onEditResend: canEditResend
+                                    ? () => _editAndResendDialog(
+                                        context,
                                         index,
-                                        onStreamTick: _autoScrollIfNearBottom,
+                                        message.body,
+                                      )
+                                    : null,
+                                onFork: chat.running
+                                    ? null
+                                    : () => chat.forkConversationFrom(index),
+                                onExport: chat.activeConversation == null
+                                    ? null
+                                    : () => showLocalExportSheet(
+                                        context,
+                                        conversation: chat.activeConversation!,
+                                        singleMessage: message,
                                       ),
-                                    )
-                                  : null,
-                              onEditResend: canEditResend
-                                  ? () => _editAndResendDialog(
-                                      context,
-                                      index,
-                                      message.body,
-                                    )
-                                  : null,
-                              onFork: chat.running
-                                  ? null
-                                  : () => chat.forkConversationFrom(index),
-                              onExport: chat.activeConversation == null
-                                  ? null
-                                  : () => showLocalExportSheet(
-                                      context,
-                                      conversation: chat.activeConversation!,
-                                      singleMessage: message,
-                                    ),
-                              onSwitchVersion: (nextIdx) =>
-                                  chat.switchMessageVersion(index, nextIdx),
-                            );
-                          },
+                                onSwitchVersion: (nextIdx) =>
+                                    chat.switchMessageVersion(index, nextIdx),
+                              );
+                            },
+                          ),
                         ),
                       if (_showScrollToBottom)
                         Positioned(
@@ -489,6 +564,12 @@ class _ChatPageState extends State<ChatPage> {
                   ApprovalCard(
                     request: chat.pendingPermission!,
                     onDecision: (d) => unawaited(chat.respondPermission(d)),
+                  ),
+                if (chat.pendingQuestion != null)
+                  QuestionCard(
+                    question: chat.pendingQuestion!,
+                    onSubmit: (answers) =>
+                        unawaited(chat.answerQuestion(answers)),
                   ),
                 if (chat.pendingPlanReview != null)
                   PlanReviewCard(
@@ -510,6 +591,8 @@ class _ChatPageState extends State<ChatPage> {
                   onInterruptAndSend: _interruptAndSend,
                   onOpenModelSheet: _openModelSheet,
                   onNewChat: widget.onNewChat,
+                  onOpenHandoff: widget.onOpenHandoff,
+                  onOpenUsage: widget.onOpenUsage,
                   hardwareEnterSends: widget.hardwareEnterSends,
                 ),
               ],
@@ -553,79 +636,7 @@ class _StatusDot extends StatelessWidget {
   }
 }
 
-class _EmptyWorkspace extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String actionLabel;
-  final bool showAction;
-  final VoidCallback onAction;
-
-  const _EmptyWorkspace({
-    required this.title,
-    required this.subtitle,
-    required this.actionLabel,
-    required this.showAction,
-    required this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 28,
-                  color: colors.primary,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  height: 1.45,
-                ),
-              ),
-              if (showAction) ...[
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: onAction,
-                  icon: const Icon(Icons.cable_rounded, size: 18),
-                  label: Text(actionLabel),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageRow extends StatelessWidget {
+class _MessageRow extends StatefulWidget {
   final ChatMessage message;
   final bool isStreamingLast;
   final ValueNotifier<String> streamingNotifier;
@@ -633,7 +644,9 @@ class _MessageRow extends StatelessWidget {
   final String waitingLabel;
   final AppLocalizations l10n;
   final VoidCallback onQuote;
+  final ValueChanged<String>? onAskFixCode;
   final VoidCallback? onRegenerate;
+  final VoidCallback? onContinueFailed;
   final VoidCallback? onEditResend;
   final VoidCallback? onFork;
   final VoidCallback? onExport;
@@ -647,14 +660,45 @@ class _MessageRow extends StatelessWidget {
     required this.waitingLabel,
     required this.l10n,
     required this.onQuote,
+    this.onAskFixCode,
     this.onRegenerate,
+    this.onContinueFailed,
     this.onEditResend,
     this.onFork,
     this.onExport,
     required this.onSwitchVersion,
   });
 
+  @override
+  State<_MessageRow> createState() => _MessageRowState();
+}
+
+class _MessageRowState extends State<_MessageRow> {
+  bool _showMeta = false;
+
+  String _formatMetaStamp(ChatMessage msg) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(msg.timestampMs).toLocal();
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final parts = <String>['$hh:$mm'];
+    if (msg.modelId != null && msg.modelId!.isNotEmpty) {
+      parts.add(msg.modelId!);
+    }
+    if (msg.effortId != null && msg.effortId!.isNotEmpty) {
+      parts.add(msg.effortId!);
+    }
+    if (msg.elapsedMs != null && msg.elapsedMs! > 0) {
+      final sec = msg.elapsedMs! / 1000.0;
+      parts.add('${sec.toStringAsFixed(1)}s');
+      if (msg.body.length > 20 && sec > 0.2) {
+        parts.add('${(msg.body.length / sec).round()} ch/s');
+      }
+    }
+    return parts.join(' · ');
+  }
+
   Widget _buildVersionSwitcher(BuildContext context) {
+    final message = widget.message;
     final colors = Theme.of(context).colorScheme;
     final idx = message.activeVersionIndex;
     final count = message.versionCount;
@@ -666,7 +710,7 @@ class _MessageRow extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
           icon: const Icon(Icons.chevron_left_rounded, size: 16),
-          onPressed: idx > 0 ? () => onSwitchVersion(idx - 1) : null,
+          onPressed: idx > 0 ? () => widget.onSwitchVersion(idx - 1) : null,
         ),
         Text(
           '${idx + 1}/$count',
@@ -680,7 +724,9 @@ class _MessageRow extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
           icon: const Icon(Icons.chevron_right_rounded, size: 16),
-          onPressed: idx < count - 1 ? () => onSwitchVersion(idx + 1) : null,
+          onPressed: idx < count - 1
+              ? () => widget.onSwitchVersion(idx + 1)
+              : null,
         ),
       ],
     );
@@ -688,6 +734,8 @@ class _MessageRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final message = widget.message;
+    final l10n = widget.l10n;
     final colors = Theme.of(context).colorScheme;
     if (message.isUser) {
       return Align(
@@ -712,25 +760,38 @@ class _MessageRow extends StatelessWidget {
                   ),
                 ),
               if (message.body.isNotEmpty)
-                Container(
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(20),
-                      topRight: Radius.circular(20),
-                      bottomLeft: Radius.circular(20),
-                      bottomRight: Radius.circular(6),
+                GestureDetector(
+                  onTap: () => setState(() => _showMeta = !_showMeta),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(20),
+                        topRight: Radius.circular(20),
+                        bottomLeft: Radius.circular(20),
+                        bottomRight: Radius.circular(6),
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 11,
+                      horizontal: 15,
+                    ),
+                    child: SelectableText(
+                      message.body,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colors.onPrimaryContainer,
+                        height: 1.45,
+                      ),
                     ),
                   ),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 11,
-                    horizontal: 15,
-                  ),
-                  child: SelectableText(
-                    message.body,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colors.onPrimaryContainer,
-                      height: 1.45,
+                ),
+              if (_showMeta)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _formatMetaStamp(message),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -740,7 +801,7 @@ class _MessageRow extends StatelessWidget {
                   children: [
                     if (message.hasMultipleVersions)
                       _buildVersionSwitcher(context),
-                    if (onEditResend != null)
+                    if (widget.onEditResend != null)
                       IconButton(
                         tooltip: l10n.editAndResendAction,
                         visualDensity: VisualDensity.compact,
@@ -754,7 +815,7 @@ class _MessageRow extends StatelessWidget {
                           size: 15,
                           color: colors.onSurfaceVariant,
                         ),
-                        onPressed: onEditResend,
+                        onPressed: widget.onEditResend,
                       ),
                     IconButton(
                       tooltip: l10n.copyMessage,
@@ -789,9 +850,9 @@ class _MessageRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (isStreamingLast)
+            if (widget.isStreamingLast)
               ValueListenableBuilder<String>(
-                valueListenable: streamingThinkingNotifier,
+                valueListenable: widget.streamingThinkingNotifier,
                 builder: (context, liveThinking, _) {
                   final t = liveThinking.isEmpty
                       ? message.thinking
@@ -811,23 +872,72 @@ class _MessageRow extends StatelessWidget {
                 streaming: false,
                 failed: message.failed,
               ),
-            if (isStreamingLast)
+            for (final answered in message.answeredQuestions)
+              AnsweredQuestionReceiptCard(record: answered),
+            if (widget.isStreamingLast)
               ValueListenableBuilder<String>(
-                valueListenable: streamingNotifier,
+                valueListenable: widget.streamingNotifier,
                 builder: (context, liveText, _) {
                   final text = liveText.isEmpty ? message.body : liveText;
                   return ReplyText(
-                    text.isEmpty ? waitingLabel : text,
+                    text.isEmpty ? widget.waitingLabel : text,
                     streaming: true,
                     renderStreamingMarkdown: text.isNotEmpty,
                   );
                 },
               )
             else
-              ReplyText(message.body, streaming: false),
-            if (!isStreamingLast && message.diffs.isNotEmpty)
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => setState(() => _showMeta = !_showMeta),
+                child: ReplyText(
+                  message.body,
+                  streaming: false,
+                  onAskFixCode: widget.onAskFixCode,
+                ),
+              ),
+            if (!widget.isStreamingLast && message.diffs.isNotEmpty)
               ChangeCard(diffs: message.diffs),
-            if (!isStreamingLast && message.body.isNotEmpty)
+            if (!widget.isStreamingLast && message.failed)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    if (widget.onContinueFailed != null)
+                      FilledButton.tonalIcon(
+                        key: const Key('failedTurnContinue'),
+                        onPressed: widget.onContinueFailed,
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                        label: Text(l10n.continueTurnAction),
+                      ),
+                    if (widget.onRegenerate != null)
+                      OutlinedButton.icon(
+                        key: const Key('failedTurnRetry'),
+                        onPressed: widget.onRegenerate,
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(l10n.retryTurnAction),
+                      ),
+                  ],
+                ),
+              ),
+            if (!widget.isStreamingLast && _showMeta)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _formatMetaStamp(message),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            if (!widget.isStreamingLast && message.body.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Wrap(
@@ -866,9 +976,9 @@ class _MessageRow extends StatelessWidget {
                         size: 16,
                         color: colors.onSurfaceVariant,
                       ),
-                      onPressed: onQuote,
+                      onPressed: widget.onQuote,
                     ),
-                    if (onRegenerate != null)
+                    if (widget.onRegenerate != null)
                       IconButton(
                         tooltip: l10n.regenerateAction,
                         visualDensity: VisualDensity.compact,
@@ -882,9 +992,9 @@ class _MessageRow extends StatelessWidget {
                           size: 16,
                           color: colors.onSurfaceVariant,
                         ),
-                        onPressed: onRegenerate,
+                        onPressed: widget.onRegenerate,
                       ),
-                    if (onFork != null)
+                    if (widget.onFork != null)
                       IconButton(
                         tooltip: l10n.forkFromHereAction,
                         visualDensity: VisualDensity.compact,
@@ -898,9 +1008,9 @@ class _MessageRow extends StatelessWidget {
                           size: 16,
                           color: colors.onSurfaceVariant,
                         ),
-                        onPressed: onFork,
+                        onPressed: widget.onFork,
                       ),
-                    if (onExport != null)
+                    if (widget.onExport != null)
                       IconButton(
                         tooltip: l10n.shareAction,
                         visualDensity: VisualDensity.compact,
@@ -914,7 +1024,7 @@ class _MessageRow extends StatelessWidget {
                           size: 15,
                           color: colors.onSurfaceVariant,
                         ),
-                        onPressed: onExport,
+                        onPressed: widget.onExport,
                       ),
                   ],
                 ),

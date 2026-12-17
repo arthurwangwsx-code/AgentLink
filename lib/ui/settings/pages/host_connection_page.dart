@@ -1,6 +1,10 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../backends/remote_env_prefix.dart';
 import '../../../domain/agent_profile.dart';
 import '../../../domain/host_profile.dart';
 import '../../../l10n/app_localizations.dart';
@@ -8,6 +12,7 @@ import '../../../state/connection_controller.dart';
 import '../../theme/app_theme.dart';
 import '../settings_router.dart';
 import '../settings_widgets.dart';
+import 'agent_detail_config_page.dart';
 import 'agents_backends_page.dart';
 
 class HostConnectionPage extends StatefulWidget {
@@ -29,30 +34,67 @@ class HostConnectionPage extends StatefulWidget {
 }
 
 class _HostConnectionPageState extends State<HostConnectionPage> {
+  final _label = TextEditingController();
   final _host = TextEditingController();
   final _port = TextEditingController(text: '22');
   final _user = TextEditingController();
   final _pin = TextEditingController();
   final _password = TextEditingController();
+  final _privateKey = TextEditingController();
+  final _passphrase = TextEditingController();
+  final _defaultCwd = TextEditingController();
+  final _extraPath = TextEditingController();
+  final _envVars = TextEditingController();
+
+  SshAuthMethod _authMethod = SshAuthMethod.password;
+  bool _rememberCredentials = false;
+  bool _showAdvanced = false;
 
   @override
   void initState() {
     super.initState();
     final seed = widget.initialHost ?? widget.connection.verifiedHost;
     if (seed != null) {
-      _applyHostToFields(seed, clearPassword: false);
-      if (widget.initialHost == null) {
-        _password.text = widget.connection.currentPassword;
+      _applyHostToFields(seed, clearSecret: false);
+      final cached = widget.connection.cachedCredentialFor(seed.hostKey);
+      if (cached != null && cached.hasSecret) {
+        _applyCredential(cached);
+      } else if (widget.initialHost == null) {
+        _applyCredential(widget.connection.currentCredential);
       }
     }
   }
 
-  void _applyHostToFields(HostProfile target, {bool clearPassword = true}) {
+  void _applyCredential(AuthCredential cred) {
+    _authMethod = cred.method;
+    if (cred.method == SshAuthMethod.privateKey) {
+      _privateKey.text = cred.privateKeyPem ?? '';
+      _passphrase.text = cred.passphrase ?? '';
+    } else {
+      _password.text = cred.password ?? '';
+    }
+  }
+
+  void _applyHostToFields(HostProfile target, {bool clearSecret = true}) {
+    _label.text = target.label;
     _host.text = target.host;
     _port.text = '${target.port}';
     _user.text = target.user;
     _pin.text = target.fingerprint;
-    if (clearPassword) _password.clear();
+    _authMethod = target.authMethod;
+    _rememberCredentials = target.rememberCredentials;
+    _defaultCwd.text = target.defaultCwd;
+    _extraPath.text = target.extraPath;
+    _envVars.text = formatEnvVarsBlock(target.envVars);
+    if (clearSecret) {
+      _password.clear();
+      _privateKey.clear();
+      _passphrase.clear();
+      final cached = widget.connection.cachedCredentialFor(target.hostKey);
+      if (cached != null && cached.hasSecret) {
+        _applyCredential(cached);
+      }
+    }
   }
 
   HostProfile get _target => HostProfile(
@@ -60,7 +102,21 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     int.tryParse(_port.text.trim()) ?? 0,
     _user.text.trim(),
     _pin.text.trim(),
+    TransportKind.ssh,
+    _label.text.trim(),
+    _authMethod,
+    _rememberCredentials,
+    _defaultCwd.text.trim(),
+    _extraPath.text.trim(),
+    parseEnvVarsBlock(_envVars.text),
   );
+
+  AuthCredential get _credential => _authMethod == SshAuthMethod.privateKey
+      ? AuthCredential.privateKey(
+          _privateKey.text.trim(),
+          passphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
+        )
+      : AuthCredential.password(_password.text);
 
   void _onEndpointChanged({bool clearPin = false}) {
     if (clearPin) {
@@ -69,6 +125,18 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     }
     widget.connection.invalidateSession(clearHost: true);
     setState(() {});
+  }
+
+  Future<void> _importPrivateKeyFile() async {
+    try {
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
+      final bytes = await files.first.xFile.readAsBytes();
+      final pem = utf8.decode(bytes, allowMalformed: true).trim();
+      if (pem.isNotEmpty && mounted) {
+        setState(() => _privateKey.text = pem);
+      }
+    } catch (_) {}
   }
 
   Future<void> _confirmForgetHost(HostProfile target) async {
@@ -97,6 +165,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
         setState(() {
           _pin.clear();
           _password.clear();
+          _privateKey.clear();
+          _passphrase.clear();
         });
       }
     }
@@ -105,16 +175,16 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
   Future<void> _connectWithTofu() async {
     final l10n = AppLocalizations.of(context);
     final target = _target;
-    final password = _password.text;
-    if (!target.isValidEndpoint || password.isEmpty) return;
+    final cred = _credential;
+    if (!target.isValidEndpoint || !cred.hasSecret) return;
 
     // Never allow TOFU bypass if this host is already saved with a pinned key.
     final saved = widget.connection.savedHosts[target.hostKey];
     if (saved != null && saved.fingerprint.isNotEmpty) {
       setState(() => _pin.text = saved.fingerprint);
-      await widget.connection.testAndDiscover(
+      await widget.connection.testAndDiscoverWithCredential(
         target.pinned(saved.fingerprint),
-        password,
+        cred,
       );
       return;
     }
@@ -162,12 +232,27 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     );
     if (trusted != true || !mounted) return;
     setState(() => _pin.text = offered);
-    await widget.connection.testAndDiscover(target.pinned(offered), password);
+    await widget.connection.testAndDiscoverWithCredential(
+      target.pinned(offered),
+      cred,
+    );
   }
 
   @override
   void dispose() {
-    for (final c in [_host, _port, _user, _pin, _password]) {
+    for (final c in [
+      _label,
+      _host,
+      _port,
+      _user,
+      _pin,
+      _password,
+      _privateKey,
+      _passphrase,
+      _defaultCwd,
+      _extraPath,
+      _envVars,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -182,12 +267,13 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
       builder: (context, _) {
         final conn = widget.connection;
         final valid = _target.isValidEndpoint;
+        final hasSecret = _credential.hasSecret;
         final canTest =
             valid &&
             !conn.busy &&
             !widget.chatRunning &&
             _pin.text.trim().isNotEmpty &&
-            _password.text.isNotEmpty;
+            hasSecret;
 
         return Scaffold(
           appBar: AppBar(title: Text(l10n.settingsEntryHostConnection)),
@@ -207,8 +293,11 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                                 ? colors.primary
                                 : colors.onSurfaceVariant,
                           ),
-                          title: Text(host.host),
-                          subtitle: Text('${host.user}:${host.port}'),
+                          title: Text(host.displayLabel),
+                          subtitle: Text(
+                            '${host.user}@${host.host}:${host.port} · '
+                            '${host.authMethod == SshAuthMethod.privateKey ? l10n.authMethodPrivateKey : l10n.authMethodPassword}',
+                          ),
                           trailing: IconButton(
                             icon: const Icon(Icons.link_off_outlined),
                             tooltip: l10n.forgetHostTooltip,
@@ -219,6 +308,13 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             setState(() => _applyHostToFields(host));
                           },
                         ),
+                      SwitchListTile.adaptive(
+                        dense: true,
+                        title: Text(l10n.autoReconnectLastHostTitle),
+                        subtitle: Text(l10n.autoReconnectLastHostDesc),
+                        value: conn.autoReconnectLastHost,
+                        onChanged: conn.setAutoReconnectLastHost,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -240,6 +336,13 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _field(
+                          _label,
+                          l10n.hostDisplayNameOptional,
+                          fieldId: 'hostLabel',
+                          onChange: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: 10),
                         _field(
                           _host,
                           l10n.hostAddressLabel,
@@ -271,6 +374,26 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 12),
+                        SegmentedButton<SshAuthMethod>(
+                          key: const Key('sshAuthMethodToggle'),
+                          segments: [
+                            ButtonSegment(
+                              value: SshAuthMethod.password,
+                              icon: const Icon(Icons.password_rounded, size: 16),
+                              label: Text(l10n.authMethodPassword),
+                            ),
+                            ButtonSegment(
+                              value: SshAuthMethod.privateKey,
+                              icon: const Icon(Icons.vpn_key_outlined, size: 16),
+                              label: Text(l10n.authMethodPrivateKey),
+                            ),
+                          ],
+                          selected: {_authMethod},
+                          onSelectionChanged: (set) => setState(() {
+                            _authMethod = set.first;
+                          }),
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
@@ -335,20 +458,116 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           onChange: (_) => _onEndpointChanged(),
                         ),
                         const SizedBox(height: 10),
-                        _field(
-                          _password,
-                          l10n.passwordLabel,
-                          fieldId: 'password',
-                          secret: true,
-                          onChange: (_) => _onEndpointChanged(),
+                        if (_authMethod == SshAuthMethod.password)
+                          _field(
+                            _password,
+                            l10n.passwordLabel,
+                            fieldId: 'password',
+                            secret: true,
+                            onChange: (_) => _onEndpointChanged(),
+                          )
+                        else ...[
+                          TextField(
+                            key: const Key('sshPrivateKey'),
+                            controller: _privateKey,
+                            enabled: !widget.chatRunning,
+                            minLines: 3,
+                            maxLines: 6,
+                            autocorrect: false,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              labelText: l10n.privateKeyPemLabel,
+                              hintText: '-----BEGIN OPENSSH PRIVATE KEY-----',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              OutlinedButton.icon(
+                                key: const Key('importPrivateKeyButton'),
+                                onPressed: widget.chatRunning
+                                    ? null
+                                    : _importPrivateKeyFile,
+                                icon: const Icon(
+                                  Icons.upload_file_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(l10n.importKeyFileAction),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _field(
+                            _passphrase,
+                            l10n.keyPassphraseOptionalLabel,
+                            fieldId: 'passphrase',
+                            secret: true,
+                            onChange: (_) => setState(() {}),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        SwitchListTile.adaptive(
+                          key: const Key('rememberCredentialsSwitch'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(l10n.rememberCredentialsTitle),
+                          subtitle: Text(l10n.rememberCredentialsDesc),
+                          value: _rememberCredentials,
+                          onChanged: widget.chatRunning
+                              ? null
+                              : (v) => setState(() => _rememberCredentials = v),
                         ),
-                        const SizedBox(height: 12),
+                        TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _showAdvanced = !_showAdvanced),
+                          icon: Icon(
+                            _showAdvanced
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 18,
+                          ),
+                          label: Text(l10n.advancedHostEnvTitle),
+                        ),
+                        if (_showAdvanced) ...[
+                          _field(
+                            _defaultCwd,
+                            l10n.defaultWorkingDirOptional,
+                            onChange: (_) => setState(() {}),
+                          ),
+                          const SizedBox(height: 8),
+                          _field(
+                            _extraPath,
+                            l10n.extraPathOptionalLabel,
+                            onChange: (_) => setState(() {}),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _envVars,
+                            minLines: 2,
+                            maxLines: 4,
+                            autocorrect: false,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: l10n.envVarsLabel,
+                              hintText: 'NODE_ENV=development',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        const SizedBox(height: 8),
                         FilledButton.icon(
                           key: const Key('sshTest'),
                           onPressed: canTest
-                              ? () => conn.testAndDiscover(
+                              ? () => conn.testAndDiscoverWithCredential(
                                   _target,
-                                  _password.text,
+                                  _credential,
                                 )
                               : null,
                           icon: const Icon(Icons.manage_search_rounded),
@@ -358,7 +577,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             !conn.busy &&
                             !widget.chatRunning &&
                             _pin.text.trim().isEmpty &&
-                            _password.text.isNotEmpty) ...[
+                            hasSecret) ...[
                           const SizedBox(height: 8),
                           FilledButton.tonalIcon(
                             key: const Key('sshTofuConnect'),
@@ -366,6 +585,10 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             icon: const Icon(Icons.verified_user_outlined),
                             label: Text(l10n.tofuConnectAction),
                           ),
+                        ],
+                        if (conn.linkProgress.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _LinkProgressCard(steps: conn.linkProgress),
                         ],
                         if (conn.busy) ...[
                           const SizedBox(height: 10),
@@ -418,6 +641,14 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                               widget.onOpenAgent(agent);
                               SettingsRouter.returnToChat(context);
                             },
+                            onConfigure: () => SettingsRouter.pushPage(
+                              context,
+                              AgentDetailConfigPage(
+                                connection: conn,
+                                agent: agent,
+                                onOpenAgent: widget.onOpenAgent,
+                              ),
+                            ),
                           ),
                       ListTile(
                         key: const Key('openAgentsBackendsFromHost'),
@@ -473,4 +704,91 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     keyboardType: number ? TextInputType.number : TextInputType.text,
     decoration: InputDecoration(labelText: label),
   );
+}
+
+class _LinkProgressCard extends StatelessWidget {
+  final List<LinkProgressStep> steps;
+
+  const _LinkProgressCard({required this.steps});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('linkProgressCard'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        children: [
+          for (final step in steps)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  _stepIcon(step.status, colors),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _stepLabel(l10n, step.id),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: step.status == LinkStepStatus.running
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (step.elapsedMs != null)
+                    Text(
+                      '${step.elapsedMs}ms',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepIcon(LinkStepStatus status, ColorScheme colors) =>
+      switch (status) {
+        LinkStepStatus.ok => Icon(
+          Icons.check_circle_rounded,
+          size: 16,
+          color: Colors.green.shade600,
+        ),
+        LinkStepStatus.running => const SizedBox(
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        LinkStepStatus.failed => Icon(
+          Icons.error_rounded,
+          size: 16,
+          color: colors.error,
+        ),
+        LinkStepStatus.pending => Icon(
+          Icons.radio_button_unchecked_rounded,
+          size: 16,
+          color: colors.outline,
+        ),
+      };
+
+  String _stepLabel(AppLocalizations l10n, String id) => switch (id) {
+    'tcp' => l10n.linkStepTcp,
+    'fingerprint' => l10n.linkStepFingerprint,
+    'auth' => l10n.linkStepAuth,
+    'discovery' => l10n.linkStepDiscovery,
+    _ => id,
+  };
 }

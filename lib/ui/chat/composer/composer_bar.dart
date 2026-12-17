@@ -9,6 +9,7 @@ import '../../../domain/attachment_models.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/chat_controller.dart';
 import '../../../state/connection_controller.dart';
+import '../widgets/context_ring.dart';
 
 class ComposerBar extends StatefulWidget {
   final TextEditingController controller;
@@ -19,6 +20,8 @@ class ComposerBar extends StatefulWidget {
   final VoidCallback onInterruptAndSend;
   final VoidCallback onOpenModelSheet;
   final VoidCallback onNewChat;
+  final VoidCallback? onOpenHandoff;
+  final VoidCallback? onOpenUsage;
   final bool hardwareEnterSends;
 
   const ComposerBar({
@@ -31,6 +34,8 @@ class ComposerBar extends StatefulWidget {
     required this.onInterruptAndSend,
     required this.onOpenModelSheet,
     required this.onNewChat,
+    this.onOpenHandoff,
+    this.onOpenUsage,
     this.hardwareEnterSends = false,
   });
 
@@ -312,18 +317,51 @@ class _ComposerBarState extends State<ComposerBar> {
               const SizedBox(height: 14),
               Card(
                 margin: EdgeInsets.zero,
-                child: ListTile(
-                  key: const Key('plusModelEffort'),
-                  leading: const Icon(Icons.tune_rounded),
-                  title: Text(l10n.modelSheetTitle),
-                  subtitle: Text(
-                    _modelSummaryLabel(l10n, widget.connection.currentCapabilities),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    widget.onOpenModelSheet();
-                  },
+                child: Column(
+                  children: [
+                    ListTile(
+                      key: const Key('plusModelEffort'),
+                      leading: const Icon(Icons.tune_rounded),
+                      title: Text(l10n.modelSheetTitle),
+                      subtitle: Text(
+                        _modelSummaryLabel(
+                          l10n,
+                          widget.connection.currentCapabilities,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        widget.onOpenModelSheet();
+                      },
+                    ),
+                    if (widget.onOpenHandoff != null) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const Key('plusHandoff'),
+                        leading: const Icon(Icons.swap_calls_rounded),
+                        title: Text(l10n.handoffTitle),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          widget.onOpenHandoff!();
+                        },
+                      ),
+                    ],
+                    if (widget.onOpenUsage != null) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const Key('plusUsage'),
+                        leading: const Icon(Icons.data_usage_rounded),
+                        title: Text(l10n.usageSheetTitle),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          widget.onOpenUsage!();
+                        },
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -430,6 +468,12 @@ class _ComposerBarState extends State<ComposerBar> {
       case 'clear':
         widget.chat.clearAttachments();
         widget.chat.setQuote(null);
+      case 'handoff':
+        widget.onOpenHandoff?.call();
+      case 'compact':
+        widget.controller.text =
+            'Please summarize our progress concisely so we can compact context and continue.';
+        widget.onSend();
       default:
         widget.controller.text = '/$name ';
         widget.controller.selection = TextSelection.collapsed(
@@ -500,6 +544,16 @@ class _ComposerBarState extends State<ComposerBar> {
       SlashCommandSpec(
         name: 'clear',
         description: l10n.slashClearDesc,
+        isBuiltIn: true,
+      ),
+      SlashCommandSpec(
+        name: 'handoff',
+        description: l10n.slashHandoffDesc,
+        isBuiltIn: true,
+      ),
+      SlashCommandSpec(
+        name: 'compact',
+        description: l10n.slashCompactDesc,
         isBuiltIn: true,
       ),
       ...caps.commands,
@@ -583,6 +637,35 @@ class _ComposerBarState extends State<ComposerBar> {
                     icon: const Icon(Icons.close_rounded, size: 16),
                     onPressed: () => widget.chat.removeQueuedTurn(
                       widget.chat.queuedTurns.last.id,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (widget.chat.pendingQuestion != null &&
+              widget.chat.pendingPermission == null &&
+              widget.chat.pendingAttachments.isEmpty)
+            Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.primaryContainer.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.reply_rounded,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.composerAnswerPendingHint,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
                     ),
                   ),
                 ],
@@ -677,10 +760,14 @@ class _ComposerBarState extends State<ComposerBar> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     if (!showFooter)
-                      _PlusButton(
-                        enabled: online,
-                        onTap: _openPlusPanel,
-                        onLongPress: _openFullscreenDraft,
+                      ContextRing(
+                        fraction: widget.chat.activeConversation?.latestUsage
+                            ?.contextFraction,
+                        child: _PlusButton(
+                          enabled: online,
+                          onTap: _openPlusPanel,
+                          onLongPress: _openFullscreenDraft,
+                        ),
                       ),
                     Expanded(
                       child: Padding(
@@ -720,10 +807,14 @@ class _ComposerBarState extends State<ComposerBar> {
                     padding: const EdgeInsets.only(top: 4),
                     child: Row(
                       children: [
-                        _PlusButton(
-                          enabled: online,
-                          onTap: _openPlusPanel,
-                          onLongPress: _openFullscreenDraft,
+                        ContextRing(
+                          fraction: widget.chat.activeConversation?.latestUsage
+                              ?.contextFraction,
+                          child: _PlusButton(
+                            enabled: online,
+                            onTap: _openPlusPanel,
+                            onLongPress: _openFullscreenDraft,
+                          ),
                         ),
                         const SizedBox(width: 4),
                         Flexible(

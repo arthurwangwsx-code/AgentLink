@@ -412,7 +412,12 @@ class ChatController extends ChangeNotifier {
       return;
     }
     final sw = Stopwatch()..start();
-    final answer = ChatMessage(false, '');
+    final answer = ChatMessage(
+      false,
+      '',
+      modelId: connection.currentCapabilities.currentModelId ?? conv.modelId,
+      effortId: connection.currentCapabilities.currentEffortId ?? conv.effortId,
+    );
     conv.entries.add(answer);
     _activeAnswer = answer;
     _activeStreamTick = onStreamTick;
@@ -642,8 +647,39 @@ class ChatController extends ChangeNotifier {
     final q = pendingQuestion;
     if (q == null) return;
     pendingQuestion = null;
+    final list = entries;
+    if (list.isNotEmpty && !list.last.isUser) {
+      list.last.answeredQuestions.add(
+        AnsweredQuestionRecord(prompt: q.prompt, answers: List.of(answers)),
+      );
+    }
+    persistNow();
     notifyListeners();
     await connection.activeSession?.answerQuestion(q.requestId, answers);
+  }
+
+  /// Hands off the current conversation to [targetAgent] in the same workspace
+  /// directory, returning the pre-filled handoff brief draft.
+  String handoffToAgent(
+    HostProfile host,
+    AgentProfile targetAgent,
+    String handoffPrompt,
+  ) {
+    final currentCwd = activeConversation?.cwd ?? targetAgent.cwd;
+    final scopedTarget = AgentProfile(
+      targetAgent.title,
+      targetAgent.executable,
+      currentCwd,
+      targetAgent.args,
+      targetAgent.protocol,
+    );
+    newConversation(host, scopedTarget);
+    if (activeConversation != null) {
+      activeConversation!.draft = handoffPrompt;
+      persistNow();
+    }
+    notifyListeners();
+    return handoffPrompt;
   }
 
   void dismissPlanReview() {
@@ -826,6 +862,12 @@ class ChatController extends ChangeNotifier {
         if (conv != null && conv.remoteSessionId != remoteSessionId) {
           conv.remoteSessionId = remoteSessionId;
           persistNow();
+        }
+      case UsageUpdateEvent(:final usage):
+        final conv = activeConversation;
+        if (conv != null) {
+          conv.latestUsage = usage;
+          _notify();
         }
       case TextDeltaEvent():
       case CompletedEvent():
@@ -1017,7 +1059,15 @@ class ChatController extends ChangeNotifier {
     }
 
     final sw = Stopwatch()..start();
-    final answer = ChatMessage(false, '');
+    final answer = ChatMessage(
+      false,
+      '',
+      modelId:
+          connection.currentCapabilities.currentModelId ?? conversation.modelId,
+      effortId:
+          connection.currentCapabilities.currentEffortId ??
+          conversation.effortId,
+    );
     _activeAnswer = answer;
     _activeStreamTick = onStreamTick;
     running = true;

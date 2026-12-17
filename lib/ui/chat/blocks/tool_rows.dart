@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/stream_events.dart';
 import '../../../l10n/app_localizations.dart';
+import 'step_detail_page.dart';
 import 'thinking_pill.dart';
 
 class TurnProcessSection extends StatefulWidget {
@@ -218,9 +219,11 @@ class _ToolRowState extends State<ToolRow> {
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: hasOutput
-                ? () => setState(() => _expanded = !_expanded)
-                : null,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StepDetailPage(toolCall: call),
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(
@@ -257,10 +260,25 @@ class _ToolRowState extends State<ToolRow> {
                       ),
                     ),
                   if (hasOutput)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 24,
+                        minHeight: 24,
+                      ),
+                      icon: Icon(
+                        _expanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                    )
+                  else
                     Icon(
-                      _expanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
+                      Icons.chevron_right_rounded,
                       size: 16,
                       color: colors.onSurfaceVariant,
                     ),

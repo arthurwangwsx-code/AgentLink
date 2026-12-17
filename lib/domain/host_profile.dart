@@ -12,6 +12,21 @@ enum TransportKind {
   }
 }
 
+enum SshAuthMethod {
+  password('password'),
+  privateKey('private_key');
+
+  final String wireName;
+  const SshAuthMethod(this.wireName);
+
+  static SshAuthMethod parse(String? raw) {
+    for (final value in values) {
+      if (value.wireName == raw) return value;
+    }
+    return SshAuthMethod.password;
+  }
+}
+
 class HostProfile {
   final String host;
   final int port;
@@ -19,6 +34,11 @@ class HostProfile {
   final String fingerprint;
   final TransportKind transport;
   final String label;
+  final SshAuthMethod authMethod;
+  final bool rememberCredentials;
+  final String defaultCwd;
+  final String extraPath;
+  final Map<String, String> envVars;
 
   const HostProfile(
     this.host,
@@ -27,6 +47,11 @@ class HostProfile {
     this.fingerprint = '',
     this.transport = TransportKind.ssh,
     this.label = '',
+    this.authMethod = SshAuthMethod.password,
+    this.rememberCredentials = false,
+    this.defaultCwd = '',
+    this.extraPath = '',
+    this.envVars = const {},
   ]);
 
   String get hostKey => '$host:$port/$user';
@@ -41,11 +66,35 @@ class HostProfile {
       port > 0 &&
       port <= 65535;
 
-  HostProfile pinned(String value) =>
-      HostProfile(host, port, user, value, transport, label);
+  HostProfile copyWith({
+    String? host,
+    int? port,
+    String? user,
+    String? fingerprint,
+    TransportKind? transport,
+    String? label,
+    SshAuthMethod? authMethod,
+    bool? rememberCredentials,
+    String? defaultCwd,
+    String? extraPath,
+    Map<String, String>? envVars,
+  }) => HostProfile(
+    host ?? this.host,
+    port ?? this.port,
+    user ?? this.user,
+    fingerprint ?? this.fingerprint,
+    transport ?? this.transport,
+    label ?? this.label,
+    authMethod ?? this.authMethod,
+    rememberCredentials ?? this.rememberCredentials,
+    defaultCwd ?? this.defaultCwd,
+    extraPath ?? this.extraPath,
+    envVars ?? this.envVars,
+  );
 
-  HostProfile withLabel(String value) =>
-      HostProfile(host, port, user, fingerprint, transport, value.trim());
+  HostProfile pinned(String value) => copyWith(fingerprint: value);
+
+  HostProfile withLabel(String value) => copyWith(label: value.trim());
 
   Map<String, Object> toJson() => {
     'host': host,
@@ -54,37 +103,101 @@ class HostProfile {
     'fingerprint': fingerprint,
     'transport': transport.wireName,
     if (label.isNotEmpty) 'label': label,
+    if (authMethod != SshAuthMethod.password) 'authMethod': authMethod.wireName,
+    if (rememberCredentials) 'rememberCredentials': true,
+    if (defaultCwd.isNotEmpty) 'defaultCwd': defaultCwd,
+    if (extraPath.isNotEmpty) 'extraPath': extraPath,
+    if (envVars.isNotEmpty) 'envVars': envVars,
   };
 
-  factory HostProfile.fromJson(Map<String, dynamic> json) => HostProfile(
-    json['host'] as String,
-    json['port'] as int,
-    json['user'] as String,
-    json['fingerprint'] as String? ?? '',
-    TransportKind.parse(json['transport'] as String?),
-    json['label'] as String? ?? '',
+  factory HostProfile.fromJson(Map<String, dynamic> json) {
+    final rawEnv = json['envVars'];
+    final parsedEnv = <String, String>{};
+    if (rawEnv is Map) {
+      for (final entry in rawEnv.entries) {
+        final k = entry.key.toString().trim();
+        if (k.isNotEmpty) parsedEnv[k] = entry.value.toString();
+      }
+    }
+    return HostProfile(
+      json['host'] as String,
+      json['port'] as int,
+      json['user'] as String,
+      json['fingerprint'] as String? ?? '',
+      TransportKind.parse(json['transport'] as String?),
+      json['label'] as String? ?? '',
+      SshAuthMethod.parse(json['authMethod'] as String?),
+      json['rememberCredentials'] == true,
+      json['defaultCwd'] as String? ?? '',
+      json['extraPath'] as String? ?? '',
+      parsedEnv,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! HostProfile) return false;
+    if (other.host != host ||
+        other.port != port ||
+        other.user != user ||
+        other.fingerprint != fingerprint ||
+        other.transport != transport ||
+        other.label != label ||
+        other.authMethod != authMethod ||
+        other.rememberCredentials != rememberCredentials ||
+        other.defaultCwd != defaultCwd ||
+        other.extraPath != extraPath ||
+        other.envVars.length != envVars.length) {
+      return false;
+    }
+    for (final e in envVars.entries) {
+      if (other.envVars[e.key] != e.value) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    host,
+    port,
+    user,
+    fingerprint,
+    transport,
+    label,
+    authMethod,
+    rememberCredentials,
+    defaultCwd,
+    extraPath,
+    Object.hashAll(envVars.entries.map((e) => Object.hash(e.key, e.value))),
   );
-
-  @override
-  bool operator ==(Object other) =>
-      other is HostProfile &&
-      other.host == host &&
-      other.port == port &&
-      other.user == user &&
-      other.fingerprint == fingerprint &&
-      other.transport == transport &&
-      other.label == label;
-
-  @override
-  int get hashCode =>
-      Object.hash(host, port, user, fingerprint, transport, label);
 }
 
-/// Memory-only authentication credential. Kept extensible for future key auth.
+/// Authentication credential supporting SSH password or OpenSSH/PEM private key
+/// (with optional passphrase).
 class AuthCredential {
+  final SshAuthMethod method;
   final String? password;
-  const AuthCredential.password(this.password);
-  const AuthCredential.none() : password = null;
+  final String? privateKeyPem;
+  final String? passphrase;
 
-  bool get hasSecret => password != null && password!.isNotEmpty;
+  const AuthCredential.password(this.password)
+    : method = SshAuthMethod.password,
+      privateKeyPem = null,
+      passphrase = null;
+
+  const AuthCredential.privateKey(this.privateKeyPem, {this.passphrase})
+    : method = SshAuthMethod.privateKey,
+      password = null;
+
+  const AuthCredential.none()
+    : method = SshAuthMethod.password,
+      password = null,
+      privateKeyPem = null,
+      passphrase = null;
+
+  bool get hasSecret => switch (method) {
+    SshAuthMethod.password => password != null && password!.isNotEmpty,
+    SshAuthMethod.privateKey =>
+      privateKeyPem != null && privateKeyPem!.trim().isNotEmpty,
+  };
 }
