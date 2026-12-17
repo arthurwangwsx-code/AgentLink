@@ -214,5 +214,96 @@
   "privacyCardLocalTitle": "Local-only chat history",
   "privacyCardLocalBody": "Conversations and drafts stay in your device's private application support storage with atomic writes and no background cloud sync.",
   "privacyCardRenderTitle": "Safe reply rendering",
-  "privacyCardRenderBody": "Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled."
+  "privacyCardRenderBody": "Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled.",
+
+  "modelSheetTitle": "Model & reasoning",
+  "modelSectionTitle": "Model",
+  "reasoningEffortSectionTitle": "Reasoning effort",
+  "permissionModeSectionTitle": "Permission mode",
+  "saveAsBackendDefault": "Save as default for this backend",
+  "noDynamicModelsHint": "Connect to inspect models advertised by this backend, or use its default model.",
+  "effortNotSupportedHint": "This backend or model does not expose adjustable reasoning effort.",
+  "modelChipDefault": "Model",
+
+  "plusPanelTitle": "Add to message",
+  "attachPhotos": "Photos",
+  "attachCamera": "Camera",
+  "attachFile": "Files",
+  "fullscreenDraftTitle": "Compose message",
+  "doneAction": "Done",
+  "attachmentLimitReached": "Up to 9 attachments per message.",
+  "uploadingAttachments": "Preparing & uploading attachments…",
+  "sendModeTitle": "While agent is running",
+  "sendModeQueue": "Queue after current turn",
+  "sendModeInterrupt": "Stop & send now",
+  "queuedCountLabel": "{count} queued",
+  "@queuedCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "quoteAction": "Quote",
+  "regenerateAction": "Regenerate",
+
+  "thinkingLabel": "Thinking",
+  "turnProcessSummary": "{steps} steps",
+  "@turnProcessSummary": {
+    "placeholders": {
+      "steps": {
+        "type": "int"
+      }
+    }
+  },
+  "toolGroupSummary": "{count} tool calls",
+  "@toolGroupSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "permissionCardTitle": "Permission required",
+  "permissionDeny": "Decline",
+  "permissionAllowOnce": "Allow once",
+  "permissionAllowForChat": "Allow for chat",
+  "permissionAllowForChatConfirmTitle": "Auto-approve tool requests in this chat?",
+  "permissionAllowForChatConfirmBody": "Subsequent permission requests in this conversation will be approved automatically until you turn it off.",
+  "permissionAutoBanner": "Auto-approving tool permissions in this chat",
+  "permissionAutoDisable": "Turn off",
+  "planReviewTitle": "Plan ready for review",
+  "planApproveAction": "Approve plan",
+  "planDismissAction": "Dismiss",
+  "changesSummaryTitle": "Changed files ({count})",
+  "@changesSummaryTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewDiffAction": "View diff",
+  "diffViewerTitle": "Changes",
+  "copyPatchAction": "Copy patch",
+
+  "settingsEntryPermissionPolicy": "Tool permissions",
+  "permissionPolicyAsk": "Ask every time",
+  "permissionPolicyAskDesc": "Show an approval card in chat before a remote agent runs privileged actions (recommended).",
+  "permissionPolicyStrictDeny": "Strict read-only",
+  "permissionPolicyStrictDenyDesc": "Automatically decline all remote agent permission requests without prompting.",
+  "permissionPolicyPageHint": "Sets the default permission policy for new sessions. You can still allow or decline individual requests inside a chat.",
+
+  "tofuConnectAction": "Connect (verify on first use)",
+  "tofuDialogTitle": "Trust this SSH host?",
+  "tofuDialogBody": "First time connecting to this host. Verify the SHA256 fingerprint below matches your computer before trusting:",
+  "tofuTrustAndContinue": "Trust & connect",
+
+  "stageFileUpload": "Attachment upload or image processing failed.",
+  "slashCommandsHeader": "Commands",
+  "workspaceFilesHeader": "Workspace files",
+  "slashNewDesc": "Start a fresh conversation",
+  "slashModelDesc": "Switch model and reasoning effort",
+  "slashModeDesc": "Switch permission or plan mode",
+  "slashClearDesc": "Clear current composer draft"
 }

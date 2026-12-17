@@ -1,12 +1,22 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../domain/attachment_models.dart';
 import '../../domain/chat_models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/chat_controller.dart';
 import '../../state/connection_controller.dart';
 import '../theme/app_theme.dart';
+import 'blocks/diff_viewer_page.dart';
+import 'blocks/interactive_cards.dart';
+import 'blocks/tool_rows.dart';
+import 'composer/composer_bar.dart';
+import 'model_effort_sheet.dart';
 import 'reply_text.dart';
+import 'widgets/image_gallery.dart';
 
 class ChatPage extends StatefulWidget {
   final ConnectionController connection;
@@ -76,10 +86,25 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _send() async {
     final text = widget.inputController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && widget.chat.pendingAttachments.isEmpty) return;
     widget.inputController.clear();
     _autoScrollIfNearBottom();
     await widget.chat.sendMessage(text, onStreamTick: _autoScrollIfNearBottom);
+  }
+
+  Future<void> _interruptAndSend() async {
+    final text = widget.inputController.text.trim();
+    if (text.isEmpty && widget.chat.pendingAttachments.isEmpty) return;
+    widget.inputController.clear();
+    _autoScrollIfNearBottom();
+    await widget.chat.interruptAndSend(
+      text,
+      onStreamTick: _autoScrollIfNearBottom,
+    );
+  }
+
+  void _openModelSheet() {
+    showModelEffortSheet(context, connection: widget.connection);
   }
 
   @override
@@ -328,8 +353,11 @@ class _ChatPageState extends State<ChatPage> {
                           message: message,
                           isStreamingLast: isStreamingLast,
                           streamingNotifier: chat.streamingText,
+                          streamingThinkingNotifier: chat.streamingThinking,
                           waitingLabel: l10n.waitingReply,
                           copyTooltip: l10n.copyMessage,
+                          quoteTooltip: l10n.quoteAction,
+                          onQuote: () => chat.setQuote(message.body),
                         );
                       },
                     ),
@@ -347,18 +375,31 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
             ),
-            _ComposerBar(
+            if (chat.pendingPermission != null)
+              ApprovalCard(
+                request: chat.pendingPermission!,
+                onDecision: (d) => unawaited(chat.respondPermission(d)),
+              ),
+            if (chat.pendingPlanReview != null)
+              PlanReviewCard(
+                plan: chat.pendingPlanReview!,
+                onApprove: () {
+                  chat.dismissPlanReview();
+                  unawaited(chat.sendMessage('Proceed with the plan.'));
+                },
+                onDismiss: chat.dismissPlanReview,
+              ),
+            if (chat.autoApproveForChat)
+              AutoApproveBanner(onDisable: chat.disableAutoApproveForChat),
+            ComposerBar(
               controller: widget.inputController,
-              enabled: online,
-              running: chat.running,
-              hintText: online
-                  ? l10n.messagePlaceholder
-                  : l10n.connectBeforeMessaging,
-              sendTooltip: l10n.sendTooltip,
-              stopTooltip: l10n.stopTooltip,
-              onChanged: chat.scheduleDraftSave,
+              connection: conn,
+              chat: chat,
               onSend: _send,
               onStop: chat.stopGeneration,
+              onInterruptAndSend: _interruptAndSend,
+              onOpenModelSheet: _openModelSheet,
+              onNewChat: widget.onNewChat,
             ),
           ],
         ),
@@ -475,15 +516,21 @@ class _MessageRow extends StatelessWidget {
   final ChatMessage message;
   final bool isStreamingLast;
   final ValueNotifier<String> streamingNotifier;
+  final ValueNotifier<String> streamingThinkingNotifier;
   final String waitingLabel;
   final String copyTooltip;
+  final String quoteTooltip;
+  final VoidCallback onQuote;
 
   const _MessageRow({
     required this.message,
     required this.isStreamingLast,
     required this.streamingNotifier,
+    required this.streamingThinkingNotifier,
     required this.waitingLabel,
     required this.copyTooltip,
+    required this.quoteTooltip,
+    required this.onQuote,
   });
 
   @override
@@ -495,22 +542,46 @@ class _MessageRow extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(maxWidth: 560),
           margin: const EdgeInsets.only(bottom: 16, left: 40),
-          decoration: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(20),
-              topRight: Radius.circular(20),
-              bottomLeft: Radius.circular(20),
-              bottomRight: Radius.circular(6),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 15),
-          child: SelectableText(
-            message.body,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colors.onPrimaryContainer,
-              height: 1.45,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (message.attachments.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      for (final att in message.attachments)
+                        _MessageAttachmentChip(att: att),
+                    ],
+                  ),
+                ),
+              if (message.body.isNotEmpty)
+                Container(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(20),
+                      topRight: Radius.circular(20),
+                      bottomLeft: Radius.circular(20),
+                      bottomRight: Radius.circular(6),
+                    ),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 11,
+                    horizontal: 15,
+                  ),
+                  child: SelectableText(
+                    message.body,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       );
@@ -526,6 +597,28 @@ class _MessageRow extends StatelessWidget {
           children: [
             if (isStreamingLast)
               ValueListenableBuilder<String>(
+                valueListenable: streamingThinkingNotifier,
+                builder: (context, liveThinking, _) {
+                  final t = liveThinking.isEmpty
+                      ? message.thinking
+                      : liveThinking;
+                  return TurnProcessSection(
+                    thinking: t,
+                    toolCalls: message.toolCalls,
+                    streaming: true,
+                    failed: message.failed,
+                  );
+                },
+              )
+            else if (message.hasProcessSteps)
+              TurnProcessSection(
+                thinking: message.thinking,
+                toolCalls: message.toolCalls,
+                streaming: false,
+                failed: message.failed,
+              ),
+            if (isStreamingLast)
+              ValueListenableBuilder<String>(
                 valueListenable: streamingNotifier,
                 builder: (context, liveText, _) {
                   final text = liveText.isEmpty ? message.body : liveText;
@@ -537,25 +630,48 @@ class _MessageRow extends StatelessWidget {
               )
             else
               ReplyText(message.body, streaming: false),
+            if (!isStreamingLast && message.diffs.isNotEmpty)
+              ChangeCard(diffs: message.diffs),
             if (!isStreamingLast && message.body.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: IconButton(
-                  tooltip: copyTooltip,
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 28,
-                  ),
-                  icon: Icon(
-                    Icons.copy_all_rounded,
-                    size: 16,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: message.body));
-                  },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: copyTooltip,
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      icon: Icon(
+                        Icons.copy_all_rounded,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: message.body));
+                      },
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: quoteTooltip,
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      icon: Icon(
+                        Icons.format_quote_rounded,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onPressed: onQuote,
+                    ),
+                  ],
                 ),
               ),
           ],
@@ -565,85 +681,59 @@ class _MessageRow extends StatelessWidget {
   }
 }
 
-class _ComposerBar extends StatelessWidget {
-  final TextEditingController controller;
-  final bool enabled;
-  final bool running;
-  final String hintText;
-  final String sendTooltip;
-  final String stopTooltip;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onSend;
-  final VoidCallback onStop;
-
-  const _ComposerBar({
-    required this.controller,
-    required this.enabled,
-    required this.running,
-    required this.hintText,
-    required this.sendTooltip,
-    required this.stopTooltip,
-    required this.onChanged,
-    required this.onSend,
-    required this.onStop,
-  });
+class _MessageAttachmentChip extends StatelessWidget {
+  final MessageAttachmentRef att;
+  const _MessageAttachmentChip({required this.att});
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: 0.65),
+    final path = att.localPath;
+    if (att.isImage && path != null && File(path).existsSync()) {
+      return GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ImageGalleryPage(title: att.name, localPath: path),
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('chatInput'),
-                controller: controller,
-                onChanged: onChanged,
-                enabled: enabled,
-                minLines: 1,
-                maxLines: 5,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: IconButton.filled(
-                key: const Key('chatSend'),
-                tooltip: running ? stopTooltip : sendTooltip,
-                onPressed: running
-                    ? onStop
-                    : enabled
-                    ? onSend
-                    : null,
-                icon: Icon(
-                  running ? Icons.stop_rounded : Icons.arrow_upward_rounded,
-                  size: 20,
-                ),
-              ),
-            ),
-          ],
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.file(
+            File(path),
+            width: 84,
+            height: 84,
+            fit: BoxFit.cover,
+          ),
         ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            att.isImage
+                ? Icons.image_outlined
+                : Icons.insert_drive_file_outlined,
+            size: 16,
+            color: colors.primary,
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(
+              att.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
+        ],
       ),
     );
   }

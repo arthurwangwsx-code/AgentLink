@@ -122,7 +122,8 @@ Future<ManagedSshClient> defaultDartSshConnector(
   final client = SSHClient(
     socket,
     username: target.user,
-    keepAliveInterval: keepAliveInterval,
+    // Managed by SshConnectionPool active ping timer (2-miss eviction).
+    keepAliveInterval: null,
     handshakeTimeout: timeout,
     authTimeout: timeout,
     onVerifyHostKey: (_, bytes) {
@@ -152,6 +153,8 @@ class _PoolEntry {
   final int credentialStamp;
   final ManagedSshClient client;
   LatencySnapshot latency;
+  Timer? healthTimer;
+  int consecutivePingMisses = 0;
 
   _PoolEntry({
     required this.host,
@@ -159,12 +162,19 @@ class _PoolEntry {
     required this.client,
     required this.latency,
   });
+
+  void stopHealthTimer() {
+    healthTimer?.cancel();
+    healthTimer = null;
+  }
 }
 
 /// Maintains one multiplexed, keep-alive SSH connection per verified host.
 class SshConnectionPool {
   static const Duration defaultTimeout = Duration(seconds: 12);
   static const Duration defaultKeepAlive = Duration(seconds: 15);
+  static const Duration defaultPingTimeout = Duration(seconds: 10);
+  static const int maxConsecutivePingMisses = 2;
   static const List<Duration> retryBackoffs = [
     Duration(milliseconds: 400),
     Duration(milliseconds: 1200),
@@ -173,6 +183,8 @@ class SshConnectionPool {
   final SshClientConnector _connector;
   final Duration timeout;
   final Duration keepAliveInterval;
+  final Duration activePingTimeout;
+  final bool enableActivePingTimer;
   final List<Duration> backoffs;
 
   final _entries = <String, _PoolEntry>{};
@@ -183,6 +195,8 @@ class SshConnectionPool {
     SshClientConnector? connector,
     this.timeout = defaultTimeout,
     this.keepAliveInterval = defaultKeepAlive,
+    this.activePingTimeout = defaultPingTimeout,
+    this.enableActivePingTimer = true,
     this.backoffs = retryBackoffs,
   }) : _connector = connector ?? defaultDartSshConnector;
 
@@ -224,6 +238,7 @@ class SshConnectionPool {
 
     if (existing != null) {
       _entries.remove(host.hostKey);
+      existing.stopHealthTimer();
       unawaited(existing.client.close());
     }
 
@@ -304,9 +319,50 @@ class SshConnectionPool {
     }
   }
 
+  Future<void> probeAllNow({
+    Duration limit = const Duration(seconds: 5),
+  }) async {
+    final entries = _entries.entries.toList();
+    for (final kv in entries) {
+      await _runActivePing(kv.key, kv.value, limit: limit);
+    }
+  }
+
+  Future<void> _runActivePing(
+    String hostKey,
+    _PoolEntry entry, {
+    Duration? limit,
+  }) async {
+    if (!identical(_entries[hostKey], entry)) return;
+    if (entry.client.isClosed) {
+      _handleUnexpectedDrop(hostKey, entry);
+      return;
+    }
+    final sw = Stopwatch()..start();
+    try {
+      await entry.client.ping(limit ?? activePingTimeout);
+      sw.stop();
+      entry.consecutivePingMisses = 0;
+      entry.latency = LatencySnapshot(
+        rttMs: sw.elapsedMilliseconds.clamp(1, 60000),
+        reusedConnection: true,
+        measuredAt: DateTime.now(),
+      );
+    } catch (_) {
+      entry.consecutivePingMisses++;
+      if (entry.client.isClosed ||
+          entry.consecutivePingMisses >= maxConsecutivePingMisses) {
+        entry.stopHealthTimer();
+        unawaited(entry.client.close());
+        _handleUnexpectedDrop(hostKey, entry);
+      }
+    }
+  }
+
   Future<void> evict(String hostKey) async {
     final entry = _entries.remove(hostKey);
     if (entry != null) {
+      entry.stopHealthTimer();
       await entry.client.close();
     }
   }
@@ -315,6 +371,7 @@ class SshConnectionPool {
     final entries = _entries.values.toList();
     _entries.clear();
     for (final entry in entries) {
+      entry.stopHealthTimer();
       await entry.client.close();
     }
   }
@@ -351,6 +408,12 @@ class SshConnectionPool {
           ),
         );
         _entries[host.hostKey] = entry;
+        if (enableActivePingTimer && keepAliveInterval > Duration.zero) {
+          entry.healthTimer = Timer.periodic(
+            keepAliveInterval,
+            (_) => unawaited(_runActivePing(host.hostKey, entry)),
+          );
+        }
         unawaited(
           client.done.then<void>(
             (_) => _handleUnexpectedDrop(host.hostKey, entry),
@@ -371,6 +434,7 @@ class SshConnectionPool {
   }
 
   void _handleUnexpectedDrop(String hostKey, _PoolEntry entry) {
+    entry.stopHealthTimer();
     final current = _entries[hostKey];
     if (identical(current, entry)) {
       _entries.remove(hostKey);

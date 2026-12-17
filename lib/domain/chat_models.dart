@@ -1,23 +1,69 @@
-import '../core/errors.dart';
+export 'stream_events.dart';
+
 import 'agent_profile.dart';
+import 'attachment_models.dart';
+import 'stream_events.dart';
 
 class ChatMessage {
   final bool isUser;
   String body;
+  String thinking;
+  final List<ToolCallState> toolCalls;
+  final List<FileDiffSummary> diffs;
+  final List<MessageAttachmentRef> attachments;
+  int? elapsedMs;
+  bool failed;
   final int timestampMs;
 
-  ChatMessage(this.isUser, this.body, {int? timestampMs})
-    : timestampMs = timestampMs ?? DateTime.now().millisecondsSinceEpoch;
+  ChatMessage(
+    this.isUser,
+    this.body, {
+    this.thinking = '',
+    List<ToolCallState>? toolCalls,
+    List<FileDiffSummary>? diffs,
+    List<MessageAttachmentRef>? attachments,
+    this.elapsedMs,
+    this.failed = false,
+    int? timestampMs,
+  }) : toolCalls = toolCalls ?? [],
+       diffs = diffs ?? [],
+       attachments = attachments ?? [],
+       timestampMs = timestampMs ?? DateTime.now().millisecondsSinceEpoch;
+
+  bool get hasProcessSteps => thinking.isNotEmpty || toolCalls.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'user': isUser,
     'body': body,
+    if (thinking.isNotEmpty) 'thinking': thinking,
+    if (toolCalls.isNotEmpty)
+      'tools': toolCalls.map((t) => t.toJson()).toList(),
+    if (diffs.isNotEmpty) 'diffs': diffs.map((d) => d.toJson()).toList(),
+    if (attachments.isNotEmpty)
+      'attachments': attachments.map((a) => a.toJson()).toList(),
+    if (elapsedMs != null) 'elapsedMs': elapsedMs,
+    if (failed) 'failed': true,
     'ts': timestampMs,
   };
 
   factory ChatMessage.fromJson(Map<String, dynamic> data) => ChatMessage(
     data['user'] as bool,
     data['body'] as String,
+    thinking: data['thinking'] as String? ?? '',
+    toolCalls: (data['tools'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ToolCallState.fromJson)
+        .toList(),
+    diffs: (data['diffs'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(FileDiffSummary.fromJson)
+        .toList(),
+    attachments: (data['attachments'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(MessageAttachmentRef.fromJson)
+        .toList(),
+    elapsedMs: data['elapsedMs'] as int?,
+    failed: data['failed'] == true,
     timestampMs: data['ts'] as int?,
   );
 }
@@ -33,6 +79,9 @@ class ConversationRecord {
   final String? cwd;
   final List<String> args;
   String? remoteSessionId;
+  String? modelId;
+  String? effortId;
+  String? modeId;
   int updatedAtMs;
   String draft;
   final List<ChatMessage> entries;
@@ -48,6 +97,9 @@ class ConversationRecord {
     this.cwd,
     this.args = const ['acp'],
     this.remoteSessionId,
+    this.modelId,
+    this.effortId,
+    this.modeId,
     int? updatedAtMs,
     this.draft = '',
     List<ChatMessage>? entries,
@@ -75,10 +127,19 @@ class ConversationRecord {
     if (cwd != null) 'cwd': cwd,
     'args': args,
     if (remoteSessionId != null) 'remoteSessionId': remoteSessionId,
+    if (modelId != null) 'modelId': modelId,
+    if (effortId != null) 'effortId': effortId,
+    if (modeId != null) 'modeId': modeId,
     'updatedAt': updatedAtMs,
     'draft': draft,
     'entries': entries
-        .where((m) => m.body.isNotEmpty)
+        .where(
+          (m) =>
+              m.body.isNotEmpty ||
+              m.thinking.isNotEmpty ||
+              m.toolCalls.isNotEmpty ||
+              m.attachments.isNotEmpty,
+        )
         .map((m) => m.toJson())
         .toList(),
   };
@@ -97,6 +158,9 @@ class ConversationRecord {
           (data['args'] as List?)?.map((e) => e.toString()).toList() ??
           const ['acp'],
       remoteSessionId: data['remoteSessionId'] as String?,
+      modelId: data['modelId'] as String?,
+      effortId: data['effortId'] as String?,
+      modeId: data['modeId'] as String?,
       updatedAtMs: data['updatedAt'] as int?,
       draft: data['draft'] as String? ?? '',
       entries: (data['entries'] as List? ?? const [])
@@ -104,28 +168,4 @@ class ConversationRecord {
           .toList(),
     );
   }
-}
-
-sealed class AgentStreamEvent {
-  const AgentStreamEvent();
-}
-
-class TextDeltaEvent extends AgentStreamEvent {
-  final String text;
-  const TextDeltaEvent(this.text);
-}
-
-class SessionBoundEvent extends AgentStreamEvent {
-  final String remoteSessionId;
-  const SessionBoundEvent(this.remoteSessionId);
-}
-
-class CompletedEvent extends AgentStreamEvent {
-  final String stopReason;
-  const CompletedEvent(this.stopReason);
-}
-
-class FailedEvent extends AgentStreamEvent {
-  final LinkIssue issue;
-  const FailedEvent(this.issue);
 }

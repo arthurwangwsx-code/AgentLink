@@ -43,6 +43,8 @@ abstract class ChatTransport {
   /// Measures round-trip latency for an active connection if present.
   Future<LatencySnapshot?> ping(HostProfile host);
 
+  Future<void> probeAllNow();
+
   LatencySnapshot? latestLatency(HostProfile host);
 
   Future<void> disconnect(String hostKey);

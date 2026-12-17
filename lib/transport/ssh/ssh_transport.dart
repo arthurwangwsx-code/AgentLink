@@ -37,6 +37,9 @@ class SshTransport implements ChatTransport {
   Future<LatencySnapshot?> ping(HostProfile host) => pool.ping(host);
 
   @override
+  Future<void> probeAllNow() => pool.probeAllNow();
+
+  @override
   LatencySnapshot? latestLatency(HostProfile host) => pool.latestLatency(host);
 
   @override

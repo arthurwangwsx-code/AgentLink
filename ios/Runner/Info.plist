@@ -4,6 +4,10 @@
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to the private SSH hosts that you add to Agent Chat.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Attach selected photos to your agent chat messages.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to attach to your agent chat messages.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

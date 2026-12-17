@@ -1159,6 +1159,348 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled.'**
   String get privacyCardRenderBody;
+
+  /// No description provided for @modelSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model & reasoning'**
+  String get modelSheetTitle;
+
+  /// No description provided for @modelSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get modelSectionTitle;
+
+  /// No description provided for @reasoningEffortSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning effort'**
+  String get reasoningEffortSectionTitle;
+
+  /// No description provided for @permissionModeSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission mode'**
+  String get permissionModeSectionTitle;
+
+  /// No description provided for @saveAsBackendDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as default for this backend'**
+  String get saveAsBackendDefault;
+
+  /// No description provided for @noDynamicModelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to inspect models advertised by this backend, or use its default model.'**
+  String get noDynamicModelsHint;
+
+  /// No description provided for @effortNotSupportedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This backend or model does not expose adjustable reasoning effort.'**
+  String get effortNotSupportedHint;
+
+  /// No description provided for @modelChipDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get modelChipDefault;
+
+  /// No description provided for @plusPanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to message'**
+  String get plusPanelTitle;
+
+  /// No description provided for @attachPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get attachPhotos;
+
+  /// No description provided for @attachCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get attachCamera;
+
+  /// No description provided for @attachFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get attachFile;
+
+  /// No description provided for @fullscreenDraftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compose message'**
+  String get fullscreenDraftTitle;
+
+  /// No description provided for @doneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get doneAction;
+
+  /// No description provided for @attachmentLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 9 attachments per message.'**
+  String get attachmentLimitReached;
+
+  /// No description provided for @uploadingAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing & uploading attachments…'**
+  String get uploadingAttachments;
+
+  /// No description provided for @sendModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'While agent is running'**
+  String get sendModeTitle;
+
+  /// No description provided for @sendModeQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue after current turn'**
+  String get sendModeQueue;
+
+  /// No description provided for @sendModeInterrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop & send now'**
+  String get sendModeInterrupt;
+
+  /// No description provided for @queuedCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} queued'**
+  String queuedCountLabel(int count);
+
+  /// No description provided for @quoteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get quoteAction;
+
+  /// No description provided for @regenerateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate'**
+  String get regenerateAction;
+
+  /// No description provided for @thinkingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking'**
+  String get thinkingLabel;
+
+  /// No description provided for @turnProcessSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{steps} steps'**
+  String turnProcessSummary(int steps);
+
+  /// No description provided for @toolGroupSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tool calls'**
+  String toolGroupSummary(int count);
+
+  /// No description provided for @permissionCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission required'**
+  String get permissionCardTitle;
+
+  /// No description provided for @permissionDeny.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get permissionDeny;
+
+  /// No description provided for @permissionAllowOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow once'**
+  String get permissionAllowOnce;
+
+  /// No description provided for @permissionAllowForChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for chat'**
+  String get permissionAllowForChat;
+
+  /// No description provided for @permissionAllowForChatConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-approve tool requests in this chat?'**
+  String get permissionAllowForChatConfirmTitle;
+
+  /// No description provided for @permissionAllowForChatConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Subsequent permission requests in this conversation will be approved automatically until you turn it off.'**
+  String get permissionAllowForChatConfirmBody;
+
+  /// No description provided for @permissionAutoBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-approving tool permissions in this chat'**
+  String get permissionAutoBanner;
+
+  /// No description provided for @permissionAutoDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get permissionAutoDisable;
+
+  /// No description provided for @planReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan ready for review'**
+  String get planReviewTitle;
+
+  /// No description provided for @planApproveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve plan'**
+  String get planApproveAction;
+
+  /// No description provided for @planDismissAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get planDismissAction;
+
+  /// No description provided for @changesSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files ({count})'**
+  String changesSummaryTitle(int count);
+
+  /// No description provided for @viewDiffAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View diff'**
+  String get viewDiffAction;
+
+  /// No description provided for @diffViewerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get diffViewerTitle;
+
+  /// No description provided for @copyPatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy patch'**
+  String get copyPatchAction;
+
+  /// No description provided for @settingsEntryPermissionPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool permissions'**
+  String get settingsEntryPermissionPolicy;
+
+  /// No description provided for @permissionPolicyAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask every time'**
+  String get permissionPolicyAsk;
+
+  /// No description provided for @permissionPolicyAskDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Show an approval card in chat before a remote agent runs privileged actions (recommended).'**
+  String get permissionPolicyAskDesc;
+
+  /// No description provided for @permissionPolicyStrictDeny.
+  ///
+  /// In en, this message translates to:
+  /// **'Strict read-only'**
+  String get permissionPolicyStrictDeny;
+
+  /// No description provided for @permissionPolicyStrictDenyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically decline all remote agent permission requests without prompting.'**
+  String get permissionPolicyStrictDenyDesc;
+
+  /// No description provided for @permissionPolicyPageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets the default permission policy for new sessions. You can still allow or decline individual requests inside a chat.'**
+  String get permissionPolicyPageHint;
+
+  /// No description provided for @tofuConnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect (verify on first use)'**
+  String get tofuConnectAction;
+
+  /// No description provided for @tofuDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust this SSH host?'**
+  String get tofuDialogTitle;
+
+  /// No description provided for @tofuDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'First time connecting to this host. Verify the SHA256 fingerprint below matches your computer before trusting:'**
+  String get tofuDialogBody;
+
+  /// No description provided for @tofuTrustAndContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust & connect'**
+  String get tofuTrustAndContinue;
+
+  /// No description provided for @stageFileUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment upload or image processing failed.'**
+  String get stageFileUpload;
+
+  /// No description provided for @slashCommandsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Commands'**
+  String get slashCommandsHeader;
+
+  /// No description provided for @workspaceFilesHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace files'**
+  String get workspaceFilesHeader;
+
+  /// No description provided for @slashNewDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a fresh conversation'**
+  String get slashNewDesc;
+
+  /// No description provided for @slashModelDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch model and reasoning effort'**
+  String get slashModelDesc;
+
+  /// No description provided for @slashModeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch permission or plan mode'**
+  String get slashModeDesc;
+
+  /// No description provided for @slashClearDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear current composer draft'**
+  String get slashClearDesc;
 }
 
 class _AppLocalizationsDelegate

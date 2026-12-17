@@ -5,6 +5,34 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../../l10n/app_localizations.dart';
 
+/// Splits long Markdown into ~2000-char chunks at paragraph boundaries outside
+/// fenced code blocks so streaming / long replies isolate repaints cleanly.
+List<String> splitMarkdownChunks(String source, {int targetChars = 2000}) {
+  if (source.length <= targetChars) return [source];
+  final lines = source.split('\n');
+  final chunks = <String>[];
+  final current = StringBuffer();
+  var inFence = false;
+
+  for (final line in lines) {
+    final trimmed = line.trimLeft();
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+      inFence = !inFence;
+    }
+    if (current.isNotEmpty) current.write('\n');
+    current.write(line);
+
+    if (!inFence && trimmed.isEmpty && current.length >= targetChars) {
+      chunks.add(current.toString().trimRight());
+      current.clear();
+    }
+  }
+  if (current.isNotEmpty) {
+    chunks.add(current.toString());
+  }
+  return chunks.isEmpty ? [source] : chunks;
+}
+
 class ReplyText extends StatelessWidget {
   final String data;
   final bool streaming;
@@ -35,9 +63,35 @@ class ReplyText extends StatelessWidget {
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
       );
     }
+
+    final chunks = splitMarkdownChunks(data);
     final colors = Theme.of(context).colorScheme;
+    if (chunks.length == 1) {
+      return _buildMarkdownChunk(context, chunks.first, l10n, colors);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < chunks.length; i++)
+          RepaintBoundary(
+            key: ValueKey('md-chunk-$i'),
+            child: Padding(
+              padding: EdgeInsets.only(bottom: i < chunks.length - 1 ? 8 : 0),
+              child: _buildMarkdownChunk(context, chunks[i], l10n, colors),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildMarkdownChunk(
+    BuildContext context,
+    String chunk,
+    AppLocalizations? l10n,
+    ColorScheme colors,
+  ) {
     return MarkdownBody(
-      data: data,
+      data: chunk,
       selectable: true,
       builders: {'pre': _CodeBlockBuilder(l10n: l10n, colors: colors)},
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(

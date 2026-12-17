@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../attachments/image_processor.dart';
+import '../domain/agent_capabilities.dart';
 import '../domain/agent_profile.dart';
+import '../domain/attachment_models.dart';
 import '../domain/chat_models.dart';
 import '../domain/host_profile.dart';
 import '../storage/archive_store.dart';
@@ -27,23 +30,51 @@ class ArchiveStats {
   });
 }
 
+class QueuedTurn {
+  final String id;
+  final String text;
+  final List<ComposerAttachment> attachments;
+
+  const QueuedTurn({
+    required this.id,
+    required this.text,
+    this.attachments = const [],
+  });
+}
+
 class ChatController extends ChangeNotifier {
+  static const int maxAttachmentsPerMessage = 9;
+
   final ConnectionController connection;
   final Map<String, ConversationRecord> conversations = {};
 
-  /// Fine-grained notifier for the active streaming assistant reply so token
+  /// Fine-grained notifiers for the active streaming assistant reply so token
   /// deltas don't rebuild the full chat scaffold.
   final ValueNotifier<String> streamingText = ValueNotifier<String>('');
+  final ValueNotifier<String> streamingThinking = ValueNotifier<String>('');
+
+  final List<ComposerAttachment> pendingAttachments = [];
+  final List<QueuedTurn> queuedTurns = [];
 
   String activeId = '';
+  String? quotedText;
   bool running = false;
+  bool uploadingAttachments = false;
   bool archiveIssue = false;
+  bool autoApproveForChat = false;
+
+  PendingPermission? pendingPermission;
+  PendingQuestion? pendingQuestion;
+  PendingPlanReview? pendingPlanReview;
 
   ArchiveStore? _archive;
   Timer? _draftTimer;
   Timer? _flushTimer;
   String _pendingDelta = '';
+  String _pendingThinking = '';
   int _deltaRateBytes = 0;
+  bool _disposed = false;
+  StreamSubscription<AgentStreamEvent>? _sessionEventsSub;
 
   ChatController({required this.connection, ArchiveStore? archiveStore})
     : _archive = archiveStore;
@@ -109,6 +140,7 @@ class ChatController extends ChangeNotifier {
     if (currentDraft != null && activeConversation != null) {
       activeConversation!.draft = currentDraft;
     }
+    _resetTransientTurnUi();
     final route = routeKey(host, agent);
     final matching = conversations.values
         .where((c) => c.route == route)
@@ -135,6 +167,7 @@ class ChatController extends ChangeNotifier {
     if (currentDraft != null && activeConversation != null) {
       activeConversation!.draft = currentDraft;
     }
+    _resetTransientTurnUi();
     connection.selectAgent(agent);
     final route = routeKey(host, agent);
     activeId = _createConversation(host, agent, route);
@@ -148,6 +181,7 @@ class ChatController extends ChangeNotifier {
     if (currentDraft != null && activeConversation != null) {
       activeConversation!.draft = currentDraft;
     }
+    _resetTransientTurnUi();
     activeId = id;
     connection.clearSelectedAgent();
     persistNow();
@@ -159,9 +193,94 @@ class ChatController extends ChangeNotifier {
     conversations.remove(id);
     if (activeId == id) {
       activeId = '';
+      _resetTransientTurnUi();
       connection.clearSelectedAgent();
     }
     persistNow();
+    notifyListeners();
+  }
+
+  void _resetTransientTurnUi() {
+    pendingAttachments.clear();
+    queuedTurns.clear();
+    quotedText = null;
+    autoApproveForChat = false;
+    pendingPermission = null;
+    pendingQuestion = null;
+    pendingPlanReview = null;
+  }
+
+  bool addAttachment(ComposerAttachment attachment) {
+    if (pendingAttachments.length >= maxAttachmentsPerMessage) return false;
+    pendingAttachments.add(attachment);
+    notifyListeners();
+    return true;
+  }
+
+  void removeAttachment(String id) {
+    pendingAttachments.removeWhere((a) => a.id == id);
+    notifyListeners();
+  }
+
+  void clearAttachments() {
+    if (pendingAttachments.isEmpty) return;
+    pendingAttachments.clear();
+    notifyListeners();
+  }
+
+  void setQuote(String? text) {
+    final trimmed = text?.trim();
+    quotedText = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    notifyListeners();
+  }
+
+  void enqueueMessage(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty && pendingAttachments.isEmpty) return;
+    queuedTurns.add(
+      QueuedTurn(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        text: trimmed,
+        attachments: List.of(pendingAttachments),
+      ),
+    );
+    pendingAttachments.clear();
+    notifyListeners();
+  }
+
+  void removeQueuedTurn(String id) {
+    queuedTurns.removeWhere((q) => q.id == id);
+    notifyListeners();
+  }
+
+  void disableAutoApproveForChat() {
+    if (!autoApproveForChat) return;
+    autoApproveForChat = false;
+    notifyListeners();
+  }
+
+  Future<void> respondPermission(PermissionDecision decision) async {
+    final req = pendingPermission;
+    if (req == null) return;
+    pendingPermission = null;
+    if (decision == PermissionDecision.allowForChat) {
+      autoApproveForChat = true;
+    }
+    notifyListeners();
+    await connection.activeSession?.respondPermission(req.requestId, decision);
+  }
+
+  Future<void> answerQuestion(List<String> answers) async {
+    final q = pendingQuestion;
+    if (q == null) return;
+    pendingQuestion = null;
+    notifyListeners();
+    await connection.activeSession?.answerQuestion(q.requestId, answers);
+  }
+
+  void dismissPlanReview() {
+    if (pendingPlanReview == null) return;
+    pendingPlanReview = null;
     notifyListeners();
   }
 
@@ -188,17 +307,15 @@ class ChatController extends ChangeNotifier {
     );
   }
 
-  /// Clears all local conversations on this device without touching saved hosts.
-  /// Returns `false` if the local archive is in read-only protection mode.
   Future<bool> clearAllConversations() async {
     if (running) return false;
     final store = _archive;
-    if (store != null && store.readOnly) {
-      return false;
-    }
+    if (store != null && store.readOnly) return false;
     conversations.clear();
     activeId = '';
     streamingText.value = '';
+    streamingThinking.value = '';
+    _resetTransientTurnUi();
     connection.clearSelectedAgent();
     notifyListeners();
     if (store != null) {
@@ -219,7 +336,8 @@ class ChatController extends ChangeNotifier {
 
   void scheduleDraftSave(String draft) {
     final current = activeConversation;
-    if (current != null) current.draft = draft;
+    if (current == null || current.draft == draft) return;
+    current.draft = draft;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 550), persistNow);
   }
@@ -247,61 +365,329 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<bool> connectActiveAgent() async {
-    final resumeId = activeConversation?.remoteSessionId;
-    return connection.connectAgent(resumeSessionId: resumeId);
+    final conv = activeConversation;
+    final overrides = conv == null
+        ? null
+        : BackendDefaults(
+            modelId: conv.modelId,
+            effortId: conv.effortId,
+            modeId: conv.modeId,
+          );
+    final ok = await connection.connectAgent(
+      resumeSessionId: conv?.remoteSessionId,
+      conversationOverrides: overrides,
+    );
+    if (ok) {
+      _bindSessionEvents();
+    }
+    return ok;
+  }
+
+  void _bindSessionEvents() {
+    unawaited(_sessionEventsSub?.cancel());
+    final session = connection.activeSession;
+    if (session == null) return;
+    _sessionEventsSub = session.events.listen(_handleSessionEvent);
+  }
+
+  void _handleSessionEvent(AgentStreamEvent event) {
+    if (_disposed) return;
+    switch (event) {
+      case CapabilitiesChangedEvent(:final capabilities):
+        connection.onCapabilitiesUpdated(capabilities);
+        final conv = activeConversation;
+        if (conv != null) {
+          conv.modelId = capabilities.currentModelId ?? conv.modelId;
+          conv.effortId = capabilities.currentEffortId ?? conv.effortId;
+          conv.modeId = capabilities.currentModeId ?? conv.modeId;
+        }
+      case ThinkingDeltaEvent(:final text):
+        _pendingThinking += text;
+        _scheduleFlush();
+      case ToolCallUpdateEvent(:final toolCall):
+        final list = entries;
+        if (list.isNotEmpty && !list.last.isUser) {
+          final calls = list.last.toolCalls;
+          final idx = calls.indexWhere((c) => c.id == toolCall.id);
+          if (idx >= 0) {
+            calls[idx] = toolCall;
+          } else {
+            calls.add(toolCall);
+          }
+          _notify();
+        }
+      case PermissionRequestEvent(:final request):
+        if (connection.permissionPolicy.isStrictDeny) {
+          unawaited(
+            connection.activeSession?.respondPermission(
+              request.requestId,
+              PermissionDecision.deny,
+            ),
+          );
+        } else if (autoApproveForChat) {
+          unawaited(
+            connection.activeSession?.respondPermission(
+              request.requestId,
+              PermissionDecision.allowOnce,
+            ),
+          );
+        } else {
+          pendingPermission = request;
+          _notify();
+        }
+      case QuestionPromptEvent(:final question):
+        pendingQuestion = question;
+        _notify();
+      case PlanReviewEvent(:final plan):
+        pendingPlanReview = plan;
+        _notify();
+      case TurnDiffSummaryEvent(:final diffs):
+        final list = entries;
+        if (list.isNotEmpty && !list.last.isUser) {
+          list.last.diffs
+            ..clear()
+            ..addAll(diffs);
+          _notify();
+        }
+      case SessionBoundEvent(:final remoteSessionId):
+        final conv = activeConversation;
+        if (conv != null && conv.remoteSessionId != remoteSessionId) {
+          conv.remoteSessionId = remoteSessionId;
+          persistNow();
+        }
+      case TextDeltaEvent():
+      case CompletedEvent():
+      case FailedEvent():
+        break;
+    }
+  }
+
+  void _scheduleFlush() {
+    final delayMs = _deltaRateBytes > 4096 ? 75 : 35;
+    _flushTimer ??= Timer(Duration(milliseconds: delayMs), () {
+      _flushTimer = null;
+      _deltaRateBytes = 0;
+      _flushToActiveAnswer();
+    });
+  }
+
+  ChatMessage? _activeAnswer;
+  VoidCallback? _activeStreamTick;
+
+  void _flushToActiveAnswer() {
+    final answer = _activeAnswer;
+    if (answer == null || _disposed) return;
+    var changed = false;
+    if (_pendingDelta.isNotEmpty) {
+      answer.body += _pendingDelta;
+      _pendingDelta = '';
+      streamingText.value = answer.body;
+      changed = true;
+    }
+    if (_pendingThinking.isNotEmpty) {
+      answer.thinking += _pendingThinking;
+      _pendingThinking = '';
+      streamingThinking.value = answer.thinking;
+      changed = true;
+    }
+    if (changed) _activeStreamTick?.call();
+  }
+
+  Future<void> interruptAndSend(
+    String rawText, {
+    VoidCallback? onStreamTick,
+  }) async {
+    if (running) {
+      await stopGeneration();
+    }
+    await sendMessage(rawText, onStreamTick: onStreamTick);
   }
 
   Future<void> sendMessage(
     String rawText, {
+    List<ComposerAttachment>? overrideAttachments,
     VoidCallback? onStreamTick,
   }) async {
     final session = connection.activeSession;
-    final written = rawText.trim();
+    final attachments = overrideAttachments ?? List.of(pendingAttachments);
+    var written = rawText.trim();
+    if (quotedText != null && quotedText!.isNotEmpty) {
+      written = '> ${quotedText!.replaceAll('\n', '\n> ')}\n\n$written';
+      quotedText = null;
+    }
     final conversation = activeConversation;
     if (session == null ||
         session.isClosed ||
-        written.isEmpty ||
+        (written.isEmpty && attachments.isEmpty) ||
         conversation == null ||
         running) {
       return;
     }
 
+    if (overrideAttachments == null) {
+      pendingAttachments.clear();
+    }
+
+    // Prepare attachments (dual-track: inline images vs SSH staged files).
+    final inlineImages = <PreparedImage>[];
+    final stagedFiles = <StagedRemoteFile>[];
+    final attachmentRefs = <MessageAttachmentRef>[];
+
+    if (attachments.isNotEmpty) {
+      uploadingAttachments = true;
+      notifyListeners();
+      try {
+        final imageInputs = <({String name, Uint8List bytes, String? localPath})>[];
+        final fileInputs = <ComposerAttachment>[];
+        for (final item in attachments) {
+          final bytes = item.bytes ??
+              (item.localPath != null ? await File(item.localPath!).readAsBytes() : null);
+          if (bytes == null) continue;
+          if (item.isImage) {
+            imageInputs.add((
+              name: item.name,
+              bytes: bytes,
+              localPath: item.localPath,
+            ));
+          } else {
+            fileInputs.add(
+              ComposerAttachment(
+                id: item.id,
+                kind: item.kind,
+                name: item.name,
+                mimeType: item.mimeType,
+                sizeBytes: bytes.length,
+                localPath: item.localPath,
+                bytes: bytes,
+              ),
+            );
+          }
+        }
+
+        final imgCaps = session.capabilities.images;
+        if (imageInputs.isNotEmpty) {
+          final limits = imgCaps.supported
+              ? imgCaps
+              : const ImageCapabilities(
+                  supported: true,
+                  maxImageBytes: 5 * 1024 * 1024,
+                  maxMessageImageBytes: 20 * 1024 * 1024,
+                  maxImagesPerMessage: 9,
+                  maxDimension: 2048,
+                );
+          final processed = await ImageProcessor.prepareImages(
+            imageInputs,
+            limits,
+          );
+          if (imgCaps.supported) {
+            inlineImages.addAll(processed);
+            for (final img in processed) {
+              attachmentRefs.add(
+                MessageAttachmentRef(
+                  kind: AttachmentKind.image,
+                  name: img.name,
+                  mimeType: img.mimeType,
+                  sizeBytes: img.bytes.length,
+                  localPath: img.localCachePath,
+                ),
+              );
+            }
+          } else {
+            for (final img in processed) {
+              final staged = await connection.stageFile(
+                fileName: img.name,
+                bytes: img.bytes,
+                isImage: true,
+                localCachePath: img.localCachePath,
+              );
+              stagedFiles.add(staged);
+              attachmentRefs.add(
+                MessageAttachmentRef(
+                  kind: AttachmentKind.image,
+                  name: staged.name,
+                  mimeType: img.mimeType,
+                  sizeBytes: staged.sizeBytes,
+                  localPath: img.localCachePath,
+                  remotePath: staged.remotePath,
+                ),
+              );
+            }
+          }
+        }
+
+        for (final file in fileInputs) {
+          final staged = await connection.stageFile(
+            fileName: file.name,
+            bytes: file.bytes!,
+            isImage: false,
+            localCachePath: file.localPath,
+          );
+          stagedFiles.add(staged);
+          attachmentRefs.add(
+            MessageAttachmentRef(
+              kind: AttachmentKind.file,
+              name: staged.name,
+              mimeType: file.mimeType,
+              sizeBytes: staged.sizeBytes,
+              localPath: file.localPath,
+              remotePath: staged.remotePath,
+            ),
+          );
+        }
+      } catch (error) {
+        uploadingAttachments = false;
+        connection.errorStage = error is Exception ? 'fileUpload' : 'fileUpload';
+        notifyListeners();
+        return;
+      } finally {
+        uploadingAttachments = false;
+      }
+    }
+
+    final sw = Stopwatch()..start();
     final answer = ChatMessage(false, '');
+    _activeAnswer = answer;
+    _activeStreamTick = onStreamTick;
     running = true;
     connection.clearError();
     conversation.draft = '';
     conversation.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
+    conversation.modelId =
+        connection.currentCapabilities.currentModelId ?? conversation.modelId;
+    conversation.effortId =
+        connection.currentCapabilities.currentEffortId ?? conversation.effortId;
+    conversation.modeId =
+        connection.currentCapabilities.currentModeId ?? conversation.modeId;
     if (conversation.entries.isEmpty) {
-      conversation.title = String.fromCharCodes(written.runes.take(40));
+      final titleSource = written.isNotEmpty
+          ? written
+          : (attachmentRefs.isNotEmpty ? attachmentRefs.first.name : 'Chat');
+      conversation.title = String.fromCharCodes(titleSource.runes.take(40));
     }
-    conversation.entries.addAll([ChatMessage(true, written), answer]);
+    conversation.entries.addAll([
+      ChatMessage(true, written, attachments: attachmentRefs),
+      answer,
+    ]);
     streamingText.value = '';
+    streamingThinking.value = '';
     _pendingDelta = '';
+    _pendingThinking = '';
     _deltaRateBytes = 0;
     notifyListeners();
     persistNow();
 
-    void flushPending() {
-      if (_pendingDelta.isEmpty || _disposed) return;
-      answer.body += _pendingDelta;
-      _pendingDelta = '';
-      streamingText.value = answer.body;
-      onStreamTick?.call();
-    }
-
+    var failed = false;
     try {
-      await session.send(
-        written,
-        (chunk) {
+      await session.sendTurn(
+        AgentTurnInput(
+          text: written,
+          inlineImages: inlineImages,
+          stagedFiles: stagedFiles,
+        ),
+        onDelta: (chunk) {
           _pendingDelta += chunk;
           _deltaRateBytes += chunk.length;
-          // Adaptive frame batching: ~35ms normal, ~75ms under burst throughput.
-          final delayMs = _deltaRateBytes > 4096 ? 75 : 35;
-          _flushTimer ??= Timer(Duration(milliseconds: delayMs), () {
-            _flushTimer = null;
-            _deltaRateBytes = 0;
-            flushPending();
-          });
+          _scheduleFlush();
         },
         onSessionBound: (remoteId) {
           if (conversation.remoteSessionId != remoteId) {
@@ -311,15 +697,36 @@ class ChatController extends ChangeNotifier {
         },
       );
     } catch (_) {
+      failed = true;
+      answer.failed = true;
       if (!_disposed) connection.markUnconfirmedDisconnect();
     } finally {
+      sw.stop();
       _flushTimer?.cancel();
       _flushTimer = null;
-      flushPending();
+      _flushToActiveAnswer();
+      answer.elapsedMs = sw.elapsedMilliseconds;
+      _activeAnswer = null;
+      _activeStreamTick = null;
+      pendingPermission = null;
+      pendingQuestion = null;
       running = false;
       conversation.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
       _notify();
       if (!_disposed) persistNow();
+    }
+
+    // Drain next queued turn automatically when the turn finished cleanly.
+    if (!failed && !_disposed && queuedTurns.isNotEmpty && connection.isAgentOnline) {
+      final next = queuedTurns.removeAt(0);
+      notifyListeners();
+      unawaited(
+        sendMessage(
+          next.text,
+          overrideAttachments: next.attachments,
+          onStreamTick: onStreamTick,
+        ),
+      );
     }
   }
 
@@ -331,6 +738,9 @@ class ChatController extends ChangeNotifier {
 
   void handleAppPaused({String? currentDraft}) {
     persistNow(overrideDraft: currentDraft);
+    pendingPermission = null;
+    pendingQuestion = null;
+    unawaited(_sessionEventsSub?.cancel());
     connection.handleAppPaused();
   }
 
@@ -350,11 +760,12 @@ class ChatController extends ChangeNotifier {
       executable: agent.executable,
       cwd: agent.cwd,
       args: agent.args,
+      modelId: connection.currentDefaults.modelId,
+      effortId: connection.currentDefaults.effortId,
+      modeId: connection.currentDefaults.modeId,
     );
     return id;
   }
-
-  bool _disposed = false;
 
   void _notify() {
     if (!_disposed) super.notifyListeners();
@@ -368,9 +779,11 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_sessionEventsSub?.cancel());
     _flushTimer?.cancel();
     _draftTimer?.cancel();
     streamingText.dispose();
+    streamingThinking.dispose();
     super.dispose();
   }
 }

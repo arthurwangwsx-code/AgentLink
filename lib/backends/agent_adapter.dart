@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import '../domain/agent_capabilities.dart';
 import '../domain/agent_profile.dart';
+import '../domain/attachment_models.dart';
 import '../domain/host_profile.dart';
+import '../domain/stream_events.dart';
 import '../transport/chat_transport.dart';
 import 'acp_adapter.dart';
 import 'claude_code_adapter.dart';
@@ -8,12 +13,36 @@ import 'codex_adapter.dart';
 abstract class AgentSession {
   String? get remoteSessionId;
   bool get isClosed;
+  AgentCapabilities get capabilities;
+  Stream<AgentStreamEvent> get events;
 
+  Future<String> sendTurn(
+    AgentTurnInput input, {
+    void Function(String text)? onDelta,
+    void Function(String sessionId)? onSessionBound,
+  });
+
+  /// Convenience text-only wrapper preserving backward compatibility.
   Future<String> send(
     String prompt,
     void Function(String text) onDelta, {
     void Function(String sessionId)? onSessionBound,
-  });
+  }) => sendTurn(
+    AgentTurnInput(text: prompt),
+    onDelta: onDelta,
+    onSessionBound: onSessionBound,
+  );
+
+  Future<AgentCapabilities> setModel(String modelId) async => capabilities;
+  Future<AgentCapabilities> setEffort(String? effortId) async => capabilities;
+  Future<AgentCapabilities> setMode(String modeId) async => capabilities;
+
+  Future<void> respondPermission(
+    String requestId,
+    PermissionDecision decision,
+  ) async {}
+
+  Future<void> answerQuestion(String requestId, List<String> answers) async {}
 
   Future<bool> cancel();
 
@@ -29,6 +58,8 @@ abstract class AgentBackendAdapter {
     required AuthCredential credential,
     required AgentProfile agent,
     String? resumeSessionId,
+    BackendDefaults? defaults,
+    bool strictDenyPermissions = false,
   });
 }
 

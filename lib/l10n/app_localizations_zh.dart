@@ -561,4 +561,186 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get privacyCardRenderBody =>
       'Markdown 回复屏蔽远程图片拉取以防追踪，点击外链不会自动打开外部浏览器；远端 Agent 权限请求默认拒绝。';
+
+  @override
+  String get modelSheetTitle => '模型与思考强度';
+
+  @override
+  String get modelSectionTitle => '选择模型';
+
+  @override
+  String get reasoningEffortSectionTitle => '思考深度（Effort）';
+
+  @override
+  String get permissionModeSectionTitle => '权限模式';
+
+  @override
+  String get saveAsBackendDefault => '设为该后端的新对话默认';
+
+  @override
+  String get noDynamicModelsHint => '连接后将自动读取该后端支持的模型列表，或直接使用其默认模型。';
+
+  @override
+  String get effortNotSupportedHint => '当前后端或所选模型暂未暴露可调思考深度。';
+
+  @override
+  String get modelChipDefault => '模型';
+
+  @override
+  String get plusPanelTitle => '添加附件或操作';
+
+  @override
+  String get attachPhotos => '相册图片';
+
+  @override
+  String get attachCamera => '拍照';
+
+  @override
+  String get attachFile => '本地文件';
+
+  @override
+  String get fullscreenDraftTitle => '编辑消息';
+
+  @override
+  String get doneAction => '完成';
+
+  @override
+  String get attachmentLimitReached => '单条消息最多添加 9 个附件。';
+
+  @override
+  String get uploadingAttachments => '正在处理并上传附件…';
+
+  @override
+  String get sendModeTitle => 'Agent 正在回复中';
+
+  @override
+  String get sendModeQueue => '加入队列（本轮后发送）';
+
+  @override
+  String get sendModeInterrupt => '停止当前回复并立即发送';
+
+  @override
+  String queuedCountLabel(int count) {
+    return '待发送 $count 条';
+  }
+
+  @override
+  String get quoteAction => '引用';
+
+  @override
+  String get regenerateAction => '重新生成';
+
+  @override
+  String get thinkingLabel => '思考过程';
+
+  @override
+  String turnProcessSummary(int steps) {
+    return '共 $steps 个步骤';
+  }
+
+  @override
+  String toolGroupSummary(int count) {
+    return '$count 次工具调用';
+  }
+
+  @override
+  String get permissionCardTitle => '需要你的权限确认';
+
+  @override
+  String get permissionDeny => '拒绝';
+
+  @override
+  String get permissionAllowOnce => '允许本次';
+
+  @override
+  String get permissionAllowForChat => '本对话自动允许';
+
+  @override
+  String get permissionAllowForChatConfirmTitle => '开启本对话自动允许？';
+
+  @override
+  String get permissionAllowForChatConfirmBody =>
+      '开启后，当前对话中后续的工具权限请求将自动放行，直到你手动关闭。';
+
+  @override
+  String get permissionAutoBanner => '当前对话已开启自动允许工具权限';
+
+  @override
+  String get permissionAutoDisable => '关闭';
+
+  @override
+  String get planReviewTitle => '执行计划待确认';
+
+  @override
+  String get planApproveAction => '同意计划';
+
+  @override
+  String get planDismissAction => '收起';
+
+  @override
+  String changesSummaryTitle(int count) {
+    return '变更文件（$count）';
+  }
+
+  @override
+  String get viewDiffAction => '查看 Diff';
+
+  @override
+  String get diffViewerTitle => '代码变更';
+
+  @override
+  String get copyPatchAction => '复制补丁';
+
+  @override
+  String get settingsEntryPermissionPolicy => '工具权限策略';
+
+  @override
+  String get permissionPolicyAsk => '每次询问（推荐）';
+
+  @override
+  String get permissionPolicyAskDesc => '远端 Agent 请求敏感操作时，在聊天中弹出审批卡片由你决定。';
+
+  @override
+  String get permissionPolicyStrictDeny => '严格只读（自动拒绝）';
+
+  @override
+  String get permissionPolicyStrictDenyDesc =>
+      '不弹窗提示，自动拒绝远端 Agent 发来的全部工具权限请求。';
+
+  @override
+  String get permissionPolicyPageHint =>
+      '用于设置新会话的默认权限策略；在对话过程中你仍可按单次或当前对话灵活调整。';
+
+  @override
+  String get tofuConnectAction => '直接连接（首次核验指纹）';
+
+  @override
+  String get tofuDialogTitle => '信任此 SSH 主机？';
+
+  @override
+  String get tofuDialogBody => '首次连接该主机。请核对下方 SHA256 指纹与你的电脑一致后再信任：';
+
+  @override
+  String get tofuTrustAndContinue => '信任并连接';
+
+  @override
+  String get stageFileUpload => '附件处理或上传失败，请重试。';
+
+  @override
+  String get slashCommandsHeader => '快捷命令';
+
+  @override
+  String get workspaceFilesHeader => '工作区文件';
+
+  @override
+  String get slashNewDesc => '开启一条新对话';
+
+  @override
+  String get slashModelDesc => '切换模型与思考深度';
+
+  @override
+  String get slashModeDesc => '切换权限模式或计划模式';
+
+  @override
+  String get slashClearDesc => '清空当前输入草稿';
 }

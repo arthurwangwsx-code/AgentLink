@@ -114,6 +114,9 @@ class _MockTransport implements ChatTransport {
   Future<LatencySnapshot?> ping(HostProfile host) async => null;
 
   @override
+  Future<void> probeAllNow() async {}
+
+  @override
   LatencySnapshot? latestLatency(HostProfile host) => LatencySnapshot(
     rttMs: 18,
     reusedConnection: true,
@@ -209,7 +212,7 @@ void main() {
       );
     });
 
-    final session = await const CodexAdapter().open(
+    final session = await const CodexAdapter(preferAppServer: false).open(
       transport: transport,
       host: host,
       credential: cred,

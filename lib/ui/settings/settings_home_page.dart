@@ -20,6 +20,7 @@ class SettingsHomePage extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([
         deps.connection,
+        deps.connection.permissionPolicy,
         deps.chat,
         deps.localeController,
         deps.themeController,

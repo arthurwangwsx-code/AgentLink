@@ -12,7 +12,7 @@ const discoverCommand = r"""
 /bin/sh -c '
 [ -n "$HOME" ] && [ -d "$HOME" ] || exit 1
 printf "home\t%s\n" "$HOME"
-for entry in Antigravity:agy:acp Codex:codex:codex_jsonl CodexACP:codex-acp:acp ClaudeCode:claude:claude_stream_json ClaudeCodeACP:claude-code-acp:acp Hermes:hermes:acp HermesACP:hermes-acp:acp OpenClaw:openclaw:acp; do
+for entry in Antigravity:agy:acp Codex:codex:codex_jsonl CodexACP:codex-acp:acp ClaudeCode:claude:claude_stream_json ClaudeCodeACP:claude-code-acp:acp Hermes:hermes:acp HermesACP:hermes-acp:acp OpenClaw:openclaw:acp OpenCode:opencode:acp Gemini:gemini:acp Qwen:qwen:acp Pi:pi-acp:acp; do
   label=${entry%%:*}
   rest=${entry#*:}
   name=${rest%%:*}
@@ -56,6 +56,10 @@ const List<_KnownAgentSpec> _knownSpecs = [
   _KnownAgentSpec('Hermes', 'Hermes', BackendProtocol.acp, ['acp']),
   _KnownAgentSpec('HermesACP', 'Hermes (ACP)', BackendProtocol.acp, []),
   _KnownAgentSpec('OpenClaw', 'OpenClaw', BackendProtocol.acp, ['acp']),
+  _KnownAgentSpec('OpenCode', 'OpenCode', BackendProtocol.acp, ['acp']),
+  _KnownAgentSpec('Gemini', 'Gemini', BackendProtocol.acp, ['--experimental-acp']),
+  _KnownAgentSpec('Qwen', 'Qwen', BackendProtocol.acp, ['--experimental-acp']),
+  _KnownAgentSpec('Pi', 'Pi', BackendProtocol.acp, []),
 ];
 
 List<AgentProfile> parseDiscovery(String text) {

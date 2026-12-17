@@ -16,12 +16,14 @@ import 'pages/data_storage_page.dart';
 import 'pages/host_connection_page.dart';
 import 'pages/language_page.dart';
 import 'pages/network_diagnostics_page.dart';
+import 'pages/permission_policy_page.dart';
 import 'settings_router.dart';
 
 enum SettingsRouteId {
   home,
   hostConnection,
   agentsBackends,
+  permissionPolicy,
   networkDiagnostics,
   appearance,
   language,
@@ -153,6 +155,19 @@ class SettingsRegistry {
                 deps,
                 route: SettingsRouteId.hostConnection,
               ),
+            ),
+          ),
+          SettingsEntrySpec(
+            id: 'permissionPolicy',
+            routeId: SettingsRouteId.permissionPolicy,
+            icon: Icons.verified_user_outlined,
+            titleBuilder: (l10n) => l10n.settingsEntryPermissionPolicy,
+            subtitleBuilder: (_, l10n, deps) =>
+                deps.connection.permissionPolicy.isStrictDeny
+                ? l10n.permissionPolicyStrictDeny
+                : l10n.permissionPolicyAsk,
+            pageBuilder: (_, deps, {initialHost}) => PermissionPolicyPage(
+              controller: deps.connection.permissionPolicy,
             ),
           ),
           SettingsEntrySpec(

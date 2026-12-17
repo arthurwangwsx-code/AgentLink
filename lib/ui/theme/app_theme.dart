@@ -123,6 +123,7 @@ String explainStage(AppLocalizations l10n, String stage) => switch (stage) {
   'reconnecting' => l10n.stageReconnecting,
   'stopped' => l10n.stageStopped,
   'unconfirmed' => l10n.stageUnconfirmed,
+  'fileUpload' => l10n.stageFileUpload,
   _ => l10n.stageDefault,
 };
 

@@ -8,6 +8,7 @@ class PreferencesStore {
   static const _hostsKey = 'verifiedHosts';
   static const _localeKey = 'appLocale';
   static const _themeKey = 'themeMode';
+  static const _permissionPolicyKey = 'permissionPolicy';
 
   Future<Map<String, HostProfile>> loadHosts() async {
     final prefs = await SharedPreferences.getInstance();
@@ -61,6 +62,22 @@ class PreferencesStore {
       await prefs.remove(_themeKey);
     } else {
       await prefs.setString(_themeKey, code);
+    }
+  }
+
+  Future<String?> loadPermissionPolicyCode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_permissionPolicyKey);
+    if (raw == null || raw.isEmpty) return null;
+    return raw;
+  }
+
+  Future<void> savePermissionPolicyCode(String? code) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (code == null || code.isEmpty || code == 'ask') {
+      await prefs.remove(_permissionPolicyKey);
+    } else {
+      await prefs.setString(_permissionPolicyKey, code);
     }
   }
 }

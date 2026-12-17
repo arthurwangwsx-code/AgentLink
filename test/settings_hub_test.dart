@@ -164,7 +164,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final storageEntry = find.byKey(const Key('settingsEntry_dataStorage'));
-    await tester.scrollUntilVisible(storageEntry, 200);
+    await tester.scrollUntilVisible(storageEntry, 300);
+    await tester.ensureVisible(storageEntry);
+    await tester.pumpAndSettle();
     await tester.tap(storageEntry);
     await tester.pumpAndSettle();
 

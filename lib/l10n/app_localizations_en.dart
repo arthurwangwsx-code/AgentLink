@@ -588,4 +588,192 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get privacyCardRenderBody =>
       'Markdown replies block remote image fetching to prevent tracking and do not auto-open external links. Remote agent permission requests default to cancelled.';
+
+  @override
+  String get modelSheetTitle => 'Model & reasoning';
+
+  @override
+  String get modelSectionTitle => 'Model';
+
+  @override
+  String get reasoningEffortSectionTitle => 'Reasoning effort';
+
+  @override
+  String get permissionModeSectionTitle => 'Permission mode';
+
+  @override
+  String get saveAsBackendDefault => 'Save as default for this backend';
+
+  @override
+  String get noDynamicModelsHint =>
+      'Connect to inspect models advertised by this backend, or use its default model.';
+
+  @override
+  String get effortNotSupportedHint =>
+      'This backend or model does not expose adjustable reasoning effort.';
+
+  @override
+  String get modelChipDefault => 'Model';
+
+  @override
+  String get plusPanelTitle => 'Add to message';
+
+  @override
+  String get attachPhotos => 'Photos';
+
+  @override
+  String get attachCamera => 'Camera';
+
+  @override
+  String get attachFile => 'Files';
+
+  @override
+  String get fullscreenDraftTitle => 'Compose message';
+
+  @override
+  String get doneAction => 'Done';
+
+  @override
+  String get attachmentLimitReached => 'Up to 9 attachments per message.';
+
+  @override
+  String get uploadingAttachments => 'Preparing & uploading attachments…';
+
+  @override
+  String get sendModeTitle => 'While agent is running';
+
+  @override
+  String get sendModeQueue => 'Queue after current turn';
+
+  @override
+  String get sendModeInterrupt => 'Stop & send now';
+
+  @override
+  String queuedCountLabel(int count) {
+    return '$count queued';
+  }
+
+  @override
+  String get quoteAction => 'Quote';
+
+  @override
+  String get regenerateAction => 'Regenerate';
+
+  @override
+  String get thinkingLabel => 'Thinking';
+
+  @override
+  String turnProcessSummary(int steps) {
+    return '$steps steps';
+  }
+
+  @override
+  String toolGroupSummary(int count) {
+    return '$count tool calls';
+  }
+
+  @override
+  String get permissionCardTitle => 'Permission required';
+
+  @override
+  String get permissionDeny => 'Decline';
+
+  @override
+  String get permissionAllowOnce => 'Allow once';
+
+  @override
+  String get permissionAllowForChat => 'Allow for chat';
+
+  @override
+  String get permissionAllowForChatConfirmTitle =>
+      'Auto-approve tool requests in this chat?';
+
+  @override
+  String get permissionAllowForChatConfirmBody =>
+      'Subsequent permission requests in this conversation will be approved automatically until you turn it off.';
+
+  @override
+  String get permissionAutoBanner =>
+      'Auto-approving tool permissions in this chat';
+
+  @override
+  String get permissionAutoDisable => 'Turn off';
+
+  @override
+  String get planReviewTitle => 'Plan ready for review';
+
+  @override
+  String get planApproveAction => 'Approve plan';
+
+  @override
+  String get planDismissAction => 'Dismiss';
+
+  @override
+  String changesSummaryTitle(int count) {
+    return 'Changed files ($count)';
+  }
+
+  @override
+  String get viewDiffAction => 'View diff';
+
+  @override
+  String get diffViewerTitle => 'Changes';
+
+  @override
+  String get copyPatchAction => 'Copy patch';
+
+  @override
+  String get settingsEntryPermissionPolicy => 'Tool permissions';
+
+  @override
+  String get permissionPolicyAsk => 'Ask every time';
+
+  @override
+  String get permissionPolicyAskDesc =>
+      'Show an approval card in chat before a remote agent runs privileged actions (recommended).';
+
+  @override
+  String get permissionPolicyStrictDeny => 'Strict read-only';
+
+  @override
+  String get permissionPolicyStrictDenyDesc =>
+      'Automatically decline all remote agent permission requests without prompting.';
+
+  @override
+  String get permissionPolicyPageHint =>
+      'Sets the default permission policy for new sessions. You can still allow or decline individual requests inside a chat.';
+
+  @override
+  String get tofuConnectAction => 'Connect (verify on first use)';
+
+  @override
+  String get tofuDialogTitle => 'Trust this SSH host?';
+
+  @override
+  String get tofuDialogBody =>
+      'First time connecting to this host. Verify the SHA256 fingerprint below matches your computer before trusting:';
+
+  @override
+  String get tofuTrustAndContinue => 'Trust & connect';
+
+  @override
+  String get stageFileUpload => 'Attachment upload or image processing failed.';
+
+  @override
+  String get slashCommandsHeader => 'Commands';
+
+  @override
+  String get workspaceFilesHeader => 'Workspace files';
+
+  @override
+  String get slashNewDesc => 'Start a fresh conversation';
+
+  @override
+  String get slashModelDesc => 'Switch model and reasoning effort';
+
+  @override
+  String get slashModeDesc => 'Switch permission or plan mode';
+
+  @override
+  String get slashClearDesc => 'Clear current composer draft';
 }

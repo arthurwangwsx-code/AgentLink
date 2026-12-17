@@ -9,6 +9,7 @@ import 'l10n/app_localizations.dart';
 import 'state/chat_controller.dart';
 import 'state/connection_controller.dart';
 import 'state/locale_controller.dart';
+import 'state/permission_policy_controller.dart';
 import 'state/theme_controller.dart';
 import 'ui/chat/chat_page.dart';
 import 'ui/drawer/chat_drawer.dart';
@@ -42,6 +43,7 @@ class AgentChatApp extends StatefulWidget {
 class _AgentChatAppState extends State<AgentChatApp> {
   late final LocaleController _localeController;
   late final ThemeController _themeController;
+  late final PermissionPolicyController _permissionPolicyController;
   late final ConnectionController _connectionController;
   late final ChatController _chatController;
   late final bool _ownsLocale;
@@ -59,20 +61,26 @@ class _AgentChatAppState extends State<AgentChatApp> {
 
     _localeController = widget.localeController ?? LocaleController();
     _themeController = widget.themeController ?? ThemeController();
+    _permissionPolicyController = PermissionPolicyController();
     _connectionController =
-        widget.connectionController ?? ConnectionController();
+        widget.connectionController ??
+        ConnectionController(permissionPolicy: _permissionPolicyController);
     _chatController =
         widget.chatController ??
         ChatController(connection: _connectionController);
 
     unawaited(_localeController.load());
     unawaited(_themeController.load());
+    unawaited(_connectionController.permissionPolicy.load());
   }
 
   @override
   void dispose() {
     if (_ownsChat) _chatController.dispose();
-    if (_ownsConnection) _connectionController.dispose();
+    if (_ownsConnection) {
+      _connectionController.dispose();
+      _permissionPolicyController.dispose();
+    }
     if (_ownsTheme) _themeController.dispose();
     if (_ownsLocale) _localeController.dispose();
     super.dispose();
@@ -155,6 +163,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.chat.handleAppPaused(currentDraft: _input.text);
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(widget.connection.handleAppResumed());
     }
   }
 

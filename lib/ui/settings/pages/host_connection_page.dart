@@ -102,6 +102,69 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     }
   }
 
+  Future<void> _connectWithTofu() async {
+    final l10n = AppLocalizations.of(context);
+    final target = _target;
+    final password = _password.text;
+    if (!target.isValidEndpoint || password.isEmpty) return;
+
+    // Never allow TOFU bypass if this host is already saved with a pinned key.
+    final saved = widget.connection.savedHosts[target.hostKey];
+    if (saved != null && saved.fingerprint.isNotEmpty) {
+      setState(() => _pin.text = saved.fingerprint);
+      await widget.connection.testAndDiscover(
+        target.pinned(saved.fingerprint),
+        password,
+      );
+      return;
+    }
+
+    final offered = await widget.connection.probeFingerprintForTofu(target);
+    if (!mounted || offered == null) return;
+
+    final trusted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.tofuDialogTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.tofuDialogBody),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  dialog,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: SelectableText(
+                offered,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(l10n.cancelAction),
+          ),
+          FilledButton(
+            key: const Key('tofuConfirm'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(l10n.tofuTrustAndContinue),
+          ),
+        ],
+      ),
+    );
+    if (trusted != true || !mounted) return;
+    setState(() => _pin.text = offered);
+    await widget.connection.testAndDiscover(target.pinned(offered), password);
+  }
+
   @override
   void dispose() {
     for (final c in [_host, _port, _user, _pin, _password]) {
@@ -291,6 +354,19 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           icon: const Icon(Icons.manage_search_rounded),
                           label: Text(l10n.testAndDiscoverAction),
                         ),
+                        if (valid &&
+                            !conn.busy &&
+                            !widget.chatRunning &&
+                            _pin.text.trim().isEmpty &&
+                            _password.text.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          FilledButton.tonalIcon(
+                            key: const Key('sshTofuConnect'),
+                            onPressed: _connectWithTofu,
+                            icon: const Icon(Icons.verified_user_outlined),
+                            label: Text(l10n.tofuConnectAction),
+                          ),
+                        ],
                         if (conn.busy) ...[
                           const SizedBox(height: 10),
                           const LinearProgressIndicator(),
