@@ -1702,4 +1702,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get quickReconnectTooltip => '一键重连';
+
+  @override
+  String get cloneHostTooltip => '复制主机配置';
+
+  @override
+  String get hostClonedNotice => '已复制主机配置到表单，修改后即可连接。';
+
+  @override
+  String get cloneAndCreateAgentTooltip => '复制并创建 Agent';
+
+  @override
+  String get cloneAndCreateAgentTitle => '复制并创建 Agent';
+
+  @override
+  String get quickAddAgentOnHostAction => '在此主机快速添加其他 Agent';
+
+  @override
+  String get saveAndConnectAction => '保存并立即连接';
+
+  @override
+  String get copySuffixLabel => '副本';
 }

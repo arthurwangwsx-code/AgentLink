@@ -124,6 +124,12 @@ class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
                               widget.onOpenAgent(agent);
                               SettingsRouter.returnToChat(context);
                             },
+                            onClone: () => cloneAndCreateAgentFromProfile(
+                              context,
+                              connection: conn,
+                              source: agent,
+                              onOpenAgent: widget.onOpenAgent,
+                            ),
                             onConfigure: () => SettingsRouter.pushPage(
                               context,
                               AgentDetailConfigPage(
@@ -266,12 +272,14 @@ class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
 class AgentCandidateRow extends StatelessWidget {
   final AgentProfile agent;
   final VoidCallback onTap;
+  final VoidCallback? onClone;
   final VoidCallback? onConfigure;
 
   const AgentCandidateRow({
     super.key,
     required this.agent,
     required this.onTap,
+    this.onClone,
     this.onConfigure,
   });
 
@@ -314,6 +322,13 @@ class AgentCandidateRow extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (onClone != null)
+            IconButton(
+              key: Key('cloneAgent_${agent.title}_${agent.executable}'),
+              tooltip: l10n.cloneAndCreateAgentTooltip,
+              icon: const Icon(Icons.content_copy_rounded, size: 18),
+              onPressed: onClone,
+            ),
           if (onConfigure != null)
             IconButton(
               tooltip: l10n.configureAgentTooltip,

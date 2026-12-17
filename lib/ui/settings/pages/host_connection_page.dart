@@ -15,6 +15,7 @@ import '../settings_router.dart';
 import '../settings_widgets.dart';
 import 'agent_detail_config_page.dart';
 import 'agents_backends_page.dart';
+import 'custom_agents_page.dart';
 
 class HostConnectionPage extends StatefulWidget {
   final ConnectionController connection;
@@ -402,6 +403,32 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                                   },
                                 ),
                               IconButton(
+                                key: Key('cloneHost_${host.hostKey}'),
+                                icon: const Icon(
+                                  Icons.content_copy_rounded,
+                                  size: 19,
+                                ),
+                                tooltip: l10n.cloneHostTooltip,
+                                onPressed: () {
+                                  conn.invalidateSession(clearHost: true);
+                                  setState(() {
+                                    _applyHostToFields(
+                                      host.withLabel(
+                                        '${host.displayLabel} (${l10n.copySuffixLabel})',
+                                      ),
+                                    );
+                                    _rememberCredentials = true;
+                                  });
+                                  ScaffoldMessenger.of(context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        content: Text(l10n.hostClonedNotice),
+                                      ),
+                                    );
+                                },
+                              ),
+                              IconButton(
                                 icon: const Icon(Icons.link_off_outlined),
                                 tooltip: l10n.forgetHostTooltip,
                                 onPressed: () => _confirmForgetHost(host),
@@ -777,6 +804,12 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                               widget.onOpenAgent(agent);
                               SettingsRouter.returnToChat(context);
                             },
+                            onClone: () => cloneAndCreateAgentFromProfile(
+                              context,
+                              connection: conn,
+                              source: agent,
+                              onOpenAgent: widget.onOpenAgent,
+                            ),
                             onConfigure: () => SettingsRouter.pushPage(
                               context,
                               AgentDetailConfigPage(
@@ -786,6 +819,35 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                               ),
                             ),
                           ),
+                      ListTile(
+                        key: const Key('quickAddAgentOnHost'),
+                        leading: Icon(
+                          Icons.add_circle_outline_rounded,
+                          color: colors.primary,
+                        ),
+                        title: Text(l10n.quickAddAgentOnHostAction),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () async {
+                          final verified = conn.verifiedHost;
+                          if (verified == null) return;
+                          final res = await showCustomAgentEditorSheet(
+                            context,
+                            hostKey: verified.hostKey,
+                            defaultCwd: verified.defaultCwd,
+                          );
+                          if (res == null) return;
+                          await conn.saveCustomAgent(res.config);
+                          if (res.connectImmediately && context.mounted) {
+                            final profile = res.config.toAgentProfile(
+                              fallbackCwd: verified.defaultCwd.isNotEmpty
+                                  ? verified.defaultCwd
+                                  : '/',
+                            );
+                            widget.onOpenAgent(profile);
+                            SettingsRouter.returnToChat(context);
+                          }
+                        },
+                      ),
                       ListTile(
                         key: const Key('openAgentsBackendsFromHost'),
                         leading: Icon(

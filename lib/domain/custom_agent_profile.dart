@@ -69,24 +69,19 @@ class CustomAgentPreset {
 
 const List<CustomAgentPreset> builtInCustomAgentPresets = [
   CustomAgentPreset(
-    title: 'Goose',
+    title: 'AGY',
     protocol: BackendProtocol.acp,
-    commandLine: 'goose acp',
+    commandLine: 'agy acp',
   ),
   CustomAgentPreset(
-    title: 'OpenCode',
-    protocol: BackendProtocol.acp,
-    commandLine: 'opencode acp',
+    title: 'Codex CLI',
+    protocol: BackendProtocol.codexJsonl,
+    commandLine: 'codex exec --json',
   ),
   CustomAgentPreset(
-    title: 'Gemini CLI',
-    protocol: BackendProtocol.acp,
-    commandLine: 'gemini --experimental-acp',
-  ),
-  CustomAgentPreset(
-    title: 'Qwen Code',
-    protocol: BackendProtocol.acp,
-    commandLine: 'qwen --experimental-acp',
+    title: 'Claude Code',
+    protocol: BackendProtocol.claudeStreamJson,
+    commandLine: 'claude -p --output-format stream-json --verbose',
   ),
   CustomAgentPreset(
     title: 'Hermes',
@@ -99,19 +94,29 @@ const List<CustomAgentPreset> builtInCustomAgentPresets = [
     commandLine: 'openclaw acp',
   ),
   CustomAgentPreset(
+    title: 'OpenCode',
+    protocol: BackendProtocol.acp,
+    commandLine: 'opencode acp',
+  ),
+  CustomAgentPreset(
+    title: 'Goose',
+    protocol: BackendProtocol.acp,
+    commandLine: 'goose acp',
+  ),
+  CustomAgentPreset(
+    title: 'Gemini CLI',
+    protocol: BackendProtocol.acp,
+    commandLine: 'gemini --experimental-acp',
+  ),
+  CustomAgentPreset(
+    title: 'Qwen Code',
+    protocol: BackendProtocol.acp,
+    commandLine: 'qwen --experimental-acp',
+  ),
+  CustomAgentPreset(
     title: 'Pi',
     protocol: BackendProtocol.acp,
     commandLine: 'pi --acp',
-  ),
-  CustomAgentPreset(
-    title: 'Codex CLI',
-    protocol: BackendProtocol.codexJsonl,
-    commandLine: 'codex exec --json',
-  ),
-  CustomAgentPreset(
-    title: 'Claude Code',
-    protocol: BackendProtocol.claudeStreamJson,
-    commandLine: 'claude -p --output-format stream-json --verbose',
   ),
 ];
 
@@ -164,6 +169,41 @@ class CustomAgentConfig {
     cwd: cwd ?? this.cwd,
     envVars: envVars ?? this.envVars,
   );
+
+  /// Creates a new unsaved draft cloned from an existing [CustomAgentConfig],
+  /// assigning a fresh [id] so saving creates a sibling Agent entry.
+  CustomAgentConfig cloneAsNew({
+    String suffix = 'Copy',
+    String? newId,
+  }) => CustomAgentConfig(
+    id: newId ?? 'ca_${DateTime.now().microsecondsSinceEpoch}',
+    hostKey: hostKey,
+    title: '$title ($suffix)',
+    protocol: protocol,
+    commandLine: commandLine,
+    cwd: cwd,
+    envVars: Map<String, String>.from(envVars),
+  );
+
+  /// Creates a new unsaved [CustomAgentConfig] draft cloned from a discovered
+  /// [AgentProfile] on [hostKey] so users can quickly spin up another Agent
+  /// variant (e.g. different repo directory, custom args, or env vars).
+  static CustomAgentConfig cloneFromAgent({
+    required String hostKey,
+    required AgentProfile source,
+    String suffix = 'Copy',
+    String? newId,
+  }) {
+    final words = <String>[source.executable, ...source.args];
+    return CustomAgentConfig(
+      id: newId ?? 'ca_${DateTime.now().microsecondsSinceEpoch}',
+      hostKey: hostKey,
+      title: '${source.title} ($suffix)',
+      protocol: source.protocol,
+      commandLine: joinCommandLine(words),
+      cwd: source.cwd,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,

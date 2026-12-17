@@ -579,5 +579,12 @@
   "openLinkExternalAction": "在浏览器打开",
   "credentialSavedTag": "已保存凭据",
   "credentialNotSavedTag": "未保存凭据",
-  "quickReconnectTooltip": "一键重连"
+  "quickReconnectTooltip": "一键重连",
+  "cloneHostTooltip": "复制主机配置",
+  "hostClonedNotice": "已复制主机配置到表单，修改后即可连接。",
+  "cloneAndCreateAgentTooltip": "复制并创建 Agent",
+  "cloneAndCreateAgentTitle": "复制并创建 Agent",
+  "quickAddAgentOnHostAction": "在此主机快速添加其他 Agent",
+  "saveAndConnectAction": "保存并立即连接",
+  "copySuffixLabel": "副本"
 }

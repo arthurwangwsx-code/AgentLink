@@ -680,5 +680,12 @@
   "openLinkExternalAction": "Open in browser",
   "credentialSavedTag": "Credentials saved",
   "credentialNotSavedTag": "Password not saved",
-  "quickReconnectTooltip": "Reconnect now"
+  "quickReconnectTooltip": "Reconnect now",
+  "cloneHostTooltip": "Clone host config",
+  "hostClonedNotice": "Host config copied to form. Adjust fields and connect.",
+  "cloneAndCreateAgentTooltip": "Clone & create Agent",
+  "cloneAndCreateAgentTitle": "Clone & create Agent",
+  "quickAddAgentOnHostAction": "Quick add another Agent on this host",
+  "saveAndConnectAction": "Save & connect",
+  "copySuffixLabel": "Copy"
 }

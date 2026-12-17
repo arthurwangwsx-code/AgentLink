@@ -3385,6 +3385,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reconnect now'**
   String get quickReconnectTooltip;
+
+  /// No description provided for @cloneHostTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Clone host config'**
+  String get cloneHostTooltip;
+
+  /// No description provided for @hostClonedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Host config copied to form. Adjust fields and connect.'**
+  String get hostClonedNotice;
+
+  /// No description provided for @cloneAndCreateAgentTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Clone & create Agent'**
+  String get cloneAndCreateAgentTooltip;
+
+  /// No description provided for @cloneAndCreateAgentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clone & create Agent'**
+  String get cloneAndCreateAgentTitle;
+
+  /// No description provided for @quickAddAgentOnHostAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick add another Agent on this host'**
+  String get quickAddAgentOnHostAction;
+
+  /// No description provided for @saveAndConnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save & connect'**
+  String get saveAndConnectAction;
+
+  /// No description provided for @copySuffixLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copySuffixLabel;
 }
 
 class _AppLocalizationsDelegate

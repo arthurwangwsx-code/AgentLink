@@ -1774,4 +1774,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quickReconnectTooltip => 'Reconnect now';
+
+  @override
+  String get cloneHostTooltip => 'Clone host config';
+
+  @override
+  String get hostClonedNotice =>
+      'Host config copied to form. Adjust fields and connect.';
+
+  @override
+  String get cloneAndCreateAgentTooltip => 'Clone & create Agent';
+
+  @override
+  String get cloneAndCreateAgentTitle => 'Clone & create Agent';
+
+  @override
+  String get quickAddAgentOnHostAction =>
+      'Quick add another Agent on this host';
+
+  @override
+  String get saveAndConnectAction => 'Save & connect';
+
+  @override
+  String get copySuffixLabel => 'Copy';
 }

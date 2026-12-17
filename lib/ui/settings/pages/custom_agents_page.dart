@@ -8,6 +8,77 @@ import '../../../state/connection_controller.dart';
 import '../../theme/app_theme.dart';
 import '../settings_router.dart';
 
+class CustomAgentEditorResult {
+  final CustomAgentConfig config;
+  final bool connectImmediately;
+
+  const CustomAgentEditorResult({
+    required this.config,
+    required this.connectImmediately,
+  });
+}
+
+/// Reusable modal sheet to create, edit, OR clone-and-create an Agent on
+/// [hostKey], with both `Save` and `Save & connect` actions.
+Future<CustomAgentEditorResult?> showCustomAgentEditorSheet(
+  BuildContext context, {
+  required String hostKey,
+  CustomAgentConfig? existing,
+  CustomAgentConfig? initialDraft,
+  bool isCloning = false,
+  String defaultCwd = '',
+}) {
+  return showModalBottomSheet<CustomAgentEditorResult>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => _CustomAgentEditorSheet(
+      hostKey: hostKey,
+      existing: existing,
+      initialDraft: initialDraft,
+      isCloning: isCloning,
+      defaultCwd: defaultCwd,
+    ),
+  );
+}
+
+/// Convenience helper: opens the editor pre-filled as a fresh clone of
+/// [source] (discovered or custom Agent), saves it to [connection], and
+/// optionally launches chat immediately when the user taps `Save & connect`.
+Future<CustomAgentConfig?> cloneAndCreateAgentFromProfile(
+  BuildContext context, {
+  required ConnectionController connection,
+  required AgentProfile source,
+  required ValueChanged<AgentProfile> onOpenAgent,
+}) async {
+  final host = connection.verifiedHost;
+  if (host == null) return null;
+  final l10n = AppLocalizations.of(context);
+  final draft = CustomAgentConfig.cloneFromAgent(
+    hostKey: host.hostKey,
+    source: source,
+    suffix: l10n.copySuffixLabel,
+  );
+  final res = await showCustomAgentEditorSheet(
+    context,
+    hostKey: host.hostKey,
+    initialDraft: draft,
+    isCloning: true,
+    defaultCwd: host.defaultCwd,
+  );
+  if (res == null) return null;
+  await connection.saveCustomAgent(res.config);
+  if (res.connectImmediately && context.mounted) {
+    final profile = res.config.toAgentProfile(
+      fallbackCwd: host.defaultCwd.isNotEmpty ? host.defaultCwd : source.cwd,
+    );
+    onOpenAgent(profile);
+    SettingsRouter.returnToChat(context);
+  }
+  return res.config;
+}
+
 /// Manage user-defined ACP / Codex / Claude Agent CLIs per SSH host.
 class CustomAgentsPage extends StatelessWidget {
   final ConnectionController connection;
@@ -23,20 +94,28 @@ class CustomAgentsPage extends StatelessWidget {
     BuildContext context, {
     required String hostKey,
     CustomAgentConfig? existing,
+    CustomAgentConfig? initialDraft,
+    bool isCloning = false,
   }) async {
-    final result = await showModalBottomSheet<CustomAgentConfig>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => _CustomAgentEditorSheet(
-        hostKey: hostKey,
-        existing: existing,
-        defaultCwd: connection.verifiedHost?.defaultCwd ?? '',
-      ),
+    final res = await showCustomAgentEditorSheet(
+      context,
+      hostKey: hostKey,
+      existing: existing,
+      initialDraft: initialDraft,
+      isCloning: isCloning,
+      defaultCwd: connection.verifiedHost?.defaultCwd ?? '',
     );
-    if (result != null) {
-      await connection.saveCustomAgent(result);
+    if (res == null) return;
+    await connection.saveCustomAgent(res.config);
+    if (res.connectImmediately && context.mounted) {
+      final host = connection.verifiedHost;
+      final profile = res.config.toAgentProfile(
+        fallbackCwd: (host != null && host.defaultCwd.isNotEmpty)
+            ? host.defaultCwd
+            : '/',
+      );
+      onOpenAgent(profile);
+      SettingsRouter.returnToChat(context);
     }
   }
 
@@ -137,6 +216,22 @@ class CustomAgentsPage extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
+                              key: Key('cloneCustomAgent_${item.id}'),
+                              tooltip: l10n.cloneAndCreateAgentTooltip,
+                              icon: const Icon(
+                                Icons.content_copy_rounded,
+                                size: 19,
+                              ),
+                              onPressed: () => _openEditor(
+                                context,
+                                hostKey: host.hostKey,
+                                initialDraft: item.cloneAsNew(
+                                  suffix: l10n.copySuffixLabel,
+                                ),
+                                isCloning: true,
+                              ),
+                            ),
+                            IconButton(
                               tooltip: l10n.openChatAction,
                               icon: Icon(
                                 Icons.chat_bubble_outline_rounded,
@@ -183,11 +278,15 @@ class CustomAgentsPage extends StatelessWidget {
 class _CustomAgentEditorSheet extends StatefulWidget {
   final String hostKey;
   final CustomAgentConfig? existing;
+  final CustomAgentConfig? initialDraft;
+  final bool isCloning;
   final String defaultCwd;
 
   const _CustomAgentEditorSheet({
     required this.hostKey,
     this.existing,
+    this.initialDraft,
+    this.isCloning = false,
     required this.defaultCwd,
   });
 
@@ -206,14 +305,14 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
   @override
   void initState() {
     super.initState();
-    final e = widget.existing;
-    _title = TextEditingController(text: e?.title ?? '');
-    _command = TextEditingController(text: e?.commandLine ?? '');
-    _cwd = TextEditingController(text: e?.cwd ?? widget.defaultCwd);
+    final seed = widget.existing ?? widget.initialDraft;
+    _title = TextEditingController(text: seed?.title ?? '');
+    _command = TextEditingController(text: seed?.commandLine ?? '');
+    _cwd = TextEditingController(text: seed?.cwd ?? widget.defaultCwd);
     _env = TextEditingController(
-      text: formatEnvVarsBlock(e?.envVars ?? const {}),
+      text: formatEnvVarsBlock(seed?.envVars ?? const {}),
     );
-    _protocol = e?.protocol ?? BackendProtocol.acp;
+    _protocol = seed?.protocol ?? BackendProtocol.acp;
   }
 
   @override
@@ -233,7 +332,7 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
     });
   }
 
-  void _save() {
+  void _submit({required bool connectImmediately}) {
     final cmd = _command.text.trim();
     if (cmd.isEmpty) return;
     final parts = splitCommandLine(cmd);
@@ -249,13 +348,24 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
       cwd: _cwd.text.trim(),
       envVars: parseEnvVarsBlock(_env.text),
     );
-    Navigator.of(context).pop(cfg);
+    Navigator.of(context).pop(
+      CustomAgentEditorResult(
+        config: cfg,
+        connectImmediately: connectImmediately,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final headerTitle = widget.isCloning
+        ? l10n.cloneAndCreateAgentTitle
+        : (widget.existing == null
+              ? l10n.addCustomAgentAction
+              : l10n.editCustomAgentTitle);
+
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottom + 20),
       child: SingleChildScrollView(
@@ -264,9 +374,7 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.existing == null
-                  ? l10n.addCustomAgentAction
-                  : l10n.editCustomAgentTitle,
+              headerTitle,
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -317,11 +425,12 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
               autocorrect: false,
               decoration: InputDecoration(
                 labelText: l10n.commandLineLabel,
-                hintText: 'goose acp',
+                hintText: 'codex exec --json',
               ),
             ),
             const SizedBox(height: 10),
             TextField(
+              key: const Key('customAgentCwd'),
               controller: _cwd,
               autocorrect: false,
               decoration: InputDecoration(
@@ -341,10 +450,26 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            FilledButton(
-              key: const Key('saveCustomAgentButton'),
-              onPressed: _save,
-              child: Text(l10n.saveAction),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const Key('saveCustomAgentButton'),
+                    onPressed: () => _submit(connectImmediately: false),
+                    child: Text(l10n.saveAction),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.icon(
+                    key: const Key('saveAndConnectAgentButton'),
+                    onPressed: () => _submit(connectImmediately: true),
+                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    label: Text(l10n.saveAndConnectAction),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
