@@ -72,7 +72,7 @@ class _EncryptedBackupPageState extends State<EncryptedBackupPage> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'application/octet-stream')],
-          title: 'Agent Chat Encrypted Backup',
+          title: 'AgentLink Encrypted Backup',
         ),
       );
       if (mounted) {

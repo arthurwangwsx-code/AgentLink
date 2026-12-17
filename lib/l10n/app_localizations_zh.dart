@@ -10,7 +10,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'Agent Chat';
+  String get appTitle => 'AgentLink';
 
   @override
   String get chatsTab => '聊天';
@@ -309,7 +309,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEntryDataStorage => '数据与存储';
 
   @override
-  String get settingsEntryAbout => '关于 Agent Chat';
+  String get settingsEntryAbout => '关于 AgentLink';
 
   @override
   String get settingsHostSummaryNone => '尚未配置';

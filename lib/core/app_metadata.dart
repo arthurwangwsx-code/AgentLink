@@ -11,9 +11,9 @@ class ReleaseNoteItem {
 }
 
 class AppMetadata {
-  static const String appName = 'Agent Chat';
-  static const String version = '0.3.0';
-  static const String buildNumber = '3';
+  static const String appName = 'AgentLink';
+  static const String version = '0.3.4';
+  static const String buildNumber = '8';
   static const String fullVersion = 'v$version ($buildNumber)';
 
   // Optional release-time compliance and support slots.

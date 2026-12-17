@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'Agent Chat'**
+  /// **'AgentLink'**
   String get appTitle;
 
   /// No description provided for @chatsTab.
@@ -689,7 +689,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsEntryAbout.
   ///
   /// In en, this message translates to:
-  /// **'About Agent Chat'**
+  /// **'About AgentLink'**
   String get settingsEntryAbout;
 
   /// No description provided for @settingsHostSummaryNone.
@@ -779,7 +779,7 @@ abstract class AppLocalizations {
   /// No description provided for @appearanceDescription.
   ///
   /// In en, this message translates to:
-  /// **'Choose how Agent Chat looks on this device. System mode adapts automatically.'**
+  /// **'Choose how AgentLink looks on this device. System mode adapts automatically.'**
   String get appearanceDescription;
 
   /// No description provided for @languageDescription.

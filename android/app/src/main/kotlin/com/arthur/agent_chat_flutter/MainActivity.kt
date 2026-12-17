@@ -40,7 +40,7 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(messenger, NOTIFY_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "showNotification") {
-                val title = call.argument<String>("title") ?: "Agent Chat"
+                val title = call.argument<String>("title") ?: getString(R.string.app_name)
                 val body = call.argument<String>("body") ?: ""
                 showTurnNotification(title, body)
                 result.success(null)

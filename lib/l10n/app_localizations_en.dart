@@ -10,7 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Agent Chat';
+  String get appTitle => 'AgentLink';
 
   @override
   String get chatsTab => 'Chats';
@@ -324,7 +324,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsEntryDataStorage => 'Data & Storage';
 
   @override
-  String get settingsEntryAbout => 'About Agent Chat';
+  String get settingsEntryAbout => 'About AgentLink';
 
   @override
   String get settingsHostSummaryNone => 'Not configured';
@@ -378,7 +378,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appearanceDescription =>
-      'Choose how Agent Chat looks on this device. System mode adapts automatically.';
+      'Choose how AgentLink looks on this device. System mode adapts automatically.';
 
   @override
   String get languageDescription =>

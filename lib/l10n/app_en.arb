@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "Agent Chat",
+  "appTitle": "AgentLink",
   "chatsTab": "Chats",
   "settingsTitle": "Settings",
   "hostsAndChats": "Hosts & chats",
@@ -113,7 +113,7 @@
   "settingsEntryAppearance": "Appearance",
   "settingsEntryLanguage": "Language",
   "settingsEntryDataStorage": "Data & Storage",
-  "settingsEntryAbout": "About Agent Chat",
+  "settingsEntryAbout": "About AgentLink",
   "settingsHostSummaryNone": "Not configured",
   "settingsAgentsSummaryCount": "{count} discovered",
   "@settingsAgentsSummaryCount": {
@@ -146,7 +146,7 @@
   "themeSystem": "Follow system",
   "themeLight": "Light",
   "themeDark": "Dark",
-  "appearanceDescription": "Choose how Agent Chat looks on this device. System mode adapts automatically.",
+  "appearanceDescription": "Choose how AgentLink looks on this device. System mode adapts automatically.",
   "languageDescription": "Choose the interface language. Changes apply immediately.",
 
   "diagnosticsOverviewSection": "Connection status",

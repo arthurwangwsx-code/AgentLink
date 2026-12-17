@@ -27,7 +27,7 @@ import UserNotifications
     notifyChannel.setMethodCallHandler { call, result in
       if call.method == "showNotification",
          let args = call.arguments as? [String: Any] {
-        let title = (args["title"] as? String) ?? "Agent Chat"
+        let title = (args["title"] as? String) ?? "AgentLink"
         let body = (args["body"] as? String) ?? ""
         let content = UNMutableNotificationContent()
         content.title = title

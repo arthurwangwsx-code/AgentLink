@@ -171,7 +171,7 @@ class _AgentChatAppState extends State<AgentChatApp> {
     return ListenableBuilder(
       listenable: Listenable.merge([_localeController, _themeController]),
       builder: (context, _) => MaterialApp(
-        title: 'Agent Chat',
+        onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
         debugShowCheckedModeBanner: false,
         locale: _localeController.locale,
         themeMode: _themeController.themeMode,

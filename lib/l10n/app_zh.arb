@@ -1,6 +1,6 @@
 {
   "@@locale": "zh",
-  "appTitle": "Agent Chat",
+  "appTitle": "AgentLink",
   "chatsTab": "聊天",
   "settingsTitle": "设置",
   "hostsAndChats": "主机与会话",
@@ -99,7 +99,7 @@
   "settingsEntryAppearance": "外观主题",
   "settingsEntryLanguage": "语言设置",
   "settingsEntryDataStorage": "数据与存储",
-  "settingsEntryAbout": "关于 Agent Chat",
+  "settingsEntryAbout": "关于 AgentLink",
   "settingsHostSummaryNone": "尚未配置",
   "settingsAgentsSummaryCount": "已发现 {count} 个",
   "settingsAgentsSummaryUnverified": "请先验证 SSH 主机",

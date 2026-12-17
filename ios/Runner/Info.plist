@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to the private SSH hosts that you add to Agent Chat.</string>
+	<string>Connect to the private SSH hosts that you add to AgentLink.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Attach selected photos to your agent chat messages.</string>
 	<key>NSCameraUsageDescription</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Agent Chat Flutter</string>
+	<string>AgentLink</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
