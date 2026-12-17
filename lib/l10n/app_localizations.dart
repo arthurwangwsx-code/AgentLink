@@ -104,18 +104,6 @@ abstract class AppLocalizations {
   /// **'AgentLink'**
   String get appTitle;
 
-  /// No description provided for @channelHttpsRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Use an HTTPS API URL without credentials, a query, or a fragment.'**
-  String get channelHttpsRequired;
-
-  /// No description provided for @channelSecureStorageError.
-  ///
-  /// In en, this message translates to:
-  /// **'The API key could not be saved securely. The channel was not added.'**
-  String get channelSecureStorageError;
-
   /// No description provided for @chatsTab.
   ///
   /// In en, this message translates to:
@@ -3439,6 +3427,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy'**
   String get copySuffixLabel;
+
+  /// No description provided for @allHostsFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'All hosts'**
+  String get allHostsFilter;
+
+  /// No description provided for @addNewHostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New host'**
+  String get addNewHostTitle;
+
+  /// No description provided for @editingHostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing: {host}'**
+  String editingHostTitle(String host);
+
+  /// No description provided for @cloningHostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New host (copied)'**
+  String get cloningHostTitle;
+
+  /// No description provided for @saveHostOnlyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save host profile'**
+  String get saveHostOnlyAction;
+
+  /// No description provided for @hostSavedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Host profile saved.'**
+  String get hostSavedNotice;
+
+  /// No description provided for @reuseSameHostCredsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reuse credentials from original host'**
+  String get reuseSameHostCredsTitle;
+
+  /// No description provided for @reuseSameHostCredsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Only applies when address, port, user and fingerprint match.'**
+  String get reuseSameHostCredsDesc;
+
+  /// No description provided for @hostStatusOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get hostStatusOnline;
+
+  /// No description provided for @hostStatusReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting'**
+  String get hostStatusReconnecting;
+
+  /// No description provided for @hostStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get hostStatusError;
+
+  /// No description provided for @hostStatusOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get hostStatusOffline;
+
+  /// No description provided for @currentHostBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get currentHostBadge;
+
+  /// No description provided for @connectedHostsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} connected'**
+  String connectedHostsCount(int count);
+
+  /// No description provided for @autoReconnectingBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting to {host} (attempt {attempt}/{max})…'**
+  String autoReconnectingBanner(String host, int attempt, int max);
+
+  /// No description provided for @autoReconnectFailedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-reconnect failed after {max} attempts: {reason}'**
+  String autoReconnectFailedBanner(int max, String reason);
+
+  /// No description provided for @headerReconnectingLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting ({attempt}/{max}) · {host}'**
+  String headerReconnectingLine(int attempt, int max, String host);
+
+  /// No description provided for @headerReconnectFailedLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect failed · {host}'**
+  String headerReconnectFailedLine(String host);
+
+  /// No description provided for @headerOfflineHostLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · {host}'**
+  String headerOfflineHostLine(String host);
+
+  /// No description provided for @retryReconnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retryReconnectAction;
+
+  /// No description provided for @hostSettingsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Host setup'**
+  String get hostSettingsAction;
+
+  /// No description provided for @channelHttpsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an HTTPS API URL without credentials, a query, or a fragment.'**
+  String get channelHttpsRequired;
+
+  /// No description provided for @channelSecureStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'The API key could not be saved securely. The channel was not added.'**
+  String get channelSecureStorageError;
 }
 
 class _AppLocalizationsDelegate

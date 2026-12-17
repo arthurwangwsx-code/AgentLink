@@ -13,14 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'AgentLink';
 
   @override
-  String get channelHttpsRequired =>
-      'Use an HTTPS API URL without credentials, a query, or a fragment.';
-
-  @override
-  String get channelSecureStorageError =>
-      'The API key could not be saved securely. The channel was not added.';
-
-  @override
   String get chatsTab => 'Chats';
 
   @override
@@ -1805,4 +1797,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get copySuffixLabel => 'Copy';
+
+  @override
+  String get allHostsFilter => 'All hosts';
+
+  @override
+  String get addNewHostTitle => 'New host';
+
+  @override
+  String editingHostTitle(String host) {
+    return 'Editing: $host';
+  }
+
+  @override
+  String get cloningHostTitle => 'New host (copied)';
+
+  @override
+  String get saveHostOnlyAction => 'Save host profile';
+
+  @override
+  String get hostSavedNotice => 'Host profile saved.';
+
+  @override
+  String get reuseSameHostCredsTitle => 'Reuse credentials from original host';
+
+  @override
+  String get reuseSameHostCredsDesc =>
+      'Only applies when address, port, user and fingerprint match.';
+
+  @override
+  String get hostStatusOnline => 'Online';
+
+  @override
+  String get hostStatusReconnecting => 'Reconnecting';
+
+  @override
+  String get hostStatusError => 'Error';
+
+  @override
+  String get hostStatusOffline => 'Offline';
+
+  @override
+  String get currentHostBadge => 'Active';
+
+  @override
+  String connectedHostsCount(int count) {
+    return '$count connected';
+  }
+
+  @override
+  String autoReconnectingBanner(String host, int attempt, int max) {
+    return 'Reconnecting to $host (attempt $attempt/$max)…';
+  }
+
+  @override
+  String autoReconnectFailedBanner(int max, String reason) {
+    return 'Auto-reconnect failed after $max attempts: $reason';
+  }
+
+  @override
+  String headerReconnectingLine(int attempt, int max, String host) {
+    return 'Reconnecting ($attempt/$max) · $host';
+  }
+
+  @override
+  String headerReconnectFailedLine(String host) {
+    return 'Reconnect failed · $host';
+  }
+
+  @override
+  String headerOfflineHostLine(String host) {
+    return 'Offline · $host';
+  }
+
+  @override
+  String get retryReconnectAction => 'Retry';
+
+  @override
+  String get hostSettingsAction => 'Host setup';
+
+  @override
+  String get channelHttpsRequired =>
+      'Use an HTTPS API URL without credentials, a query, or a fragment.';
+
+  @override
+  String get channelSecureStorageError =>
+      'The API key could not be saved securely. The channel was not added.';
 }

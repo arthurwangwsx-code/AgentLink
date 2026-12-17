@@ -13,12 +13,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appTitle => 'AgentLink';
 
   @override
-  String get channelHttpsRequired => '请输入不含凭据、查询或片段的 HTTPS API 地址。';
-
-  @override
-  String get channelSecureStorageError => '无法安全保存 API 密钥，未添加此渠道。';
-
-  @override
   String get chatsTab => '聊天';
 
   @override
@@ -1729,4 +1723,87 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get copySuffixLabel => '副本';
+
+  @override
+  String get allHostsFilter => '全部主机';
+
+  @override
+  String get addNewHostTitle => '新增主机';
+
+  @override
+  String editingHostTitle(String host) {
+    return '编辑主机：$host';
+  }
+
+  @override
+  String get cloningHostTitle => '复制并新建主机';
+
+  @override
+  String get saveHostOnlyAction => '仅保存主机配置';
+
+  @override
+  String get hostSavedNotice => '已保存主机配置。';
+
+  @override
+  String get reuseSameHostCredsTitle => '沿用原主机凭据';
+
+  @override
+  String get reuseSameHostCredsDesc => '仅在地址、端口、用户名与指纹完全一致时生效。';
+
+  @override
+  String get hostStatusOnline => '在线';
+
+  @override
+  String get hostStatusReconnecting => '重连中';
+
+  @override
+  String get hostStatusError => '连接异常';
+
+  @override
+  String get hostStatusOffline => '未连接';
+
+  @override
+  String get currentHostBadge => '当前';
+
+  @override
+  String connectedHostsCount(int count) {
+    return '已连接 $count 台';
+  }
+
+  @override
+  String autoReconnectingBanner(String host, int attempt, int max) {
+    return '正在自动重连 $host（第 $attempt/$max 次）…';
+  }
+
+  @override
+  String autoReconnectFailedBanner(int max, String reason) {
+    return '自动重连失败（已尝试 $max 次）：$reason';
+  }
+
+  @override
+  String headerReconnectingLine(int attempt, int max, String host) {
+    return '自动重连中 ($attempt/$max) · $host';
+  }
+
+  @override
+  String headerReconnectFailedLine(String host) {
+    return '重连失败 · $host';
+  }
+
+  @override
+  String headerOfflineHostLine(String host) {
+    return '未连接 · $host';
+  }
+
+  @override
+  String get retryReconnectAction => '重试';
+
+  @override
+  String get hostSettingsAction => '主机配置';
+
+  @override
+  String get channelHttpsRequired => '请输入不含凭据、查询或片段的 HTTPS API 地址。';
+
+  @override
+  String get channelSecureStorageError => '无法安全保存 API 密钥，未添加此渠道。';
 }
