@@ -1,7 +1,7 @@
 name: agent_chat_flutter
-description: "Private SSH and ACP agent chat for iOS and Android."
+description: "Universal cross-platform agent chat frontend over pluggable transports (SSH) and multi-agent backends."
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.13.2
@@ -9,10 +9,14 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   dartssh2: 4.5.0
   shared_preferences: ^2.5.4
   path_provider: 2.1.5
   flutter_markdown_plus: 1.1.0
+  markdown: any
 
 dev_dependencies:
   flutter_test:
@@ -23,3 +27,4 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true

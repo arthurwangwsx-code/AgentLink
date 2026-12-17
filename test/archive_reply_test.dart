@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:agent_chat_flutter/archive.dart';
+import 'package:agent_chat_flutter/domain/agent_profile.dart';
+import 'package:agent_chat_flutter/domain/chat_models.dart';
 import 'package:agent_chat_flutter/reply_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,28 +16,45 @@ void main() {
       final file = File('${dir.path}/history.json');
       final store = ArchiveStore(file);
       final a = store.write({
-        'version': 1,
+        'version': 2,
         'selected': 'first',
         'chats': {
-          'first': {'draft': '第一条'},
+          'first': {'title': 'First', 'route': 'r1', 'draft': '第一条', 'entries': []},
         },
       });
       final b = store.write({
-        'version': 1,
+        'version': 2,
         'selected': 'second',
         'chats': {
-          'second': {'draft': '第二条'},
+          'second': {'title': 'Second', 'route': 'r2', 'draft': '第二条', 'entries': []},
         },
       });
       await Future.wait([a, b]);
       final restored = await ArchiveStore(file).read();
       expect(restored?['selected'], 'second');
-      expect(restored?['chats'], {
-        'second': {'draft': '第二条'},
-      });
+      expect((restored?['chats'] as Map)['second']['draft'], '第二条');
       expect(await File('${file.path}.tmp').exists(), isFalse);
     },
   );
+
+  test('legacy v1 archive migrates losslessly into v2 conversation models', () async {
+    final dir = await Directory.systemTemp.createTemp('archive-v1');
+    addTearDown(() async => dir.delete(recursive: true));
+    final file = File('${dir.path}/history.json');
+    await file.writeAsString(
+      '{"version":1,"selected":"c1","chats":{"c1":{"title":"Old Chat","route":"[\\"host\\"]","draft":"hello","entries":[{"user":true,"body":"hi"}]}}}',
+    );
+    final raw = await ArchiveStore(file).read();
+    expect(raw, isNotNull);
+    final restored = ConversationRecord.fromJson(
+      'c1',
+      (raw!['chats'] as Map<String, dynamic>)['c1'] as Map<String, dynamic>,
+    );
+    expect(restored.title, 'Old Chat');
+    expect(restored.draft, 'hello');
+    expect(restored.protocol, BackendProtocol.acp);
+    expect(restored.entries.single.body, 'hi');
+  });
 
   test('corrupt or future archive is never overwritten', () async {
     final dir = await Directory.systemTemp.createTemp('archive-qa');
@@ -46,7 +65,7 @@ void main() {
       final store = ArchiveStore(file);
       await expectLater(store.read(), throwsFormatException);
       await expectLater(
-        store.write({'version': 1, 'chats': {}}),
+        store.write({'version': 2, 'chats': {}}),
         throwsStateError,
       );
       expect(await file.readAsString(), existing);
@@ -94,4 +113,18 @@ void main() {
       expect(preview.data, contains('Preview limited'));
     },
   );
+
+  testWidgets('completed Markdown code block renders copy action', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ReplyText('```dart\nvoid main() {}\n```'),
+        ),
+      ),
+    );
+    expect(find.text('dart'), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
+  });
 }

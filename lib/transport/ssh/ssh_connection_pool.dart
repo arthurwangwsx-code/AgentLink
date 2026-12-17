@@ -1,0 +1,392 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dartssh2/dartssh2.dart';
+
+import '../../core/errors.dart';
+import '../../domain/connection_metrics.dart';
+import '../../domain/host_profile.dart';
+import '../chat_transport.dart';
+import 'fingerprint.dart';
+
+/// Minimal client wrapper around `SSHClient` so pool logic is cleanly testable.
+abstract class ManagedSshClient {
+  bool get isClosed;
+  Future<void> get done;
+  Future<TransportChannel> execute(String command, Duration timeout);
+  Future<void> ping(Duration timeout);
+  Future<void> close();
+}
+
+typedef SshClientConnector =
+    Future<ManagedSshClient> Function(
+      HostProfile host,
+      AuthCredential credential,
+      Duration timeout,
+      Duration keepAliveInterval,
+    );
+
+class DartSshChannel implements TransportChannel {
+  final SSHSession _session;
+  bool _stdinClosed = false;
+  bool _closed = false;
+
+  DartSshChannel(this._session);
+
+  @override
+  Stream<Uint8List> get stdout => _session.stdout;
+
+  @override
+  Stream<Uint8List> get stderr => _session.stderr;
+
+  @override
+  Future<void> get done => _session.done;
+
+  @override
+  int? get exitCode => _session.exitCode;
+
+  @override
+  void write(Uint8List data) {
+    if (_closed || _stdinClosed) throw const LinkIssue('closed');
+    _session.write(data);
+  }
+
+  @override
+  Future<void> closeStdin() async {
+    if (_stdinClosed || _closed) return;
+    _stdinClosed = true;
+    try {
+      await _session.stdin.close();
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    try {
+      _session.close();
+    } catch (_) {}
+  }
+}
+
+class _DartSshManagedClient implements ManagedSshClient {
+  final SSHClient _client;
+  _DartSshManagedClient(this._client);
+
+  @override
+  bool get isClosed => _client.isClosed;
+
+  @override
+  Future<void> get done => _client.done;
+
+  @override
+  Future<TransportChannel> execute(String command, Duration timeout) async {
+    final session = await _client.execute(command).timeout(timeout);
+    return DartSshChannel(session);
+  }
+
+  @override
+  Future<void> ping(Duration timeout) async {
+    await _client.ping().timeout(timeout);
+  }
+
+  @override
+  Future<void> close() async {
+    try {
+      _client.close();
+    } catch (_) {}
+  }
+}
+
+Future<ManagedSshClient> defaultDartSshConnector(
+  HostProfile target,
+  AuthCredential credential,
+  Duration timeout,
+  Duration keepAliveInterval,
+) async {
+  SSHSocket socket;
+  try {
+    socket = await SSHSocket.connect(
+      target.host,
+      target.port,
+      timeout: timeout,
+    );
+  } catch (_) {
+    throw const LinkIssue('network');
+  }
+  String? offered;
+  var verified = false;
+  final password = credential.password;
+  final client = SSHClient(
+    socket,
+    username: target.user,
+    keepAliveInterval: keepAliveInterval,
+    handshakeTimeout: timeout,
+    authTimeout: timeout,
+    onVerifyHostKey: (_, bytes) {
+      offered = ascii.decode(bytes, allowInvalid: true);
+      verified = fingerprintMatches(target.fingerprint, offered!);
+      return verified;
+    },
+    onPasswordRequest: () => verified && password != null ? password : null,
+  );
+  unawaited(client.done.then<void>((_) {}, onError: (Object _) {}));
+  try {
+    await client.authenticated.timeout(timeout);
+    if (!verified) throw const LinkIssue('pin');
+    return _DartSshManagedClient(client);
+  } catch (_) {
+    client.close();
+    if (target.fingerprint.isEmpty && offered != null) {
+      throw LinkIssue('unverified', offered);
+    }
+    if (!verified && offered != null) throw const LinkIssue('mismatch');
+    throw LinkIssue(verified ? 'authentication' : 'handshake');
+  }
+}
+
+class _PoolEntry {
+  final HostProfile host;
+  final int credentialStamp;
+  final ManagedSshClient client;
+  LatencySnapshot latency;
+
+  _PoolEntry({
+    required this.host,
+    required this.credentialStamp,
+    required this.client,
+    required this.latency,
+  });
+}
+
+/// Maintains one multiplexed, keep-alive SSH connection per verified host.
+class SshConnectionPool {
+  static const Duration defaultTimeout = Duration(seconds: 12);
+  static const Duration defaultKeepAlive = Duration(seconds: 15);
+  static const List<Duration> retryBackoffs = [
+    Duration(milliseconds: 400),
+    Duration(milliseconds: 1200),
+  ];
+
+  final SshClientConnector _connector;
+  final Duration timeout;
+  final Duration keepAliveInterval;
+  final List<Duration> backoffs;
+
+  final _entries = <String, _PoolEntry>{};
+  final _connecting = <String, Future<_PoolEntry>>{};
+  final _lostController = StreamController<String>.broadcast();
+
+  SshConnectionPool({
+    SshClientConnector? connector,
+    this.timeout = defaultTimeout,
+    this.keepAliveInterval = defaultKeepAlive,
+    this.backoffs = retryBackoffs,
+  }) : _connector = connector ?? defaultDartSshConnector;
+
+  Stream<String> get onConnectionLost => _lostController.stream;
+
+  int get activeConnectionCount => _entries.length;
+
+  LatencySnapshot? latestLatency(HostProfile host) =>
+      _entries[host.hostKey]?.latency;
+
+  Future<void> verifyOnly(HostProfile host) async {
+    final client = await _connector(
+      host,
+      const AuthCredential.none(),
+      timeout,
+      keepAliveInterval,
+    );
+    await client.close();
+  }
+
+  Future<(ManagedSshClient, LatencySnapshot)> acquire(
+    HostProfile host,
+    AuthCredential credential,
+  ) async {
+    final stamp = _credentialStamp(credential);
+    final existing = _entries[host.hostKey];
+    if (existing != null &&
+        existing.host == host &&
+        existing.credentialStamp == stamp &&
+        !existing.client.isClosed) {
+      final reused = LatencySnapshot(
+        rttMs: existing.latency.rttMs,
+        reusedConnection: true,
+        measuredAt: DateTime.now(),
+      );
+      existing.latency = reused;
+      return (existing.client, reused);
+    }
+
+    if (existing != null) {
+      _entries.remove(host.hostKey);
+      unawaited(existing.client.close());
+    }
+
+    final inflight = _connecting[host.hostKey];
+    if (inflight != null) {
+      final entry = await inflight;
+      if (entry.host == host &&
+          entry.credentialStamp == stamp &&
+          !entry.client.isClosed) {
+        return (entry.client, entry.latency);
+      }
+    }
+
+    final future = _connectWithRetry(host, credential, stamp);
+    _connecting[host.hostKey] = future;
+    try {
+      final entry = await future;
+      return (entry.client, entry.latency);
+    } finally {
+      if (identical(_connecting[host.hostKey], future)) {
+        _connecting.remove(host.hostKey);
+      }
+    }
+  }
+
+  Future<TransportChannel> openCommand(
+    HostProfile host,
+    AuthCredential credential,
+    String command,
+  ) async {
+    for (var attempt = 0; attempt <= 1; attempt++) {
+      final (client, snapshot) = await acquire(host, credential);
+      final sw = Stopwatch()..start();
+      try {
+        final channel = await client.execute(command, timeout);
+        sw.stop();
+        final entry = _entries[host.hostKey];
+        if (entry != null && identical(entry.client, client)) {
+          entry.latency = LatencySnapshot(
+            rttMs: sw.elapsedMilliseconds.clamp(1, 60000),
+            reusedConnection: snapshot.reusedConnection,
+            measuredAt: DateTime.now(),
+          );
+        }
+        return channel;
+      } catch (error) {
+        if (attempt == 0 && _isRetryableStage(error)) {
+          await evict(host.hostKey);
+          continue;
+        }
+        if (error is LinkIssue) rethrow;
+        throw const LinkIssue('agent');
+      }
+    }
+    throw const LinkIssue('agent');
+  }
+
+  Future<LatencySnapshot?> ping(HostProfile host) async {
+    final entry = _entries[host.hostKey];
+    if (entry == null || entry.client.isClosed) return null;
+    final sw = Stopwatch()..start();
+    try {
+      await entry.client.ping(const Duration(seconds: 5));
+      sw.stop();
+      final updated = LatencySnapshot(
+        rttMs: sw.elapsedMilliseconds.clamp(1, 60000),
+        reusedConnection: true,
+        measuredAt: DateTime.now(),
+      );
+      entry.latency = updated;
+      return updated;
+    } catch (_) {
+      if (entry.client.isClosed) {
+        await evict(host.hostKey);
+        return null;
+      }
+      return entry.latency;
+    }
+  }
+
+  Future<void> evict(String hostKey) async {
+    final entry = _entries.remove(hostKey);
+    if (entry != null) {
+      await entry.client.close();
+    }
+  }
+
+  Future<void> closeAll() async {
+    final entries = _entries.values.toList();
+    _entries.clear();
+    for (final entry in entries) {
+      await entry.client.close();
+    }
+  }
+
+  Future<void> dispose() async {
+    await closeAll();
+    await _lostController.close();
+  }
+
+  Future<_PoolEntry> _connectWithRetry(
+    HostProfile host,
+    AuthCredential credential,
+    int stamp,
+  ) async {
+    Object? lastError;
+    for (var attempt = 0; attempt <= backoffs.length; attempt++) {
+      final sw = Stopwatch()..start();
+      try {
+        final client = await _connector(
+          host,
+          credential,
+          timeout,
+          keepAliveInterval,
+        );
+        sw.stop();
+        final entry = _PoolEntry(
+          host: host,
+          credentialStamp: stamp,
+          client: client,
+          latency: LatencySnapshot(
+            rttMs: sw.elapsedMilliseconds.clamp(1, 60000),
+            reusedConnection: false,
+            measuredAt: DateTime.now(),
+          ),
+        );
+        _entries[host.hostKey] = entry;
+        unawaited(
+          client.done.then<void>(
+            (_) => _handleUnexpectedDrop(host.hostKey, entry),
+            onError: (Object _) => _handleUnexpectedDrop(host.hostKey, entry),
+          ),
+        );
+        return entry;
+      } catch (error) {
+        lastError = error;
+        if (!_isRetryableStage(error) || attempt == backoffs.length) {
+          rethrow;
+        }
+        await Future<void>.delayed(backoffs[attempt]);
+      }
+    }
+    if (lastError != null) Error.throwWithStackTrace(lastError, StackTrace.current);
+    throw const LinkIssue('network');
+  }
+
+  void _handleUnexpectedDrop(String hostKey, _PoolEntry entry) {
+    final current = _entries[hostKey];
+    if (identical(current, entry)) {
+      _entries.remove(hostKey);
+      if (!_lostController.isClosed) {
+        _lostController.add(hostKey);
+      }
+    }
+  }
+
+  bool _isRetryableStage(Object error) {
+    if (error is LinkIssue) {
+      return error.stage == 'network' || error.stage == 'closed';
+    }
+    return true;
+  }
+
+  int _credentialStamp(AuthCredential credential) =>
+      Object.hash(credential.password, credential.hasSecret);
+}
