@@ -50,7 +50,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
   final _altEndpoints = TextEditingController();
 
   SshAuthMethod _authMethod = SshAuthMethod.password;
-  bool _rememberCredentials = true;
+  bool _rememberCredentials = false;
   bool _showAdvanced = false;
   String _editingProfileId = '';
   bool _isNewHostMode = false;
@@ -142,7 +142,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
       _envVars.clear();
       _altEndpoints.clear();
       _authMethod = SshAuthMethod.password;
-      _rememberCredentials = true;
+      _rememberCredentials = false;
     });
   }
 
@@ -1144,7 +1144,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                   isNewMode: true,
                   clonedFrom: host,
                 );
-                _rememberCredentials = true;
+                _rememberCredentials = false;
               });
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
