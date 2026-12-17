@@ -82,7 +82,11 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     }
   }
 
-  void _applyHostToFields(HostProfile target, {bool clearSecret = true}) {
+  void _applyHostToFields(
+    HostProfile target, {
+    bool clearSecret = true,
+    bool restoreCached = true,
+  }) {
     _label.text = target.label;
     _host.text = target.host;
     _port.text = '${target.port}';
@@ -101,7 +105,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
       _privateKey.clear();
       _passphrase.clear();
       final cached = widget.connection.cachedCredentialFor(target.hostKey);
-      if (cached != null && cached.hasSecret) {
+      if (restoreCached && cached != null && cached.hasSecret) {
         _applyCredential(cached);
       }
     }
@@ -149,6 +153,9 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     if (clearPin) {
       _pin.clear();
       _password.clear();
+      _privateKey.clear();
+      _passphrase.clear();
+      _rememberCredentials = false;
     }
     widget.connection.invalidateSession(clearHost: true);
     setState(() {});
@@ -416,8 +423,9 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                                       host.withLabel(
                                         '${host.displayLabel} (${l10n.copySuffixLabel})',
                                       ),
+                                      restoreCached: false,
                                     );
-                                    _rememberCredentials = true;
+                                    _rememberCredentials = false;
                                   });
                                   ScaffoldMessenger.of(context)
                                     ..hideCurrentSnackBar()
@@ -837,7 +845,9 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           );
                           if (res == null) return;
                           await conn.saveCustomAgent(res.config);
-                          if (res.connectImmediately && context.mounted) {
+                          if (res.connectImmediately &&
+                              context.mounted &&
+                              conn.verifiedHost?.poolKey == verified.poolKey) {
                             final profile = res.config.toAgentProfile(
                               fallbackCwd: verified.defaultCwd.isNotEmpty
                                   ? verified.defaultCwd

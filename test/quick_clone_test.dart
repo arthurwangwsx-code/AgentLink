@@ -84,128 +84,139 @@ void main() {
   });
 
   group('Quick Clone Host & Clone-and-Create Agent UI Flows', () {
-    testWidgets('HostConnectionPage clones saved host config & credentials into form', (
-      tester,
-    ) async {
-      final backend = _MemSecureBackend();
-      final creds = SecureCredentialsStore(backend: backend);
-      await creds.save(host.hostKey, const AuthCredential.password('pw-123'));
+    testWidgets(
+      'HostConnectionPage clones saved host config but not credentials',
+      (tester) async {
+        final backend = _MemSecureBackend();
+        final creds = SecureCredentialsStore(backend: backend);
+        await creds.save(host.hostKey, const AuthCredential.password('pw-123'));
 
-      final conn = ConnectionController(secureCredentials: creds);
-      addTearDown(conn.dispose);
-      await conn.prefs.saveHosts([host]);
-      await conn.loadHosts();
+        final conn = ConnectionController(secureCredentials: creds);
+        addTearDown(conn.dispose);
+        await conn.prefs.saveHosts([host]);
+        await conn.loadHosts();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: HostConnectionPage(
-            connection: conn,
-            chatRunning: false,
-            onOpenAgent: (_) {},
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HostConnectionPage(
+              connection: conn,
+              chatRunning: false,
+              onOpenAgent: (_) {},
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(Key('cloneHost_${host.hostKey}')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('cloneHost_${host.hostKey}')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Mac Mini (副本)'), findsOneWidget);
-      expect(find.textContaining('已复制主机配置到表单'), findsOneWidget);
-    });
+        expect(find.text('Mac Mini (副本)'), findsOneWidget);
+        expect(find.textContaining('已复制主机配置到表单'), findsOneWidget);
+        expect(
+          tester
+              .widgetList<EditableText>(find.byType(EditableText))
+              .any((field) => field.controller.text == 'pw-123'),
+          isFalse,
+        );
+      },
+    );
 
-    testWidgets('AgentsBackendsPage clones discovered Agent and opens immediately via Save & connect', (
-      tester,
-    ) async {
-      final conn = ConnectionController();
-      addTearDown(conn.dispose);
-      conn.verifiedHost = host;
-      conn.candidates.add(codex);
+    testWidgets(
+      'AgentsBackendsPage clones discovered Agent and opens immediately via Save & connect',
+      (tester) async {
+        final conn = ConnectionController();
+        addTearDown(conn.dispose);
+        conn.verifiedHost = host;
+        conn.candidates.add(codex);
 
-      AgentProfile? openedAgent;
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AgentsBackendsPage(
-            connection: conn,
-            chatRunning: false,
-            onOpenAgent: (a) => openedAgent = a,
+        AgentProfile? openedAgent;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: AgentsBackendsPage(
+              connection: conn,
+              chatRunning: false,
+              onOpenAgent: (a) => openedAgent = a,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Tap quick clone button on Codex row.
-      await tester.tap(
-        find.byKey(const Key('cloneAgent_Codex_/usr/local/bin/codex')),
-      );
-      await tester.pumpAndSettle();
+        // Tap quick clone button on Codex row.
+        await tester.tap(
+          find.byKey(const Key('cloneAgent_Codex_/usr/local/bin/codex')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('复制并创建 Agent'), findsOneWidget);
-      expect(find.text('Codex (副本)'), findsOneWidget);
+        expect(find.text('复制并创建 Agent'), findsOneWidget);
+        expect(find.text('Codex (副本)'), findsOneWidget);
 
-      // Update directory and tap Save & connect!
-      await tester.enterText(
-        find.byKey(const Key('customAgentCwd')),
-        '/home/demo/backend',
-      );
-      final saveConnectBtn = find.byKey(const Key('saveAndConnectAgentButton'));
-      await tester.ensureVisible(saveConnectBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(saveConnectBtn);
-      await tester.pumpAndSettle();
+        // Update directory and tap Save & connect!
+        await tester.enterText(
+          find.byKey(const Key('customAgentCwd')),
+          '/home/demo/backend',
+        );
+        final saveConnectBtn = find.byKey(
+          const Key('saveAndConnectAgentButton'),
+        );
+        await tester.ensureVisible(saveConnectBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveConnectBtn);
+        await tester.pumpAndSettle();
 
-      final savedCustom = conn.customAgentsForHost(host.hostKey);
-      expect(savedCustom, hasLength(1));
-      expect(savedCustom.first.title, 'Codex (副本)');
-      expect(savedCustom.first.cwd, '/home/demo/backend');
-      expect(openedAgent?.title, 'Codex (副本)');
-      expect(openedAgent?.cwd, '/home/demo/backend');
-    });
+        final savedCustom = conn.customAgentsForHost(host.hostKey);
+        expect(savedCustom, hasLength(1));
+        expect(savedCustom.first.title, 'Codex (副本)');
+        expect(savedCustom.first.cwd, '/home/demo/backend');
+        expect(openedAgent?.title, 'Codex (副本)');
+        expect(openedAgent?.cwd, '/home/demo/backend');
+      },
+    );
 
-    testWidgets('CustomAgentsPage clones an existing custom Agent into a sibling entry', (
-      tester,
-    ) async {
-      final conn = ConnectionController();
-      addTearDown(conn.dispose);
-      conn.verifiedHost = host;
-      await conn.saveCustomAgent(
-        CustomAgentConfig(
-          id: 'ca_hermes',
-          hostKey: host.hostKey,
-          title: 'Hermes',
-          protocol: BackendProtocol.acp,
-          commandLine: '/usr/local/bin/hermes acp',
-          cwd: '/home/demo/work',
-        ),
-      );
+    testWidgets(
+      'CustomAgentsPage clones an existing custom Agent into a sibling entry',
+      (tester) async {
+        final conn = ConnectionController();
+        addTearDown(conn.dispose);
+        conn.verifiedHost = host;
+        await conn.saveCustomAgent(
+          CustomAgentConfig(
+            id: 'ca_hermes',
+            hostKey: host.hostKey,
+            title: 'Hermes',
+            protocol: BackendProtocol.acp,
+            commandLine: '/usr/local/bin/hermes acp',
+            cwd: '/home/demo/work',
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: CustomAgentsPage(connection: conn, onOpenAgent: (_) {}),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: CustomAgentsPage(connection: conn, onOpenAgent: (_) {}),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('cloneCustomAgent_ca_hermes')));
-      await tester.pumpAndSettle();
-      expect(find.text('Hermes (副本)'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('cloneCustomAgent_ca_hermes')));
+        await tester.pumpAndSettle();
+        expect(find.text('Hermes (副本)'), findsOneWidget);
 
-      final saveBtn = find.byKey(const Key('saveCustomAgentButton'));
-      await tester.ensureVisible(saveBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(saveBtn);
-      await tester.pumpAndSettle();
+        final saveBtn = find.byKey(const Key('saveCustomAgentButton'));
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
 
-      expect(conn.customAgentsForHost(host.hostKey), hasLength(2));
-    });
+        expect(conn.customAgentsForHost(host.hostKey), hasLength(2));
+      },
+    );
   });
 }

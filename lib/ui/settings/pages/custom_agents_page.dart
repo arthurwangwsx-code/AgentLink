@@ -69,7 +69,9 @@ Future<CustomAgentConfig?> cloneAndCreateAgentFromProfile(
   );
   if (res == null) return null;
   await connection.saveCustomAgent(res.config);
-  if (res.connectImmediately && context.mounted) {
+  if (res.connectImmediately &&
+      context.mounted &&
+      connection.verifiedHost?.poolKey == host.poolKey) {
     final profile = res.config.toAgentProfile(
       fallbackCwd: host.defaultCwd.isNotEmpty ? host.defaultCwd : source.cwd,
     );
@@ -97,6 +99,7 @@ class CustomAgentsPage extends StatelessWidget {
     CustomAgentConfig? initialDraft,
     bool isCloning = false,
   }) async {
+    final originalHost = connection.verifiedHost;
     final res = await showCustomAgentEditorSheet(
       context,
       hostKey: hostKey,
@@ -107,7 +110,10 @@ class CustomAgentsPage extends StatelessWidget {
     );
     if (res == null) return;
     await connection.saveCustomAgent(res.config);
-    if (res.connectImmediately && context.mounted) {
+    if (res.connectImmediately &&
+        context.mounted &&
+        originalHost?.hostKey == hostKey &&
+        connection.verifiedHost?.poolKey == originalHost?.poolKey) {
       final host = connection.verifiedHost;
       final profile = res.config.toAgentProfile(
         fallbackCwd: (host != null && host.defaultCwd.isNotEmpty)
@@ -140,8 +146,7 @@ class CustomAgentsPage extends StatelessWidget {
                   key: const Key('addCustomAgentButton'),
                   tooltip: l10n.addCustomAgentAction,
                   icon: const Icon(Icons.add_rounded),
-                  onPressed: () =>
-                      _openEditor(context, hostKey: host.hostKey),
+                  onPressed: () => _openEditor(context, hostKey: host.hostKey),
                 ),
             ],
           ),
@@ -152,9 +157,8 @@ class CustomAgentsPage extends StatelessWidget {
                     child: Text(
                       l10n.settingsAgentsNeedHostHint,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                   ),
                 )
@@ -338,9 +342,7 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
     final parts = splitCommandLine(cmd);
     if (parts.isEmpty) return;
     final cfg = CustomAgentConfig(
-      id:
-          widget.existing?.id ??
-          'ca_${DateTime.now().microsecondsSinceEpoch}',
+      id: widget.existing?.id ?? 'ca_${DateTime.now().microsecondsSinceEpoch}',
       hostKey: widget.hostKey,
       title: _title.text.trim().isEmpty ? parts.first : _title.text.trim(),
       protocol: _protocol,
@@ -375,9 +377,8 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
           children: [
             Text(
               headerTitle,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -416,7 +417,9 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
             TextField(
               key: const Key('customAgentTitle'),
               controller: _title,
-              decoration: InputDecoration(labelText: l10n.agentDisplayNameLabel),
+              decoration: InputDecoration(
+                labelText: l10n.agentDisplayNameLabel,
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
