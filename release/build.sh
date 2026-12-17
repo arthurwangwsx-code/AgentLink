@@ -53,6 +53,8 @@ meta() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
 [[ -z $(find "$app" \( -name embedded.mobileprovision -o -name embedded.provisionprofile \) -print) ]]
 mkdir "$tmp/Payload"
 ditto "$app" "$tmp/Payload/Runner.app"
+# Xcode may leave local DerivedData paths in the unsigned executable's debug map.
+/usr/bin/strip -S -x "$tmp/Payload/Runner.app/Runner"
 ipa="AgentLink-$vb-ios-unsigned.ipa"
 (cd "$tmp" && zip -qry "$ipa" Payload)
 rm -rf -- "$tmp/Payload"
