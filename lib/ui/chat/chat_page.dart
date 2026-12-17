@@ -10,16 +10,19 @@ import '../../l10n/app_localizations.dart';
 import '../../state/chat_controller.dart';
 import '../../state/connection_controller.dart';
 import '../theme/app_theme.dart';
+import 'blocks/artifacts_strip.dart';
 import 'blocks/diff_viewer_page.dart';
 import 'blocks/interactive_cards.dart';
 import 'blocks/question_card.dart';
 import 'blocks/tool_rows.dart';
 import 'composer/composer_bar.dart';
+import 'dock/task_timeline_dock.dart';
 import 'model_effort_sheet.dart';
 import 'reply_text.dart';
 import 'share/local_export_sheet.dart';
 import 'widgets/empty_actions.dart';
 import 'widgets/image_gallery.dart';
+import 'widgets/in_chat_search_bar.dart';
 
 class ChatPage extends StatefulWidget {
   final ConnectionController connection;
@@ -32,6 +35,7 @@ class ChatPage extends StatefulWidget {
   final VoidCallback onConnectOrSetup;
   final VoidCallback? onOpenTerminal;
   final VoidCallback? onOpenFiles;
+  final VoidCallback? onOpenGit;
   final VoidCallback? onOpenInspector;
   final VoidCallback? onOpenHandoff;
   final VoidCallback? onOpenUsage;
@@ -49,6 +53,7 @@ class ChatPage extends StatefulWidget {
     required this.onConnectOrSetup,
     this.onOpenTerminal,
     this.onOpenFiles,
+    this.onOpenGit,
     this.onOpenInspector,
     this.onOpenHandoff,
     this.onOpenUsage,
@@ -61,8 +66,40 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> {
   final _scroll = ScrollController();
+  final _inChatSearch = TextEditingController();
   bool _showScrollToBottom = false;
   bool _userDetachedFromBottom = false;
+  bool _showInChatSearch = false;
+  int _activeMatchPos = 0;
+
+  List<int> _computeSearchMatches(List<ChatMessage> entries, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final out = <int>[];
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].body.toLowerCase().contains(q)) {
+        out.add(i);
+      }
+    }
+    return out;
+  }
+
+  List<TaskStepItem> _extractLatestTaskSteps(ChatController chat) {
+    final planText = chat.pendingPlanReview?.planMarkdown;
+    if (planText != null) {
+      final steps = extractTaskStepsFromMarkdown(planText);
+      if (steps.length >= 2) return steps;
+    }
+    for (var i = chat.entries.length - 1; i >= 0; i--) {
+      final msg = chat.entries[i];
+      if (!msg.isUser && msg.body.isNotEmpty) {
+        final steps = extractTaskStepsFromMarkdown(msg.body);
+        if (steps.length >= 2) return steps;
+        break;
+      }
+    }
+    return const [];
+  }
 
   @override
   void initState() {
@@ -196,6 +233,7 @@ class _ChatPageState extends State<ChatPage> {
   void dispose() {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _inChatSearch.dispose();
     super.dispose();
   }
 
@@ -295,6 +333,28 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ),
         actions: [
+          if (chat.entries.isNotEmpty)
+            IconButton(
+              key: const Key('inChatSearchAction'),
+              icon: const Icon(Icons.search_rounded, size: 20),
+              tooltip: l10n.inChatSearchHint,
+              onPressed: () {
+                setState(() {
+                  _showInChatSearch = !_showInChatSearch;
+                  if (!_showInChatSearch) {
+                    _inChatSearch.clear();
+                    _activeMatchPos = 0;
+                  }
+                });
+              },
+            ),
+          if (conn.isSshVerified && widget.onOpenGit != null)
+            IconButton(
+              key: const Key('openGitAction'),
+              icon: const Icon(Icons.call_split_rounded, size: 20),
+              tooltip: l10n.gitWorkspaceTitle,
+              onPressed: widget.onOpenGit,
+            ),
           if (conn.isSshVerified && widget.onOpenFiles != null)
             IconButton(
               key: const Key('openWorkspaceFilesAction'),
@@ -339,6 +399,95 @@ class _ChatPageState extends State<ChatPage> {
             constraints: const BoxConstraints(maxWidth: 820),
             child: Column(
               children: [
+                if (_showInChatSearch)
+                  Builder(
+                    builder: (context) {
+                      final matches = _computeSearchMatches(
+                        chat.entries,
+                        _inChatSearch.text,
+                      );
+                      final safePos = matches.isEmpty
+                          ? 0
+                          : _activeMatchPos.clamp(0, matches.length - 1);
+                      return InChatSearchBar(
+                        controller: _inChatSearch,
+                        matchCount: matches.length,
+                        activeMatchIndex: safePos,
+                        onChanged: (_) => setState(() => _activeMatchPos = 0),
+                        onPrevious: () {
+                          if (matches.isEmpty) return;
+                          setState(() {
+                            _activeMatchPos =
+                                (safePos - 1 + matches.length) % matches.length;
+                          });
+                        },
+                        onNext: () {
+                          if (matches.isEmpty) return;
+                          setState(() {
+                            _activeMatchPos = (safePos + 1) % matches.length;
+                          });
+                        },
+                        onClose: () => setState(() {
+                          _showInChatSearch = false;
+                          _inChatSearch.clear();
+                          _activeMatchPos = 0;
+                        }),
+                      );
+                    },
+                  ),
+                if (chat.activeTurnInterrupted && !chat.running)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: Material(
+                      color: colors.tertiaryContainer.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.wifi_protected_setup_rounded,
+                              size: 18,
+                              color: colors.onTertiaryContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.autoResumeBannerText,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: colors.onTertiaryContainer,
+                                    ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                chat.clearInterruptedFlag();
+                                if (!conn.isAgentOnline) {
+                                  await chat.connectActiveAgent();
+                                }
+                                if (conn.isAgentOnline) {
+                                  await chat.sendMessage(
+                                    'Please continue from where you stopped.',
+                                    onStreamTick: _autoScrollIfNearBottom,
+                                  );
+                                }
+                              },
+                              child: Text(l10n.continueTurnAction),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                              onPressed: chat.clearInterruptedFlag,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 if (chat.archiveIssue || conn.storageIssue)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -582,6 +731,17 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 if (chat.autoApproveForChat)
                   AutoApproveBanner(onDisable: chat.disableAutoApproveForChat),
+                Builder(
+                  builder: (context) {
+                    final steps = _extractLatestTaskSteps(chat);
+                    if (steps.isEmpty) return const SizedBox.shrink();
+                    return TaskTimelineBar(
+                      steps: steps,
+                      onTap: () =>
+                          showTaskTimelineSheet(context, steps: steps),
+                    );
+                  },
+                ),
                 ComposerBar(
                   controller: widget.inputController,
                   connection: conn,
@@ -896,8 +1056,10 @@ class _MessageRowState extends State<_MessageRow> {
                   onAskFixCode: widget.onAskFixCode,
                 ),
               ),
-            if (!widget.isStreamingLast && message.diffs.isNotEmpty)
+            if (!widget.isStreamingLast && message.diffs.isNotEmpty) ...[
               ChangeCard(diffs: message.diffs),
+              ArtifactsStrip(diffs: message.diffs),
+            ],
             if (!widget.isStreamingLast && message.failed)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

@@ -1232,4 +1232,158 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get askAgentFixPreview => '让 Agent 调整';
+
+  @override
+  String get commandRulesTitle => '命令保护规则与审计';
+
+  @override
+  String get rulesTabLabel => '保护规则';
+
+  @override
+  String get auditLogTabLabel => '审计日志';
+
+  @override
+  String get addCommandRuleAction => '添加命令规则';
+
+  @override
+  String get commandPatternLabel => '正则或关键词匹配';
+
+  @override
+  String get ruleDescriptionLabel => '规则说明（可选）';
+
+  @override
+  String get ruleActionAllow => '放行';
+
+  @override
+  String get ruleActionAsk => '询问';
+
+  @override
+  String get ruleActionDeny => '拒绝';
+
+  @override
+  String get autoAllowReadOnlyTitle => '自动放行安全只读命令';
+
+  @override
+  String get autoAllowReadOnlyDesc =>
+      '自动放行单条只读命令（如 git status、ls、rg、cat 等），加速日常查询。';
+
+  @override
+  String get builtInGuardrailsSection => '内置高危命令硬保护（不可绕过）';
+
+  @override
+  String get customRulesSection => '自定义规则';
+
+  @override
+  String get auditLogEmpty => '暂无工具审批审计记录。';
+
+  @override
+  String get generateEd25519KeyAction => '本机生成 Ed25519 密钥';
+
+  @override
+  String get generatedPublicKeyTitle => '已生成 Ed25519 密钥对';
+
+  @override
+  String get generatedPublicKeyHint => '私钥已自动填入表单。请在目标电脑运行下方命令添加公钥授权：';
+
+  @override
+  String get remoteSessionsTitle => '电脑历史会话接管';
+
+  @override
+  String get noRemoteSessionsFound => '该主机上暂未扫描到近期 Codex 或 Claude Code 会话。';
+
+  @override
+  String get takeOverSessionAction => '接管续聊';
+
+  @override
+  String get taskTimelineTitle => '任务进度';
+
+  @override
+  String get inChatSearchHint => '在当前对话中查找…';
+
+  @override
+  String get gitWorkspaceTitle => '工作区 Git';
+
+  @override
+  String get notAGitRepository => '当前工作区目录不是 Git 仓库。';
+
+  @override
+  String get askAgentReviewCommit => '审查并提交';
+
+  @override
+  String get workingTreeClean => '工作区干净，暂无未提交改动。';
+
+  @override
+  String get subagentsTitle => '子代理';
+
+  @override
+  String get noSubagentsActive => '当前对话未派生子代理。';
+
+  @override
+  String get agentInventoryTitle => 'MCP、技能与 CLI 版本';
+
+  @override
+  String get cliVersionsSection => '已检测 CLI 版本';
+
+  @override
+  String get mcpServersSection => 'MCP 服务器';
+
+  @override
+  String get skillsAndCommandsSection => '技能与工作流指令';
+
+  @override
+  String get noneDetectedLabel => '未检测到';
+
+  @override
+  String get encryptedBackupTitle => '加密备份与跨设备迁移';
+
+  @override
+  String get encryptedBackupDesc =>
+      '使用 PBKDF2 + AES-256-GCM 导出或恢复主机与对话归档（.acfbak），不含明文密钥。';
+
+  @override
+  String get backupPassphraseLabel => '备份口令（至少 6 位）';
+
+  @override
+  String get backupPassphraseMinHint => '请输入至少 6 位备份口令。';
+
+  @override
+  String get exportEncryptedAction => '导出加密备份';
+
+  @override
+  String get importEncryptedAction => '导入恢复';
+
+  @override
+  String get backupExportSuccess => '加密备份已生成并可分享保存。';
+
+  @override
+  String backupImportSuccess(int count) {
+    return '已成功从加密备份恢复 $count 条对话。';
+  }
+
+  @override
+  String get backupImportFailed => '解密或校验失败，请确认口令和备份文件。';
+
+  @override
+  String get modelChannelsTitle => '模型渠道与直连网关';
+
+  @override
+  String get addModelChannelAction => '添加渠道';
+
+  @override
+  String get noModelChannelsYet => '暂未配置免 SSH 直连的 HTTP/WS 模型渠道。';
+
+  @override
+  String get channelNameLabel => '渠道名称';
+
+  @override
+  String get fetchModelsAction => '拉取模型列表';
+
+  @override
+  String get channelModelsCsvLabel => '模型 ID（英文逗号分隔）';
+
+  @override
+  String get autoResumeBannerText => '上一轮因断线中断，是否直接续接继续执行？';
+
+  @override
+  String get alternateEndpointsHint => '备用地址（可选，每行 host:port，如局域网/Tailscale）';
 }

@@ -15,6 +15,7 @@ class ConversationInspector extends StatelessWidget {
   final ChatController chat;
   final VoidCallback? onOpenTerminal;
   final VoidCallback? onOpenFiles;
+  final VoidCallback? onOpenGit;
   final VoidCallback? onOpenExport;
   final VoidCallback? onOpenHandoff;
   final VoidCallback? onOpenUsage;
@@ -26,6 +27,7 @@ class ConversationInspector extends StatelessWidget {
     required this.chat,
     this.onOpenTerminal,
     this.onOpenFiles,
+    this.onOpenGit,
     this.onOpenExport,
     this.onOpenHandoff,
     this.onOpenUsage,
@@ -204,12 +206,22 @@ class ConversationInspector extends StatelessWidget {
                     ),
                     if (onOpenExport != null ||
                         onOpenHandoff != null ||
-                        onOpenUsage != null) ...[
+                        onOpenUsage != null ||
+                        onOpenGit != null) ...[
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          if (onOpenGit != null)
+                            OutlinedButton.icon(
+                              onPressed: onOpenGit,
+                              icon: const Icon(
+                                Icons.call_split_rounded,
+                                size: 17,
+                              ),
+                              label: Text(l10n.gitWorkspaceTitle),
+                            ),
                           if (onOpenHandoff != null)
                             OutlinedButton.icon(
                               onPressed: onOpenHandoff,

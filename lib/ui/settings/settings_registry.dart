@@ -13,6 +13,8 @@ import '../theme/app_theme.dart';
 import 'pages/about_page.dart';
 import 'pages/agents_backends_page.dart';
 import 'pages/appearance_page.dart';
+import 'pages/backup_and_channels_page.dart';
+import 'pages/command_rules_page.dart';
 import 'pages/data_storage_page.dart';
 import 'pages/host_connection_page.dart';
 import 'pages/language_page.dart';
@@ -25,12 +27,15 @@ enum SettingsRouteId {
   home,
   hostConnection,
   agentsBackends,
+  modelChannels,
   permissionPolicy,
+  commandRules,
   networkDiagnostics,
   appearance,
   language,
   shortcutsNotifications,
   dataStorage,
+  encryptedBackup,
   about,
 }
 
@@ -176,6 +181,22 @@ class SettingsRegistry {
             ),
           ),
           SettingsEntrySpec(
+            id: 'commandRules',
+            routeId: SettingsRouteId.commandRules,
+            icon: Icons.gpp_good_outlined,
+            titleBuilder: (l10n) => l10n.commandRulesTitle,
+            pageBuilder: (_, deps, {initialHost}) =>
+                CommandRulesPage(engine: deps.chat.commandPolicy),
+          ),
+          SettingsEntrySpec(
+            id: 'modelChannels',
+            routeId: SettingsRouteId.modelChannels,
+            icon: Icons.cloud_outlined,
+            titleBuilder: (l10n) => l10n.modelChannelsTitle,
+            pageBuilder: (_, deps, {initialHost}) =>
+                ModelChannelsPage(connection: deps.connection),
+          ),
+          SettingsEntrySpec(
             id: 'diagnostics',
             routeId: SettingsRouteId.networkDiagnostics,
             icon: Icons.speed_rounded,
@@ -251,6 +272,16 @@ class SettingsRegistry {
               localeController: deps.localeController,
               themeController: deps.themeController,
               onClearedHistory: deps.onClearedHistory,
+            ),
+          ),
+          SettingsEntrySpec(
+            id: 'encryptedBackup',
+            routeId: SettingsRouteId.encryptedBackup,
+            icon: Icons.enhanced_encryption_outlined,
+            titleBuilder: (l10n) => l10n.encryptedBackupTitle,
+            pageBuilder: (_, deps, {initialHost}) => EncryptedBackupPage(
+              connection: deps.connection,
+              chat: deps.chat,
             ),
           ),
         ],

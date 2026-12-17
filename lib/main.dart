@@ -9,6 +9,7 @@ import 'l10n/app_localizations.dart';
 import 'state/chat_controller.dart';
 import 'state/connection_controller.dart';
 import 'state/locale_controller.dart';
+import 'state/network_monitor.dart';
 import 'state/permission_policy_controller.dart';
 import 'state/terminal_controller.dart';
 import 'state/theme_controller.dart';
@@ -20,7 +21,9 @@ import 'ui/chat/share/local_export_sheet.dart';
 import 'ui/chat/widgets/agent_handoff_sheet.dart';
 import 'ui/chat/widgets/usage_sheet.dart';
 import 'ui/drawer/chat_drawer.dart';
+import 'ui/git/git_workspace_page.dart';
 import 'ui/remote/network_details_sheet.dart';
+import 'ui/remote/remote_sessions_page.dart';
 import 'ui/settings/settings_registry.dart';
 import 'ui/settings/settings_router.dart';
 import 'ui/shell/adaptive_layout.dart';
@@ -61,6 +64,7 @@ class _AgentChatAppState extends State<AgentChatApp> {
   late final WorkspaceController _workspaceController;
   late final WorkspaceTerminalController _terminalController;
   late final ChatController _chatController;
+  late final NetworkMonitor _networkMonitor;
   late final bool _ownsLocale;
   late final bool _ownsTheme;
   late final bool _ownsConnection;
@@ -90,6 +94,11 @@ class _AgentChatAppState extends State<AgentChatApp> {
     _chatController =
         widget.chatController ??
         ChatController(connection: _connectionController);
+    _networkMonitor = NetworkMonitor(
+      onNetworkTransition: () => unawaited(
+        _connectionController.handleAppResumed(),
+      ),
+    )..start();
 
     _chatController.onTurnCompleted = (conv, summary) {
       unawaited(
@@ -115,10 +124,12 @@ class _AgentChatAppState extends State<AgentChatApp> {
     unawaited(_workstationPrefs.load());
     unawaited(_workspaceController.load());
     unawaited(_connectionController.permissionPolicy.load());
+    unawaited(_chatController.commandPolicy.load());
   }
 
   @override
   void dispose() {
+    _networkMonitor.dispose();
     if (_ownsChat) _chatController.dispose();
     _terminalController.dispose();
     _workspaceController.dispose();
@@ -314,6 +325,35 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     );
   }
 
+  void _openGitWorkspace() {
+    final cwd = _activeCwd();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GitWorkspacePage(
+          connection: widget.connection,
+          cwd: cwd,
+          onSendPromptToChat: (prompt) {
+            _input.text = prompt;
+            _input.selection = TextSelection.collapsed(
+              offset: _input.text.length,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openRemoteSessions() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RemoteSessionsPage(
+          connection: widget.connection,
+          chat: widget.chat,
+        ),
+      ),
+    );
+  }
+
   void _openHandoff() {
     final conv = widget.chat.activeConversation;
     final host = widget.connection.verifiedHost;
@@ -371,6 +411,12 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
               ? () {
                   Navigator.pop(ctx);
                   _openTerminal();
+                }
+              : null,
+          onOpenGit: widget.connection.isSshVerified
+              ? () {
+                  Navigator.pop(ctx);
+                  _openGitWorkspace();
                 }
               : null,
           onOpenHandoff: widget.connection.isSshVerified &&
@@ -473,6 +519,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     ),
     onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
     onOpenWorkspaces: _openWorkspaces,
+    onOpenRemoteSessions: _openRemoteSessions,
     onAddNewHost: () => _openSettings(route: SettingsRouteId.hostConnection),
   );
 
@@ -509,6 +556,7 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
           onNewChat: _handleNewChat,
           onConnectOrSetup: _handleConnectOrSetup,
           onOpenFiles: _openWorkspaceFiles,
+          onOpenGit: _openGitWorkspace,
           onOpenTerminal: _openTerminal,
           onOpenInspector: () => _openInspector(plan),
           onOpenHandoff: _openHandoff,
@@ -551,6 +599,9 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
                           : null,
                       onOpenTerminal: widget.connection.isSshVerified
                           ? _openTerminal
+                          : null,
+                      onOpenGit: widget.connection.isSshVerified
+                          ? _openGitWorkspace
                           : null,
                       onOpenHandoff: widget.connection.isSshVerified &&
                               widget.chat.activeConversation != null

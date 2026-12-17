@@ -20,6 +20,7 @@ class ChatDrawer extends StatefulWidget {
   final ValueChanged<HostProfile> onSelectHost;
   final VoidCallback onOpenSettings;
   final VoidCallback? onOpenWorkspaces;
+  final VoidCallback? onOpenRemoteSessions;
   final VoidCallback? onAddNewHost;
 
   const ChatDrawer({
@@ -32,6 +33,7 @@ class ChatDrawer extends StatefulWidget {
     required this.onSelectHost,
     required this.onOpenSettings,
     this.onOpenWorkspaces,
+    this.onOpenRemoteSessions,
     this.onAddNewHost,
   });
 
@@ -510,8 +512,14 @@ class _ChatDrawerState extends State<ChatDrawer> {
                       selected: item.id == widget.chat.activeId,
                       multiSelect: _multiSelect,
                       checked: _selectedIds.contains(item.id),
+                      isRunning: widget.chat.isConversationRunning(item.id),
+                      hasPendingApproval: widget.chat.hasPendingApproval(
+                        item.id,
+                      ),
+                      hasUnread: widget.chat.hasUnreadReply(item.id),
                       protocolLabel: protocolDisplayName(l10n, item.protocol),
-                      subtitle: item.cwd ?? item.hostKey ?? l10n.viewLocalConversation,
+                      subtitle:
+                          item.cwd ?? item.hostKey ?? l10n.viewLocalConversation,
                       deleteTooltip: l10n.deleteLocalChatTooltip,
                       onTap: () {
                         if (_multiSelect) {
@@ -631,6 +639,19 @@ class _ChatDrawerState extends State<ChatDrawer> {
                     icon: const Icon(Icons.folder_outlined, size: 18),
                   ),
                 ],
+                if (widget.connection.isSshVerified &&
+                    widget.onOpenRemoteSessions != null) ...[
+                  const SizedBox(width: 6),
+                  IconButton.filledTonal(
+                    key: const Key('drawerRemoteSessionsButton'),
+                    tooltip: l10n.remoteSessionsTitle,
+                    onPressed: () {
+                      widget.onClose();
+                      widget.onOpenRemoteSessions!();
+                    },
+                    icon: const Icon(Icons.devices_other_rounded, size: 18),
+                  ),
+                ],
               ],
             ),
           ),
@@ -702,6 +723,9 @@ class _ConversationTile extends StatelessWidget {
   final bool selected;
   final bool multiSelect;
   final bool checked;
+  final bool isRunning;
+  final bool hasPendingApproval;
+  final bool hasUnread;
   final String protocolLabel;
   final String subtitle;
   final String deleteTooltip;
@@ -714,6 +738,9 @@ class _ConversationTile extends StatelessWidget {
     required this.selected,
     required this.multiSelect,
     required this.checked,
+    required this.isRunning,
+    required this.hasPendingApproval,
+    required this.hasUnread,
     required this.protocolLabel,
     required this.subtitle,
     required this.deleteTooltip,
@@ -732,14 +759,40 @@ class _ConversationTile extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: multiSelect
           ? Checkbox(value: checked, onChanged: (_) => onTap())
-          : Icon(
-              record.isPinned
-                  ? Icons.push_pin_rounded
-                  : _iconForProtocol(record.protocol),
-              size: 18,
-              color: selected || record.isPinned
-                  ? colors.primary
-                  : colors.onSurfaceVariant,
+          : isRunning
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  record.isPinned
+                      ? Icons.push_pin_rounded
+                      : _iconForProtocol(record.protocol),
+                  size: 18,
+                  color: selected || record.isPinned
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                ),
+                if (hasPendingApproval || hasUnread)
+                  Positioned(
+                    right: -3,
+                    top: -3,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: hasPendingApproval
+                            ? Colors.amber.shade700
+                            : colors.primary,
+                      ),
+                    ),
+                  ),
+              ],
             ),
       title: Text(
         record.title,

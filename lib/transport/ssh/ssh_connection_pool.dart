@@ -8,6 +8,7 @@ import '../../core/errors.dart';
 import '../../domain/connection_metrics.dart';
 import '../../domain/host_profile.dart';
 import '../chat_transport.dart';
+import 'endpoint_racer.dart';
 import 'fingerprint.dart';
 
 /// Minimal client wrapper around `SSHClient` so pool logic is cleanly testable.
@@ -138,11 +139,8 @@ Future<ManagedSshClient> defaultDartSshConnector(
 ) async {
   SSHSocket socket;
   try {
-    socket = await SSHSocket.connect(
-      target.host,
-      target.port,
-      timeout: timeout,
-    );
+    final raced = await EndpointRacer.raceSshSockets(target, timeout);
+    socket = raced.connection;
   } catch (_) {
     throw const LinkIssue('network');
   }

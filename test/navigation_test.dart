@@ -68,7 +68,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('settingsEntry_language')));
+    final langEntry = find.byKey(const Key('settingsEntry_language'));
+    await tester.scrollUntilVisible(langEntry, 200);
+    await tester.ensureVisible(langEntry);
+    await tester.pumpAndSettle();
+    await tester.tap(langEntry);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('langOption_zh')));
     await tester.pumpAndSettle();

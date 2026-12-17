@@ -12,7 +12,9 @@ import '../domain/attachment_models.dart';
 import '../domain/chat_models.dart';
 import '../domain/host_profile.dart';
 import '../storage/archive_store.dart';
+import 'command_policy_engine.dart';
 import 'connection_controller.dart';
+import 'session_runtime_manager.dart';
 
 class ArchiveStats {
   final int conversationCount;
@@ -48,6 +50,8 @@ class ChatController extends ChangeNotifier {
   static const int maxAttachmentsPerMessage = 9;
 
   final ConnectionController connection;
+  final CommandPolicyEngine commandPolicy;
+  final SessionRuntimeManager runtimes = SessionRuntimeManager();
   final Map<String, ConversationRecord> conversations = {};
   final List<ChatFolder> folders = [];
 
@@ -83,8 +87,33 @@ class ChatController extends ChangeNotifier {
   bool _disposed = false;
   StreamSubscription<AgentStreamEvent>? _sessionEventsSub;
 
-  ChatController({required this.connection, ArchiveStore? archiveStore})
-    : _archive = archiveStore;
+  ChatController({
+    required this.connection,
+    ArchiveStore? archiveStore,
+    CommandPolicyEngine? commandPolicy,
+  }) : _archive = archiveStore,
+       commandPolicy = commandPolicy ?? CommandPolicyEngine();
+
+  bool isConversationRunning(String id) =>
+      (running && id == activeId) || runtimes.isRunning(id);
+
+  bool hasUnreadReply(String id) => runtimes.hasUnread(id);
+
+  bool hasPendingApproval(String id) =>
+      (pendingPermission != null && id == activeId) ||
+      runtimes.hasPendingApproval(id);
+
+  bool get activeTurnInterrupted =>
+      activeId.isNotEmpty && runtimes.isInterrupted(activeId);
+
+  void clearInterruptedFlag() {
+    if (activeId.isEmpty) return;
+    final rt = runtimes.existing(activeId);
+    if (rt != null && rt.interruptedByDisconnect) {
+      rt.interruptedByDisconnect = false;
+      notifyListeners();
+    }
+  }
 
   ConversationRecord? get activeConversation => conversations[activeId];
 
@@ -556,6 +585,7 @@ class ChatController extends ChangeNotifier {
     }
     _resetTransientTurnUi();
     activeId = id;
+    runtimes.markRead(id);
     connection.clearSelectedAgent();
     persistNow();
     notifyListeners();
@@ -639,6 +669,15 @@ class ChatController extends ChangeNotifier {
     if (decision == PermissionDecision.allowForChat) {
       autoApproveForChat = true;
     }
+    unawaited(
+      commandPolicy.recordAudit(
+        command: req.commandOrPath.isNotEmpty ? req.commandOrPath : req.title,
+        decision: decision == PermissionDecision.deny
+            ? CommandRuleAction.deny
+            : CommandRuleAction.allow,
+        source: 'user',
+      ),
+    );
     notifyListeners();
     await connection.activeSession?.respondPermission(req.requestId, decision);
   }
@@ -821,14 +860,36 @@ class ChatController extends ChangeNotifier {
           _notify();
         }
       case PermissionRequestEvent(:final request):
-        if (connection.permissionPolicy.isStrictDeny) {
+        final cmd = request.commandOrPath.isNotEmpty
+            ? request.commandOrPath
+            : request.title;
+        final eval = commandPolicy.evaluate(
+          cmd,
+          strictDeny: connection.permissionPolicy.isStrictDeny,
+          chatAutoApprove: autoApproveForChat,
+        );
+        if (eval.action == CommandRuleAction.deny) {
+          unawaited(
+            commandPolicy.recordAudit(
+              command: cmd,
+              decision: CommandRuleAction.deny,
+              source: eval.source,
+            ),
+          );
           unawaited(
             connection.activeSession?.respondPermission(
               request.requestId,
               PermissionDecision.deny,
             ),
           );
-        } else if (autoApproveForChat) {
+        } else if (eval.action == CommandRuleAction.allow) {
+          unawaited(
+            commandPolicy.recordAudit(
+              command: cmd,
+              decision: CommandRuleAction.allow,
+              source: eval.source,
+            ),
+          );
           unawaited(
             connection.activeSession?.respondPermission(
               request.requestId,
@@ -1121,6 +1182,7 @@ class ChatController extends ChangeNotifier {
     } catch (_) {
       failed = true;
       answer.failed = true;
+      runtimes.runtimeFor(conversation.id).interruptedByDisconnect = true;
       if (!_disposed) connection.markUnconfirmedDisconnect();
     } finally {
       sw.stop();
@@ -1133,6 +1195,11 @@ class ChatController extends ChangeNotifier {
       pendingPermission = null;
       pendingQuestion = null;
       running = false;
+      final rt = runtimes.runtimeFor(conversation.id);
+      rt.running = false;
+      if (!failed && activeId != conversation.id) {
+        rt.hasUnreadReply = true;
+      }
       conversation.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
       _notify();
       if (!_disposed) {
@@ -1206,6 +1273,7 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    runtimes.disposeAll();
     unawaited(_sessionEventsSub?.cancel());
     _flushTimer?.cancel();
     _draftTimer?.cancel();

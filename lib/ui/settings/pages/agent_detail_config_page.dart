@@ -9,6 +9,7 @@ import '../../chat/model_effort_sheet.dart';
 import '../../theme/app_theme.dart';
 import '../settings_router.dart';
 import 'agent_instruction_file_page.dart';
+import 'agent_inventory_page.dart';
 
 /// Per-Agent configuration detail page (aligned with dsh-Go's
 /// agent_settings_page.dart): status/executable, "Chat now" CTA, default model
@@ -229,6 +230,21 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => AgentInstructionFilePage(
+                        connection: widget.connection,
+                        workspaceCwd: agent.cwd,
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const Key('openAgentInventory'),
+                  leading: const Icon(Icons.hub_outlined),
+                  title: Text(l10n.agentInventoryTitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AgentInventoryPage(
                         connection: widget.connection,
                         workspaceCwd: agent.cwd,
                       ),

@@ -85,7 +85,11 @@ void main() {
     await tester.tap(find.byKey(const Key('settingsHeaderAction')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settingsEntry_appearance')));
+    final appearanceEntry = find.byKey(const Key('settingsEntry_appearance'));
+    await tester.scrollUntilVisible(appearanceEntry, 200);
+    await tester.ensureVisible(appearanceEntry);
+    await tester.pumpAndSettle();
+    await tester.tap(appearanceEntry);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('themeOption_dark')));
     await tester.pumpAndSettle();

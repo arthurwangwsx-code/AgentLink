@@ -9,6 +9,7 @@ import '../../../domain/agent_profile.dart';
 import '../../../domain/host_profile.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/connection_controller.dart';
+import '../../../transport/ssh/key_generator.dart';
 import '../../theme/app_theme.dart';
 import '../settings_router.dart';
 import '../settings_widgets.dart';
@@ -45,6 +46,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
   final _defaultCwd = TextEditingController();
   final _extraPath = TextEditingController();
   final _envVars = TextEditingController();
+  final _altEndpoints = TextEditingController();
 
   SshAuthMethod _authMethod = SshAuthMethod.password;
   bool _rememberCredentials = false;
@@ -86,6 +88,9 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     _defaultCwd.text = target.defaultCwd;
     _extraPath.text = target.extraPath;
     _envVars.text = formatEnvVarsBlock(target.envVars);
+    _altEndpoints.text = target.alternateEndpoints
+        .map((e) => '${e.host}:${e.port}')
+        .join('\n');
     if (clearSecret) {
       _password.clear();
       _privateKey.clear();
@@ -95,6 +100,22 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
         _applyCredential(cached);
       }
     }
+  }
+
+  List<HostEndpoint> _parseAltEndpoints() {
+    final out = <HostEndpoint>[];
+    for (final line in _altEndpoints.text.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      final colon = trimmed.lastIndexOf(':');
+      final epHost = colon > 0 ? trimmed.substring(0, colon).trim() : trimmed;
+      final epPort = colon > 0
+          ? (int.tryParse(trimmed.substring(colon + 1).trim()) ?? 22)
+          : 22;
+      final ep = HostEndpoint(host: epHost, port: epPort, label: 'Alt');
+      if (ep.isValid) out.add(ep);
+    }
+    return out;
   }
 
   HostProfile get _target => HostProfile(
@@ -109,6 +130,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     _defaultCwd.text.trim(),
     _extraPath.text.trim(),
     parseEnvVarsBlock(_envVars.text),
+    _parseAltEndpoints(),
   );
 
   AuthCredential get _credential => _authMethod == SshAuthMethod.privateKey
@@ -137,6 +159,57 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
         setState(() => _privateKey.text = pem);
       }
     } catch (_) {}
+  }
+
+  Future<void> _generateEd25519Key() async {
+    final l10n = AppLocalizations.of(context);
+    final pair = await SshKeyGenerator.generateEd25519();
+    if (!mounted) return;
+    setState(() {
+      _privateKey.text = pair.privateKeyOpenSshPem;
+      _passphrase.clear();
+      _rememberCredentials = true;
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.generatedPublicKeyTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.generatedPublicKeyHint),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  dialog,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: SelectableText(
+                pair.installOneLiner,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: pair.installOneLiner));
+              Navigator.pop(dialog);
+            },
+            child: Text(l10n.copyCode),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.doneAction),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _confirmForgetHost(HostProfile target) async {
@@ -252,6 +325,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
       _defaultCwd,
       _extraPath,
       _envVars,
+      _altEndpoints,
     ]) {
       c.dispose();
     }
@@ -485,7 +559,9 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
                               OutlinedButton.icon(
                                 key: const Key('importPrivateKeyButton'),
@@ -497,6 +573,14 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                                   size: 18,
                                 ),
                                 label: Text(l10n.importKeyFileAction),
+                              ),
+                              OutlinedButton.icon(
+                                key: const Key('generateEd25519KeyButton'),
+                                onPressed: widget.chatRunning
+                                    ? null
+                                    : _generateEd25519Key,
+                                icon: const Icon(Icons.key_rounded, size: 18),
+                                label: Text(l10n.generateEd25519KeyAction),
                               ),
                             ],
                           ),
@@ -557,6 +641,21 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             decoration: InputDecoration(
                               labelText: l10n.envVarsLabel,
                               hintText: 'NODE_ENV=development',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _altEndpoints,
+                            minLines: 2,
+                            maxLines: 4,
+                            autocorrect: false,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: l10n.alternateEndpointsHint,
+                              hintText: '192.168.1.10:22\n192.0.2.214:22',
                             ),
                           ),
                           const SizedBox(height: 8),

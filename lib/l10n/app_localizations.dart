@@ -2467,6 +2467,306 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask Agent to adjust'**
   String get askAgentFixPreview;
+
+  /// No description provided for @commandRulesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Command guardrails & audit'**
+  String get commandRulesTitle;
+
+  /// No description provided for @rulesTabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get rulesTabLabel;
+
+  /// No description provided for @auditLogTabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Audit log'**
+  String get auditLogTabLabel;
+
+  /// No description provided for @addCommandRuleAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add command rule'**
+  String get addCommandRuleAction;
+
+  /// No description provided for @commandPatternLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Regex or keyword pattern'**
+  String get commandPatternLabel;
+
+  /// No description provided for @ruleDescriptionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Description (optional)'**
+  String get ruleDescriptionLabel;
+
+  /// No description provided for @ruleActionAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get ruleActionAllow;
+
+  /// No description provided for @ruleActionAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask'**
+  String get ruleActionAsk;
+
+  /// No description provided for @ruleActionDeny.
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get ruleActionDeny;
+
+  /// No description provided for @autoAllowReadOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-allow safe read-only commands'**
+  String get autoAllowReadOnlyTitle;
+
+  /// No description provided for @autoAllowReadOnlyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically allow single read-only commands like git status, ls, rg, and cat.'**
+  String get autoAllowReadOnlyDesc;
+
+  /// No description provided for @builtInGuardrailsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Mandatory destructive guardrails'**
+  String get builtInGuardrailsSection;
+
+  /// No description provided for @customRulesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom rules'**
+  String get customRulesSection;
+
+  /// No description provided for @auditLogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No tool permission decisions recorded yet.'**
+  String get auditLogEmpty;
+
+  /// No description provided for @generateEd25519KeyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate Ed25519 key'**
+  String get generateEd25519KeyAction;
+
+  /// No description provided for @generatedPublicKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ed25519 key generated'**
+  String get generatedPublicKeyTitle;
+
+  /// No description provided for @generatedPublicKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key filled into form. Run this command on your computer to authorize the public key:'**
+  String get generatedPublicKeyHint;
+
+  /// No description provided for @remoteSessionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote desktop sessions'**
+  String get remoteSessionsTitle;
+
+  /// No description provided for @noRemoteSessionsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent Codex or Claude Code sessions found on this host.'**
+  String get noRemoteSessionsFound;
+
+  /// No description provided for @takeOverSessionAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Take over'**
+  String get takeOverSessionAction;
+
+  /// No description provided for @taskTimelineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Task progress'**
+  String get taskTimelineTitle;
+
+  /// No description provided for @inChatSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Find in conversation…'**
+  String get inChatSearchHint;
+
+  /// No description provided for @gitWorkspaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace Git'**
+  String get gitWorkspaceTitle;
+
+  /// No description provided for @notAGitRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Current workspace directory is not a Git repository.'**
+  String get notAGitRepository;
+
+  /// No description provided for @askAgentReviewCommit.
+  ///
+  /// In en, this message translates to:
+  /// **'Review & commit'**
+  String get askAgentReviewCommit;
+
+  /// No description provided for @workingTreeClean.
+  ///
+  /// In en, this message translates to:
+  /// **'Working tree clean — no modified files.'**
+  String get workingTreeClean;
+
+  /// No description provided for @subagentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subagents'**
+  String get subagentsTitle;
+
+  /// No description provided for @noSubagentsActive.
+  ///
+  /// In en, this message translates to:
+  /// **'No subagents spawned in this conversation.'**
+  String get noSubagentsActive;
+
+  /// No description provided for @agentInventoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP, skills & CLI versions'**
+  String get agentInventoryTitle;
+
+  /// No description provided for @cliVersionsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected CLI versions'**
+  String get cliVersionsSection;
+
+  /// No description provided for @mcpServersSection.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers'**
+  String get mcpServersSection;
+
+  /// No description provided for @skillsAndCommandsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills & workflow commands'**
+  String get skillsAndCommandsSection;
+
+  /// No description provided for @noneDetectedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'None detected'**
+  String get noneDetectedLabel;
+
+  /// No description provided for @encryptedBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup & migration'**
+  String get encryptedBackupTitle;
+
+  /// No description provided for @encryptedBackupDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Export or restore hosts and conversations using PBKDF2 + AES-256-GCM (.acfbak). Plaintext secrets stay out of backups.'**
+  String get encryptedBackupDesc;
+
+  /// No description provided for @backupPassphraseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup passphrase (min 6 chars)'**
+  String get backupPassphraseLabel;
+
+  /// No description provided for @backupPassphraseMinHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a passphrase of at least 6 characters.'**
+  String get backupPassphraseMinHint;
+
+  /// No description provided for @exportEncryptedAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export backup'**
+  String get exportEncryptedAction;
+
+  /// No description provided for @importEncryptedAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import backup'**
+  String get importEncryptedAction;
+
+  /// No description provided for @backupExportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup ready to share.'**
+  String get backupExportSuccess;
+
+  /// No description provided for @backupImportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored {count} conversation(s) from encrypted backup.'**
+  String backupImportSuccess(int count);
+
+  /// No description provided for @backupImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to decrypt or verify backup. Check passphrase and file.'**
+  String get backupImportFailed;
+
+  /// No description provided for @modelChannelsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model channels & gateways'**
+  String get modelChannelsTitle;
+
+  /// No description provided for @addModelChannelAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add channel'**
+  String get addModelChannelAction;
+
+  /// No description provided for @noModelChannelsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No direct HTTP/WS model channels configured yet.'**
+  String get noModelChannelsYet;
+
+  /// No description provided for @channelNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel name'**
+  String get channelNameLabel;
+
+  /// No description provided for @fetchModelsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch models'**
+  String get fetchModelsAction;
+
+  /// No description provided for @channelModelsCsvLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model IDs (comma separated)'**
+  String get channelModelsCsvLabel;
+
+  /// No description provided for @autoResumeBannerText.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn was interrupted by disconnect. Continue from where it stopped?'**
+  String get autoResumeBannerText;
+
+  /// No description provided for @alternateEndpointsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternate endpoints (optional, host:port per line, e.g. LAN/Tailscale)'**
+  String get alternateEndpointsHint;
 }
 
 class _AppLocalizationsDelegate

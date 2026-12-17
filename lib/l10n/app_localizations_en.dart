@@ -1284,4 +1284,166 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askAgentFixPreview => 'Ask Agent to adjust';
+
+  @override
+  String get commandRulesTitle => 'Command guardrails & audit';
+
+  @override
+  String get rulesTabLabel => 'Rules';
+
+  @override
+  String get auditLogTabLabel => 'Audit log';
+
+  @override
+  String get addCommandRuleAction => 'Add command rule';
+
+  @override
+  String get commandPatternLabel => 'Regex or keyword pattern';
+
+  @override
+  String get ruleDescriptionLabel => 'Description (optional)';
+
+  @override
+  String get ruleActionAllow => 'Allow';
+
+  @override
+  String get ruleActionAsk => 'Ask';
+
+  @override
+  String get ruleActionDeny => 'Deny';
+
+  @override
+  String get autoAllowReadOnlyTitle => 'Auto-allow safe read-only commands';
+
+  @override
+  String get autoAllowReadOnlyDesc =>
+      'Automatically allow single read-only commands like git status, ls, rg, and cat.';
+
+  @override
+  String get builtInGuardrailsSection => 'Mandatory destructive guardrails';
+
+  @override
+  String get customRulesSection => 'Custom rules';
+
+  @override
+  String get auditLogEmpty => 'No tool permission decisions recorded yet.';
+
+  @override
+  String get generateEd25519KeyAction => 'Generate Ed25519 key';
+
+  @override
+  String get generatedPublicKeyTitle => 'Ed25519 key generated';
+
+  @override
+  String get generatedPublicKeyHint =>
+      'Private key filled into form. Run this command on your computer to authorize the public key:';
+
+  @override
+  String get remoteSessionsTitle => 'Remote desktop sessions';
+
+  @override
+  String get noRemoteSessionsFound =>
+      'No recent Codex or Claude Code sessions found on this host.';
+
+  @override
+  String get takeOverSessionAction => 'Take over';
+
+  @override
+  String get taskTimelineTitle => 'Task progress';
+
+  @override
+  String get inChatSearchHint => 'Find in conversation…';
+
+  @override
+  String get gitWorkspaceTitle => 'Workspace Git';
+
+  @override
+  String get notAGitRepository =>
+      'Current workspace directory is not a Git repository.';
+
+  @override
+  String get askAgentReviewCommit => 'Review & commit';
+
+  @override
+  String get workingTreeClean => 'Working tree clean — no modified files.';
+
+  @override
+  String get subagentsTitle => 'Subagents';
+
+  @override
+  String get noSubagentsActive => 'No subagents spawned in this conversation.';
+
+  @override
+  String get agentInventoryTitle => 'MCP, skills & CLI versions';
+
+  @override
+  String get cliVersionsSection => 'Detected CLI versions';
+
+  @override
+  String get mcpServersSection => 'MCP servers';
+
+  @override
+  String get skillsAndCommandsSection => 'Skills & workflow commands';
+
+  @override
+  String get noneDetectedLabel => 'None detected';
+
+  @override
+  String get encryptedBackupTitle => 'Encrypted backup & migration';
+
+  @override
+  String get encryptedBackupDesc =>
+      'Export or restore hosts and conversations using PBKDF2 + AES-256-GCM (.acfbak). Plaintext secrets stay out of backups.';
+
+  @override
+  String get backupPassphraseLabel => 'Backup passphrase (min 6 chars)';
+
+  @override
+  String get backupPassphraseMinHint =>
+      'Please enter a passphrase of at least 6 characters.';
+
+  @override
+  String get exportEncryptedAction => 'Export backup';
+
+  @override
+  String get importEncryptedAction => 'Import backup';
+
+  @override
+  String get backupExportSuccess => 'Encrypted backup ready to share.';
+
+  @override
+  String backupImportSuccess(int count) {
+    return 'Restored $count conversation(s) from encrypted backup.';
+  }
+
+  @override
+  String get backupImportFailed =>
+      'Failed to decrypt or verify backup. Check passphrase and file.';
+
+  @override
+  String get modelChannelsTitle => 'Model channels & gateways';
+
+  @override
+  String get addModelChannelAction => 'Add channel';
+
+  @override
+  String get noModelChannelsYet =>
+      'No direct HTTP/WS model channels configured yet.';
+
+  @override
+  String get channelNameLabel => 'Channel name';
+
+  @override
+  String get fetchModelsAction => 'Fetch models';
+
+  @override
+  String get channelModelsCsvLabel => 'Model IDs (comma separated)';
+
+  @override
+  String get autoResumeBannerText =>
+      'Turn was interrupted by disconnect. Continue from where it stopped?';
+
+  @override
+  String get alternateEndpointsHint =>
+      'Alternate endpoints (optional, host:port per line, e.g. LAN/Tailscale)';
 }

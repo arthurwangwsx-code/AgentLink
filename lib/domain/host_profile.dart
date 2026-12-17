@@ -27,6 +27,47 @@ enum SshAuthMethod {
   }
 }
 
+class HostEndpoint {
+  final String host;
+  final int port;
+  final String label;
+
+  const HostEndpoint({
+    required this.host,
+    this.port = 22,
+    this.label = '',
+  });
+
+  bool get isValid =>
+      RegExp(r'^[a-zA-Z0-9_.:-]{1,253}$').hasMatch(host) &&
+      port > 0 &&
+      port <= 65535;
+
+  String get displayLabel => label.trim().isNotEmpty ? label.trim() : '$host:$port';
+
+  Map<String, dynamic> toJson() => {
+    'host': host,
+    'port': port,
+    if (label.isNotEmpty) 'label': label,
+  };
+
+  factory HostEndpoint.fromJson(Map<String, dynamic> json) => HostEndpoint(
+    host: json['host'] as String? ?? '',
+    port: (json['port'] as num?)?.toInt() ?? 22,
+    label: json['label'] as String? ?? '',
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is HostEndpoint &&
+      other.host == host &&
+      other.port == port &&
+      other.label == label;
+
+  @override
+  int get hashCode => Object.hash(host, port, label);
+}
+
 class HostProfile {
   final String host;
   final int port;
@@ -39,6 +80,8 @@ class HostProfile {
   final String defaultCwd;
   final String extraPath;
   final Map<String, String> envVars;
+  final List<HostEndpoint> alternateEndpoints;
+  final String? jumpHostKey;
 
   const HostProfile(
     this.host,
@@ -52,7 +95,14 @@ class HostProfile {
     this.defaultCwd = '',
     this.extraPath = '',
     this.envVars = const {},
+    this.alternateEndpoints = const [],
+    this.jumpHostKey,
   ]);
+
+  List<HostEndpoint> get allEndpoints => [
+    HostEndpoint(host: host, port: port, label: 'Primary'),
+    ...alternateEndpoints.where((e) => e.isValid),
+  ];
 
   String get hostKey => '$host:$port/$user';
 
@@ -78,6 +128,9 @@ class HostProfile {
     String? defaultCwd,
     String? extraPath,
     Map<String, String>? envVars,
+    List<HostEndpoint>? alternateEndpoints,
+    String? jumpHostKey,
+    bool clearJumpHost = false,
   }) => HostProfile(
     host ?? this.host,
     port ?? this.port,
@@ -90,6 +143,8 @@ class HostProfile {
     defaultCwd ?? this.defaultCwd,
     extraPath ?? this.extraPath,
     envVars ?? this.envVars,
+    alternateEndpoints ?? this.alternateEndpoints,
+    clearJumpHost ? null : (jumpHostKey ?? this.jumpHostKey),
   );
 
   HostProfile pinned(String value) => copyWith(fingerprint: value);
@@ -108,6 +163,10 @@ class HostProfile {
     if (defaultCwd.isNotEmpty) 'defaultCwd': defaultCwd,
     if (extraPath.isNotEmpty) 'extraPath': extraPath,
     if (envVars.isNotEmpty) 'envVars': envVars,
+    if (alternateEndpoints.isNotEmpty)
+      'alternateEndpoints': alternateEndpoints.map((e) => e.toJson()).toList(),
+    if (jumpHostKey != null && jumpHostKey!.isNotEmpty)
+      'jumpHostKey': jumpHostKey!,
   };
 
   factory HostProfile.fromJson(Map<String, dynamic> json) {
@@ -119,6 +178,11 @@ class HostProfile {
         if (k.isNotEmpty) parsedEnv[k] = entry.value.toString();
       }
     }
+    final rawAlt = (json['alternateEndpoints'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(HostEndpoint.fromJson)
+        .where((e) => e.isValid)
+        .toList();
     return HostProfile(
       json['host'] as String,
       json['port'] as int,
@@ -131,6 +195,8 @@ class HostProfile {
       json['defaultCwd'] as String? ?? '',
       json['extraPath'] as String? ?? '',
       parsedEnv,
+      rawAlt,
+      json['jumpHostKey'] as String?,
     );
   }
 
@@ -147,11 +213,16 @@ class HostProfile {
         other.rememberCredentials != rememberCredentials ||
         other.defaultCwd != defaultCwd ||
         other.extraPath != extraPath ||
-        other.envVars.length != envVars.length) {
+        other.jumpHostKey != jumpHostKey ||
+        other.envVars.length != envVars.length ||
+        other.alternateEndpoints.length != alternateEndpoints.length) {
       return false;
     }
     for (final e in envVars.entries) {
       if (other.envVars[e.key] != e.value) return false;
+    }
+    for (var i = 0; i < alternateEndpoints.length; i++) {
+      if (other.alternateEndpoints[i] != alternateEndpoints[i]) return false;
     }
     return true;
   }
@@ -168,7 +239,9 @@ class HostProfile {
     rememberCredentials,
     defaultCwd,
     extraPath,
+    jumpHostKey,
     Object.hashAll(envVars.entries.map((e) => Object.hash(e.key, e.value))),
+    Object.hashAll(alternateEndpoints),
   );
 }
 
