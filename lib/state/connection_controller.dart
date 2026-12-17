@@ -71,6 +71,7 @@ class ConnectionController extends ChangeNotifier {
   BackendDefaults currentDefaults = const BackendDefaults();
   AuthCredential _activeCredential = const AuthCredential.none();
   final Map<String, AuthCredential> _hostCredentials = {};
+  final Set<String> _storedCredentialKeys = {};
 
   List<LinkProgressStep> linkProgress = const [];
   bool autoReconnectLastHost = true;
@@ -130,7 +131,7 @@ class ConnectionController extends ChangeNotifier {
       _hostCredentials[hostKey];
 
   bool hasSavedCredentialFor(String hostKey) =>
-      _hostCredentials[hostKey]?.hasSecret ?? false;
+      _storedCredentialKeys.contains(hostKey);
 
   bool get isAgentOnline => activeSession != null && !activeSession!.isClosed;
 
@@ -174,13 +175,13 @@ class ConnectionController extends ChangeNotifier {
       backendConfigs
         ..clear()
         ..addAll(configs);
+      _storedCredentialKeys.clear();
       for (final host in savedHosts.values) {
+        if (!host.rememberCredentials) continue;
         final stored = await secureCredentials.read(host.hostKey);
         if (stored != null && stored.hasSecret) {
           _hostCredentials[host.hostKey] = stored;
-          if (!host.rememberCredentials) {
-            savedHosts[host.hostKey] = host.copyWith(rememberCredentials: true);
-          }
+          _storedCredentialKeys.add(host.hostKey);
         }
       }
       notifyListeners();
@@ -208,9 +209,7 @@ class ConnectionController extends ChangeNotifier {
       if (candidate != null &&
           candidate.rememberCredentials &&
           candidate.fingerprint.isNotEmpty) {
-        final c =
-            _hostCredentials[preferredKey] ??
-            await secureCredentials.read(candidate.hostKey);
+        final c = await secureCredentials.read(candidate.hostKey);
         if (c != null && c.hasSecret) {
           target = candidate;
           cred = c;
@@ -218,19 +217,18 @@ class ConnectionController extends ChangeNotifier {
       }
     }
 
-    // 2. Fall back to any saved host that has a pinned fingerprint & saved credential.
-    if (target == null || cred == null) {
-      for (final candidate in savedHosts.values) {
-        if (!candidate.rememberCredentials || candidate.fingerprint.isEmpty) {
-          continue;
-        }
-        final c =
-            _hostCredentials[candidate.hostKey] ??
-            await secureCredentials.read(candidate.hostKey);
+    // Legacy profiles without a last host may restore only when unambiguous.
+    // A failed or unavailable preferred host never silently selects another.
+    if ((target == null || cred == null) && preferredKey == null) {
+      final eligible = savedHosts.values.where(
+        (h) => h.rememberCredentials && h.fingerprint.isNotEmpty,
+      );
+      if (eligible.length == 1) {
+        final candidate = eligible.single;
+        final c = await secureCredentials.read(candidate.hostKey);
         if (c != null && c.hasSecret) {
           target = candidate;
           cred = c;
-          break;
         }
       }
     }
@@ -240,11 +238,12 @@ class ConnectionController extends ChangeNotifier {
   }
 
   /// Resolves the best Agent to auto-connect after cold-start SSH discovery:
-  /// active conversation match -> last used Agent -> first discovered candidate.
+  /// exact active conversation match, or the exact last selected Agent.
   AgentProfile? resolveBestAutoConnectAgent({
     String? preferredProtocolWire,
     String? preferredExecutable,
     String? preferredCwd,
+    List<String>? preferredArgs,
   }) {
     if (candidates.isEmpty) return null;
     if (preferredExecutable != null && preferredExecutable.isNotEmpty) {
@@ -253,11 +252,10 @@ class ConnectionController extends ChangeNotifier {
             c.executable == preferredExecutable &&
             (preferredProtocolWire == null ||
                 c.protocol.wireName == preferredProtocolWire) &&
-            (preferredCwd == null || preferredCwd.isEmpty || c.cwd == preferredCwd),
+            (preferredCwd == null || c.cwd == preferredCwd) &&
+            (preferredArgs == null || listEquals(c.args, preferredArgs)),
       );
-      if (exact.isNotEmpty) return exact.first;
-      final byExe = candidates.where((c) => c.executable == preferredExecutable);
-      if (byExe.isNotEmpty) return byExe.first;
+      return exact.length == 1 ? exact.single : null;
     }
 
     final host = verifiedHost;
@@ -266,15 +264,14 @@ class ConnectionController extends ChangeNotifier {
       final hintExe = hint['executable'] ?? '';
       final hintProto = hint['protocol'] ?? '';
       final matched = candidates.where(
-        (c) => c.executable == hintExe && c.protocol.wireName == hintProto,
+        (c) =>
+            c.executable == hintExe &&
+            c.protocol.wireName == hintProto &&
+            c.cwd == hint['cwd'],
       );
-      if (matched.isNotEmpty) return matched.first;
-      final byProto = candidates.where(
-        (c) => c.protocol.wireName == hintProto,
-      );
-      if (byProto.isNotEmpty) return byProto.first;
+      if (matched.length == 1) return matched.single;
     }
-    return candidates.first;
+    return null;
   }
 
   void setPasswordInMemory(String value) {
@@ -432,11 +429,16 @@ class ConnectionController extends ChangeNotifier {
       notifyListeners();
 
       try {
+        _storedCredentialKeys.remove(target.hostKey);
         await prefs.saveHosts(savedHosts.values);
         await prefs.saveLastHostKey(target.hostKey);
         if (target.rememberCredentials) {
           final ok = await secureCredentials.save(target.hostKey, credential);
-          if (!ok) storageIssue = true;
+          if (ok) {
+            _storedCredentialKeys.add(target.hostKey);
+          } else {
+            storageIssue = true;
+          }
         } else {
           await secureCredentials.delete(target.hostKey);
         }
@@ -522,9 +524,11 @@ class ConnectionController extends ChangeNotifier {
     if (verifiedHost != null && verifiedHost!.hostKey == config.hostKey) {
       final discoveredOnly = candidates
           .where(
-            (c) => !customAgentsForHost(
-              config.hostKey,
-            ).any((custom) => custom.toAgentProfile().executable == c.executable && custom.title == c.title),
+            (c) => !customAgentsForHost(config.hostKey).any(
+              (custom) =>
+                  custom.toAgentProfile().executable == c.executable &&
+                  custom.title == c.title,
+            ),
           )
           .toList();
       _rebuildCandidates(verifiedHost!, discoveredOnly);
@@ -665,7 +669,9 @@ class ConnectionController extends ChangeNotifier {
     final bid = currentBackendId;
     if (host == null || bid == null) return;
     final cached = await capabilitiesCache.load(host.hostKey, bid);
-    if (_disposed || verifiedHost?.hostKey != host.hostKey || currentBackendId != bid) {
+    if (_disposed ||
+        verifiedHost?.hostKey != host.hostKey ||
+        currentBackendId != bid) {
       return;
     }
     if (cached != null) {
@@ -1036,6 +1042,7 @@ class ConnectionController extends ChangeNotifier {
     final id = target.hostKey;
     savedHosts.remove(id);
     _hostCredentials.remove(id);
+    _storedCredentialKeys.remove(id);
     await secureCredentials.delete(id);
     if (verifiedHost?.hostKey == id) {
       invalidateSession(clearHost: true, disconnectPool: true);

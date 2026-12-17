@@ -113,9 +113,8 @@ class _AgentChatAppState extends State<AgentChatApp> {
           feel: _feelService,
         );
     _networkMonitor = NetworkMonitor(
-      onNetworkTransition: () => unawaited(
-        _connectionController.handleAppResumed(),
-      ),
+      onNetworkTransition: () =>
+          unawaited(_connectionController.handleAppResumed()),
     )..start();
 
     _chatController.onTurnCompleted = (conv, summary) {
@@ -273,10 +272,15 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     final host = widget.connection.verifiedHost;
     if (host == null) return;
     final activeConv = widget.chat.activeConversation;
+    if (activeConv != null &&
+        (activeConv.hostKey != host.hostKey || activeConv.executable == null)) {
+      return;
+    }
     final agent = widget.connection.resolveBestAutoConnectAgent(
       preferredProtocolWire: activeConv?.protocol.wireName,
       preferredExecutable: activeConv?.executable,
       preferredCwd: activeConv?.cwd,
+      preferredArgs: activeConv?.args,
     );
     if (agent == null) return;
     if (activeConv == null) {
@@ -346,8 +350,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     final current = _input.text;
     final spacer =
         current.isNotEmpty && !current.endsWith(' ') && !current.endsWith('\n')
-            ? ' '
-            : '';
+        ? ' '
+        : '';
     _input.text = '$current$spacer$token';
     _input.selection = TextSelection.collapsed(offset: _input.text.length);
   }
@@ -530,7 +534,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
                   _openGitWorkspace();
                 }
               : null,
-          onOpenHandoff: widget.connection.isSshVerified &&
+          onOpenHandoff:
+              widget.connection.isSshVerified &&
                   widget.chat.activeConversation != null
               ? () {
                   Navigator.pop(ctx);
@@ -625,10 +630,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
     onClose: onClose,
     onNewChat: _handleNewChat,
     onSelectConversation: _handleSelectConversation,
-    onSelectHost: (host) => _openSettings(
-      route: SettingsRouteId.hostConnection,
-      initialHost: host,
-    ),
+    onSelectHost: (host) =>
+        _openSettings(route: SettingsRouteId.hostConnection, initialHost: host),
     onOpenSettings: () => _openSettings(route: SettingsRouteId.home),
     onOpenWorkspaces: _openWorkspaces,
     onOpenRemoteSessions: _openRemoteSessions,
@@ -727,7 +730,8 @@ class _ChatHomeState extends State<ChatHome> with WidgetsBindingObserver {
                       onOpenGit: widget.connection.isSshVerified
                           ? _openGitWorkspace
                           : null,
-                      onOpenHandoff: widget.connection.isSshVerified &&
+                      onOpenHandoff:
+                          widget.connection.isSshVerified &&
                               widget.chat.activeConversation != null
                           ? _openHandoff
                           : null,

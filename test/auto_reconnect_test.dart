@@ -168,20 +168,13 @@ void main() {
     SshAuthMethod.password,
     true,
   );
-  const codex = AgentProfile(
-    'Codex',
-    '/usr/local/bin/codex',
-    '/work',
-    ['exec', '--json'],
-    BackendProtocol.codexJsonl,
-  );
-  const claude = AgentProfile(
-    'Claude Code',
-    '/usr/local/bin/claude',
-    '/work',
-    ['-p'],
-    BackendProtocol.claudeStreamJson,
-  );
+  const codex = AgentProfile('Codex', '/usr/local/bin/codex', '/work', [
+    'exec',
+    '--json',
+  ], BackendProtocol.codexJsonl);
+  const claude = AgentProfile('Claude Code', '/usr/local/bin/claude', '/work', [
+    '-p',
+  ], BackendProtocol.claudeStreamJson);
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -237,6 +230,24 @@ void main() {
       // Restores previously selected Claude Code (not first candidate Codex).
       final restoredAgent = conn2.resolveBestAutoConnectAgent();
       expect(restoredAgent?.executable, claude.executable);
+      expect(
+        conn2.resolveBestAutoConnectAgent(
+          preferredExecutable: claude.executable,
+          preferredProtocolWire: claude.protocol.wireName,
+          preferredCwd: '/other-workspace',
+          preferredArgs: claude.args,
+        ),
+        isNull,
+      );
+      expect(
+        conn2.resolveBestAutoConnectAgent(
+          preferredExecutable: claude.executable,
+          preferredProtocolWire: claude.protocol.wireName,
+          preferredCwd: claude.cwd,
+          preferredArgs: const ['different-args'],
+        ),
+        isNull,
+      );
       conn2.selectAgent(restoredAgent!);
       chat2.openForAgent(conn2.verifiedHost!, restoredAgent);
       final agentOnline = await chat2.connectActiveAgent();
@@ -245,69 +256,80 @@ void main() {
       expect(claudeAdapter2.openCount, 1);
     });
 
-    test('Private key + passphrase persists and auto-reconnects after restart', () async {
-      final pair = await SshKeyGenerator.generateEd25519(comment: 'auto@test');
-      final keyHost = host.copyWith(
-        authMethod: SshAuthMethod.privateKey,
-        rememberCredentials: true,
-      );
-      final secureBackend = _InMemorySecureBackend();
-      final transport1 = _FakeTransport();
+    test(
+      'Private key + passphrase persists and auto-reconnects after restart',
+      () async {
+        final pair = await SshKeyGenerator.generateEd25519(
+          comment: 'auto@test',
+        );
+        final keyHost = host.copyWith(
+          authMethod: SshAuthMethod.privateKey,
+          rememberCredentials: true,
+        );
+        final secureBackend = _InMemorySecureBackend();
+        final transport1 = _FakeTransport();
 
-      final conn1 = ConnectionController(
-        transports: _reg(transport1),
-        discovery: _FakeDiscovery([codex]),
-        secureCredentials: SecureCredentialsStore(backend: secureBackend),
-      );
-      addTearDown(conn1.dispose);
+        final conn1 = ConnectionController(
+          transports: _reg(transport1),
+          discovery: _FakeDiscovery([codex]),
+          secureCredentials: SecureCredentialsStore(backend: secureBackend),
+        );
+        addTearDown(conn1.dispose);
 
-      final ok1 = await conn1.testAndDiscoverWithCredential(
-        keyHost,
-        AuthCredential.privateKey(
-          pair.privateKeyOpenSshPem,
-          passphrase: 'key-pass-123',
-        ),
-      );
-      expect(ok1, isTrue);
+        final ok1 = await conn1.testAndDiscoverWithCredential(
+          keyHost,
+          AuthCredential.privateKey(
+            pair.privateKeyOpenSshPem,
+            passphrase: 'key-pass-123',
+          ),
+        );
+        expect(ok1, isTrue);
 
-      final transport2 = _FakeTransport();
-      final conn2 = ConnectionController(
-        transports: _reg(transport2),
-        discovery: _FakeDiscovery([codex]),
-        secureCredentials: SecureCredentialsStore(backend: secureBackend),
-      );
-      addTearDown(conn2.dispose);
+        final transport2 = _FakeTransport();
+        final conn2 = ConnectionController(
+          transports: _reg(transport2),
+          discovery: _FakeDiscovery([codex]),
+          secureCredentials: SecureCredentialsStore(backend: secureBackend),
+        );
+        addTearDown(conn2.dispose);
 
-      await conn2.loadHosts();
-      final ok2 = await conn2.tryAutoReconnectLastHost();
-      expect(ok2, isTrue);
-      expect(transport2.connectCalls, hasLength(1));
-      final usedCred = transport2.connectCalls.first.$2;
-      expect(usedCred.method, SshAuthMethod.privateKey);
-      expect(usedCred.privateKeyPem, pair.privateKeyOpenSshPem);
-      expect(usedCred.passphrase, 'key-pass-123');
-    });
+        await conn2.loadHosts();
+        final ok2 = await conn2.tryAutoReconnectLastHost();
+        expect(ok2, isTrue);
+        expect(transport2.connectCalls, hasLength(1));
+        final usedCred = transport2.connectCalls.first.$2;
+        expect(usedCred.method, SshAuthMethod.privateKey);
+        expect(usedCred.privateKeyPem, pair.privateKeyOpenSshPem);
+        expect(usedCred.passphrase, 'key-pass-123');
+      },
+    );
 
-    test('Falls back to saved host with credentials when lastHostKey is missing', () async {
-      final secureBackend = _InMemorySecureBackend();
-      final credsStore = SecureCredentialsStore(backend: secureBackend);
-      await credsStore.save(host.hostKey, const AuthCredential.password('fallback-pw'));
+    test(
+      'Falls back to saved host with credentials when lastHostKey is missing',
+      () async {
+        final secureBackend = _InMemorySecureBackend();
+        final credsStore = SecureCredentialsStore(backend: secureBackend);
+        await credsStore.save(
+          host.hostKey,
+          const AuthCredential.password('fallback-pw'),
+        );
 
-      final transport = _FakeTransport();
-      final conn = ConnectionController(
-        transports: _reg(transport),
-        discovery: _FakeDiscovery([codex]),
-        secureCredentials: credsStore,
-      );
-      addTearDown(conn.dispose);
-      await conn.prefs.saveHosts([host]);
+        final transport = _FakeTransport();
+        final conn = ConnectionController(
+          transports: _reg(transport),
+          discovery: _FakeDiscovery([codex]),
+          secureCredentials: credsStore,
+        );
+        addTearDown(conn.dispose);
+        await conn.prefs.saveHosts([host]);
 
-      await conn.loadHosts();
-      expect(conn.lastHostKey, isNull);
-      final ok = await conn.tryAutoReconnectLastHost();
-      expect(ok, isTrue);
-      expect(conn.verifiedHost?.hostKey, host.hostKey);
-    });
+        await conn.loadHosts();
+        expect(conn.lastHostKey, isNull);
+        final ok = await conn.tryAutoReconnectLastHost();
+        expect(ok, isTrue);
+        expect(conn.verifiedHost?.hostKey, host.hostKey);
+      },
+    );
 
     test('Respects explicit opt-out (rememberCredentials: false)', () async {
       final secureBackend = _InMemorySecureBackend();
@@ -343,87 +365,124 @@ void main() {
       expect(transport2.connectCalls, isEmpty);
     });
 
-    test('Never auto-reconnects an unpinned host lacking SHA256 fingerprint', () async {
-      final secureBackend = _InMemorySecureBackend();
-      final credsStore = SecureCredentialsStore(backend: secureBackend);
-      final unpinned = host.pinned('');
-      await credsStore.save(unpinned.hostKey, const AuthCredential.password('pw'));
+    test(
+      'Never auto-reconnects an unpinned host lacking SHA256 fingerprint',
+      () async {
+        final secureBackend = _InMemorySecureBackend();
+        final credsStore = SecureCredentialsStore(backend: secureBackend);
+        final unpinned = host.pinned('');
+        await credsStore.save(
+          unpinned.hostKey,
+          const AuthCredential.password('pw'),
+        );
 
-      final transport = _FakeTransport();
-      final conn = ConnectionController(
-        transports: _reg(transport),
-        discovery: _FakeDiscovery([codex]),
-        secureCredentials: credsStore,
-      );
-      addTearDown(conn.dispose);
-      await conn.prefs.saveHosts([unpinned]);
-      await conn.prefs.saveLastHostKey(unpinned.hostKey);
-      await conn.loadHosts();
+        final transport = _FakeTransport();
+        final conn = ConnectionController(
+          transports: _reg(transport),
+          discovery: _FakeDiscovery([codex]),
+          secureCredentials: credsStore,
+        );
+        addTearDown(conn.dispose);
+        await conn.prefs.saveHosts([unpinned]);
+        await conn.prefs.saveLastHostKey(unpinned.hostKey);
+        await conn.loadHosts();
 
-      expect(await conn.tryAutoReconnectLastHost(), isFalse);
-      expect(transport.connectCalls, isEmpty);
-    });
+        expect(await conn.tryAutoReconnectLastHost(), isFalse);
+        expect(transport.connectCalls, isEmpty);
+      },
+    );
+
+    test(
+      'Stale Keychain entry never revives opt-out or selects another host',
+      () async {
+        final store = SecureCredentialsStore(backend: _InMemorySecureBackend());
+        final transport = _FakeTransport();
+        final conn = ConnectionController(
+          transports: _reg(transport),
+          discovery: _FakeDiscovery([codex]),
+          secureCredentials: store,
+        );
+        addTearDown(conn.dispose);
+        final optedOut = host.copyWith(rememberCredentials: false);
+        final other = host.copyWith(host: 'trusted-other.test');
+        await store.save(
+          optedOut.hostKey,
+          const AuthCredential.password('stale'),
+        );
+        await store.save(
+          other.hostKey,
+          const AuthCredential.password('different'),
+        );
+        await conn.prefs.saveHosts([optedOut, other]);
+        await conn.prefs.saveLastHostKey(optedOut.hostKey);
+        await conn.loadHosts();
+        expect(conn.hasSavedCredentialFor(optedOut.hostKey), isFalse);
+        expect(conn.savedHosts[optedOut.hostKey]?.rememberCredentials, isFalse);
+        expect(await conn.tryAutoReconnectLastHost(), isFalse);
+        expect(transport.connectCalls, isEmpty);
+      },
+    );
   });
 
-  group('HostConnectionPage UX: Default Remember ON, Prefill & 1-Tap Reconnect', () {
-    testWidgets('Defaults Remember Credentials ON and prefills saved host with 1-tap connect', (
-      tester,
-    ) async {
-      final secureBackend = _InMemorySecureBackend();
-      final credsStore = SecureCredentialsStore(backend: secureBackend);
-      await credsStore.save(host.hostKey, const AuthCredential.password('saved-pw'));
+  group('HostConnectionPage UX: Prefill & 1-Tap Reconnect', () {
+    testWidgets(
+      'Preserves explicit Remember Credentials preference and prefills saved host',
+      (tester) async {
+        final secureBackend = _InMemorySecureBackend();
+        final credsStore = SecureCredentialsStore(backend: secureBackend);
+        await credsStore.save(
+          host.hostKey,
+          const AuthCredential.password('saved-pw'),
+        );
 
-      final transport = _FakeTransport();
-      final conn = ConnectionController(
-        transports: _reg(transport),
-        discovery: _FakeDiscovery([codex]),
-        secureCredentials: credsStore,
-      );
-      addTearDown(conn.dispose);
-      await conn.prefs.saveHosts([host]);
-      await conn.prefs.saveLastHostKey(host.hostKey);
-      await conn.loadHosts();
+        final transport = _FakeTransport();
+        final conn = ConnectionController(
+          transports: _reg(transport),
+          discovery: _FakeDiscovery([codex]),
+          secureCredentials: credsStore,
+        );
+        addTearDown(conn.dispose);
+        await conn.prefs.saveHosts([host]);
+        await conn.prefs.saveLastHostKey(host.hostKey);
+        await conn.loadHosts();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: HostConnectionPage(
-            connection: conn,
-            chatRunning: false,
-            onOpenAgent: (_) {},
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HostConnectionPage(
+              connection: conn,
+              chatRunning: false,
+              onOpenAgent: (_) {},
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('· 已保存凭据'), findsOneWidget);
-      final quickBtn = find.byKey(Key('quickConnectHost_${host.hostKey}'));
-      expect(quickBtn, findsOneWidget);
+        expect(find.textContaining('· 已保存凭据'), findsOneWidget);
+        final quickBtn = find.byKey(Key('quickConnectHost_${host.hostKey}'));
+        expect(quickBtn, findsOneWidget);
 
-      expect(find.text('192.0.2.214'), findsOneWidget);
-      final listScroll = find.byType(Scrollable).first;
-      final rememberTile = find.byKey(const Key('rememberCredentialsSwitch'));
-      await tester.scrollUntilVisible(
-        rememberTile,
-        250,
-        scrollable: listScroll,
-      );
-      final sw = tester.widget<SwitchListTile>(rememberTile);
-      expect(sw.value, isTrue);
+        expect(find.text('192.0.2.214'), findsOneWidget);
+        final listScroll = find.byType(Scrollable).first;
+        final rememberTile = find.byKey(const Key('rememberCredentialsSwitch'));
+        await tester.scrollUntilVisible(
+          rememberTile,
+          250,
+          scrollable: listScroll,
+        );
+        final sw = tester.widget<SwitchListTile>(rememberTile);
+        expect(sw.value, isTrue);
 
-      await tester.scrollUntilVisible(
-        quickBtn,
-        -250,
-        scrollable: listScroll,
-      );
-      await tester.ensureVisible(quickBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(quickBtn);
-      await tester.pumpAndSettle();
-      expect(conn.verifiedHost?.hostKey, host.hostKey);
-      expect(transport.connectCalls, hasLength(1));
-    });
+        await tester.scrollUntilVisible(quickBtn, -250, scrollable: listScroll);
+        await tester.ensureVisible(quickBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(quickBtn);
+        await tester.pumpAndSettle();
+        expect(conn.verifiedHost?.hostKey, host.hostKey);
+        expect(transport.connectCalls, hasLength(1));
+      },
+    );
   });
 }

@@ -49,7 +49,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
   final _altEndpoints = TextEditingController();
 
   SshAuthMethod _authMethod = SshAuthMethod.password;
-  bool _rememberCredentials = true;
+  bool _rememberCredentials = false;
   bool _showAdvanced = false;
 
   @override
@@ -67,11 +67,6 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
         _applyCredential(cached);
       } else if (widget.initialHost == null && conn.verifiedHost != null) {
         _applyCredential(conn.currentCredential);
-      }
-      // If a legacy saved host has no stored credentials yet, keep Remember ON
-      // so the next successful login persists credentials for auto-reconnect.
-      if (cached == null || !cached.hasSecret) {
-        _rememberCredentials = true;
       }
     }
   }
@@ -177,7 +172,6 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     setState(() {
       _privateKey.text = pair.privateKeyOpenSshPem;
       _passphrase.clear();
-      _rememberCredentials = true;
     });
     await showDialog<void>(
       context: context,
@@ -192,9 +186,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Theme.of(
-                  dialog,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                color: Theme.of(dialog).colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: SelectableText(
@@ -287,9 +280,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Theme.of(
-                  dialog,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                color: Theme.of(dialog).colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: SelectableText(
@@ -399,14 +391,12 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                                       host.hostKey,
                                     );
                                     if (cred == null || !cred.hasSecret) return;
-                                    setState(
-                                      () => _applyHostToFields(
-                                        host,
-                                        clearSecret: false,
-                                      ),
-                                    );
+                                    setState(() {
+                                      _applyHostToFields(host);
+                                      _applyCredential(cred);
+                                    });
                                     conn.testAndDiscoverWithCredential(
-                                      host.copyWith(rememberCredentials: true),
+                                      host,
                                       cred,
                                     );
                                   },
@@ -420,12 +410,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           ),
                           onTap: () {
                             conn.invalidateSession(clearHost: true);
-                            setState(() {
-                              _applyHostToFields(host);
-                              if (!conn.hasSavedCredentialFor(host.hostKey)) {
-                                _rememberCredentials = true;
-                              }
-                            });
+                            setState(() => _applyHostToFields(host));
                           },
                         ),
                       SwitchListTile.adaptive(
@@ -501,12 +486,18 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           segments: [
                             ButtonSegment(
                               value: SshAuthMethod.password,
-                              icon: const Icon(Icons.password_rounded, size: 16),
+                              icon: const Icon(
+                                Icons.password_rounded,
+                                size: 16,
+                              ),
                               label: Text(l10n.authMethodPassword),
                             ),
                             ButtonSegment(
                               value: SshAuthMethod.privateKey,
-                              icon: const Icon(Icons.vpn_key_outlined, size: 16),
+                              icon: const Icon(
+                                Icons.vpn_key_outlined,
+                                size: 16,
+                              ),
                               label: Text(l10n.authMethodPrivateKey),
                             ),
                           ],
@@ -797,7 +788,10 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           ),
                       ListTile(
                         key: const Key('openAgentsBackendsFromHost'),
-                        leading: Icon(Icons.tune_rounded, color: colors.primary),
+                        leading: Icon(
+                          Icons.tune_rounded,
+                          color: colors.primary,
+                        ),
                         title: Text(l10n.settingsManageAllBackends),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => SettingsRouter.pushPage(
