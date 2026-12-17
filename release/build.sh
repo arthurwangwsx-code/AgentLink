@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 cd "$(git rev-parse --show-toplevel)"
+repo_root="$PWD"
 [[ $(uname -s) == Darwin ]] || { echo 'The combined build requires macOS/Xcode.' >&2; exit 2; }
 [[ -z $(git status --porcelain) ]] || { echo 'Build from a clean checkout.' >&2; exit 2; }
 source_commit=$(git rev-parse HEAD)
@@ -14,7 +15,11 @@ mkdir -p build/releases
 out="$PWD/build/releases/$tag"
 [[ ! -e $out ]] || { echo "Existing artifacts: $out" >&2; exit 2; }
 tmp=$(mktemp -d "$PWD/build/releases/.stage.XXXXXX")
-trap '[[ ! -d "$tmp" ]] || rm -rf -- "$tmp"' EXIT
+# Use a neutral path: Flutter AOT can embed an absolute .dart_tool path.
+source_dir=$(mktemp -d /private/tmp/agentlink-build.XXXXXX)
+trap 'rm -rf -- "$source_dir"; [[ ! -d "$tmp" ]] || rm -rf -- "$tmp"' EXIT
+git archive "$source_commit" | tar -xf - -C "$source_dir"
+cd "$source_dir"
 flutter pub get --enforce-lockfile
 flutter analyze --no-pub
 flutter test --no-pub
@@ -51,8 +56,26 @@ ditto "$app" "$tmp/Payload/Runner.app"
 ipa="AgentLink-$vb-ios-unsigned.ipa"
 (cd "$tmp" && zip -qry "$ipa" Payload)
 rm -rf -- "$tmp/Payload"
-[[ $(git rev-parse HEAD) == "$source_commit" && -z $(git status --porcelain) ]]
+[[ $(git -C "$repo_root" rev-parse HEAD) == "$source_commit" && -z $(git -C "$repo_root" status --porcelain) ]]
+python3 - "$tmp/$apk" "$tmp/$ipa" <<'PY'
+import pathlib, re, sys, zipfile
+local_home = str(pathlib.Path.home()).encode()
+for arg in sys.argv[1:]:
+    archive = pathlib.Path(arg)
+    with zipfile.ZipFile(archive) as zip_file:
+        names = zip_file.namelist()
+        assert any(name.endswith('/NOTICES.Z') for name in names)
+        assert not any(name.endswith(('embedded.mobileprovision', 'embedded.provisionprofile',
+                                      '.p12', '.keystore', '.jks')) for name in names)
+        for name in names:
+            if name.endswith(('.so', '/App', '/Runner', 'Info.plist', '.json', '.strings')):
+                data = zip_file.read(name)
+                if local_home != b'/' and re.search(re.escape(local_home) + rb'(?:/|\x00)', data):
+                    raise SystemExit(f'Local build path present in {archive.name}:{name}')
+PY
 printf '%s\n' "$source_commit" > "$tmp/SOURCE-COMMIT"
 (cd "$tmp" && shasum -a 256 "$apk" "$ipa" SOURCE-COMMIT >SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 mv "$tmp" "$out"
+rm -rf -- "$source_dir"
+trap - EXIT
 printf '%s\n' "$out"
