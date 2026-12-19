@@ -26,20 +26,20 @@ class _MemSecureBackend implements SecureKeyValueBackend {
 
 void main() {
   const host = HostProfile(
-    '192.0.2.214',
+    '100.64.0.28',
     22,
-    'ai',
+    'demo',
     'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     TransportKind.ssh,
     'Mac Mini',
     SshAuthMethod.password,
     true,
-    '/home/demo/work',
+    '/Users/demo/work',
   );
   const codex = AgentProfile(
     'Codex',
     '/usr/local/bin/codex',
-    '/home/demo/work',
+    '/Users/demo/work',
     ['exec', '--json'],
     BackendProtocol.codexJsonl,
   );
@@ -61,13 +61,13 @@ void main() {
       expect(cloned.title, 'Codex (副本)');
       expect(cloned.protocol, BackendProtocol.codexJsonl);
       expect(cloned.commandLine, '/usr/local/bin/codex exec --json');
-      expect(cloned.cwd, '/home/demo/work');
+      expect(cloned.cwd, '/Users/demo/work');
     });
 
     test('CustomAgentConfig.cloneAsNew generates distinct id and deep-copies envVars', () {
       const original = CustomAgentConfig(
         id: 'ca_orig',
-        hostKey: 'ai@192.0.2.214:22',
+        hostKey: 'demo@100.64.0.28:22',
         title: 'Hermes',
         protocol: BackendProtocol.acp,
         commandLine: 'hermes acp',
@@ -159,7 +159,7 @@ void main() {
         // Update directory and tap Save & connect!
         await tester.enterText(
           find.byKey(const Key('customAgentCwd')),
-          '/home/demo/backend',
+          '/Users/demo/backend',
         );
         final saveConnectBtn = find.byKey(
           const Key('saveAndConnectAgentButton'),
@@ -172,9 +172,9 @@ void main() {
         final savedCustom = conn.customAgentsForHost(host.hostKey);
         expect(savedCustom, hasLength(1));
         expect(savedCustom.first.title, 'Codex (副本)');
-        expect(savedCustom.first.cwd, '/home/demo/backend');
+        expect(savedCustom.first.cwd, '/Users/demo/backend');
         expect(openedAgent?.title, 'Codex (副本)');
-        expect(openedAgent?.cwd, '/home/demo/backend');
+        expect(openedAgent?.cwd, '/Users/demo/backend');
       },
     );
 
@@ -191,7 +191,7 @@ void main() {
             title: 'Hermes',
             protocol: BackendProtocol.acp,
             commandLine: '/usr/local/bin/hermes acp',
-            cwd: '/home/demo/work',
+            cwd: '/Users/demo/work',
           ),
         );
 

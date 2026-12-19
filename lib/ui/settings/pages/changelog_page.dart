@@ -7,6 +7,7 @@ class ChangelogPage extends StatelessWidget {
   const ChangelogPage({super.key});
 
   String _resolveNote(AppLocalizations l10n, String key) => switch (key) {
+    'changelogV034' => l10n.changelogV034,
     'changelogV030' => l10n.changelogV030,
     'changelogV020' => l10n.changelogV020,
     'changelogV010' => l10n.changelogV010,

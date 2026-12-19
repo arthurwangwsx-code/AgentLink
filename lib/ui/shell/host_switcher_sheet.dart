@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/host_profile.dart';
@@ -11,7 +12,7 @@ Future<void> showHostSwitcherSheet(
   required ValueChanged<HostProfile> onOpenHostConfig,
   required VoidCallback onAddNewHost,
 }) {
-  return showModalBottomSheet<void>(
+  return adaptiveSheet<void>(
     context: context,
     useSafeArea: true,
     showDragHandle: true,

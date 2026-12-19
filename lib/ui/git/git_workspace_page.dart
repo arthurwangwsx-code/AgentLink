@@ -1,8 +1,11 @@
+import 'package:adaptive_ui/surfaces.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../domain/stream_events.dart';
+import '../../domain/host_profile.dart';
 import '../../l10n/app_localizations.dart';
 import '../../remote/remote_git_service.dart';
 import '../../state/connection_controller.dart';
@@ -13,12 +16,14 @@ import '../chat/blocks/diff_viewer_page.dart';
 class GitWorkspacePage extends StatefulWidget {
   final ConnectionController connection;
   final String cwd;
+  final String? hostKey;
   final ValueChanged<String>? onSendPromptToChat;
 
   const GitWorkspacePage({
     super.key,
     required this.connection,
     required this.cwd,
+    this.hostKey,
     this.onSendPromptToChat,
   });
 
@@ -27,7 +32,9 @@ class GitWorkspacePage extends StatefulWidget {
 }
 
 class _GitWorkspacePageState extends State<GitWorkspacePage> {
+  HostProfile? _host;
   final _git = const RemoteGitService();
+  int _request = 0;
   GitWorkspaceStatus? _status;
   List<String> _branches = const [];
   bool _loading = true;
@@ -36,13 +43,19 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
   @override
   void initState() {
     super.initState();
+    _host = widget.connection.resolveHost(widget.hostKey);
     unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
-    final host = widget.connection.verifiedHost;
+    final request = ++_request;
+    final host = widget.connection.resolveHost(_host?.hostKey ?? '__unbound__');
     if (host == null) {
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _status = null;
+        _error = 'Host is no longer available';
+      });
       return;
     }
     setState(() {
@@ -51,19 +64,19 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
     });
     try {
       final transport = widget.connection.transports.resolve(host.transport);
-      final cred = widget.connection.currentCredential;
+      final cred = await widget.connection.credentialForHost(host);
       final st = await _git.readStatus(transport, host, cred, widget.cwd);
       final br = st.isGitRepo
           ? await _git.listBranches(transport, host, cred, widget.cwd)
           : const <String>[];
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _status = st;
         _branches = br;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
         _error = e.toString();
@@ -72,19 +85,25 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
   }
 
   Future<void> _openDiff(GitFileStatus file) async {
-    final host = widget.connection.verifiedHost;
+    final host = widget.connection.resolveHost(_host?.hostKey ?? '__unbound__');
     if (host == null) return;
     final transport = widget.connection.transports.resolve(host.transport);
     final diff = await _git.readFileDiff(
       transport,
       host,
-      widget.connection.currentCredential,
+      await widget.connection.credentialForHost(host),
       widget.cwd,
       file.path,
     );
     if (!mounted) return;
-    final added = diff.split('\n').where((l) => l.startsWith('+') && !l.startsWith('+++')).length;
-    final removed = diff.split('\n').where((l) => l.startsWith('-') && !l.startsWith('---')).length;
+    final added = diff
+        .split('\n')
+        .where((l) => l.startsWith('+') && !l.startsWith('+++'))
+        .length;
+    final removed = diff
+        .split('\n')
+        .where((l) => l.startsWith('-') && !l.startsWith('---'))
+        .length;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => DiffViewerPage(
@@ -93,7 +112,9 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
               path: file.path,
               addedLines: added,
               removedLines: removed,
-              unifiedDiff: diff.isEmpty ? '(No tracked diff / untracked file)' : diff,
+              unifiedDiff: diff.isEmpty
+                  ? '(No tracked diff / untracked file)'
+                  : diff,
               isNew: file.isUntracked,
             ),
           ],
@@ -104,7 +125,7 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
 
   Future<void> _pickBranch() async {
     if (_branches.isEmpty) return;
-    final chosen = await showModalBottomSheet<String>(
+    final chosen = await adaptiveSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -126,13 +147,13 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
       ),
     );
     if (chosen == null || chosen == _status?.branch) return;
-    final host = widget.connection.verifiedHost;
+    final host = widget.connection.resolveHost(_host?.hostKey ?? '__unbound__');
     if (host == null) return;
     final transport = widget.connection.transports.resolve(host.transport);
     await _git.checkoutBranch(
       transport,
       host,
-      widget.connection.currentCredential,
+      await widget.connection.credentialForHost(host),
       widget.cwd,
       chosen,
     );
@@ -147,7 +168,9 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.gitWorkspaceTitle),
+        title: Text(
+          '${_host?.displayLabel ?? '—'} · ${l10n.gitWorkspaceTitle}',
+        ),
         actions: [
           IconButton(
             tooltip: l10n.refreshAction,
@@ -159,14 +182,15 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? Center(child: Text(_error!, style: TextStyle(color: colors.error)))
+          ? Center(
+              child: Text(_error!, style: TextStyle(color: colors.error)),
+            )
           : st == null || !st.isGitRepo
           ? Center(
               child: Text(
                 l10n.notAGitRepository,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
             )
           : Column(
@@ -190,7 +214,10 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
                             );
                             Navigator.of(context).pop();
                           },
-                          icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                          icon: const Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 16,
+                          ),
                           label: Text(l10n.askAgentReviewCommit),
                         ),
                     ],
@@ -199,12 +226,9 @@ class _GitWorkspacePageState extends State<GitWorkspacePage> {
                 const Divider(height: 1),
                 Expanded(
                   child: st.files.isEmpty
-                      ? Center(
-                          child: Text(
-                            l10n.workingTreeClean,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
+                      ? AdaptiveEmptyState(
+                          icon: Icons.check_circle_outline,
+                          title: l10n.workingTreeClean,
                         )
                       : ListView.separated(
                           itemCount: st.files.length,

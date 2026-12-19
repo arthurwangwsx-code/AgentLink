@@ -22,7 +22,10 @@ class NetworkMonitor extends ChangeNotifier {
   void start() {
     if (_sub != null) return;
     try {
-      _sub = _connectivity.onConnectivityChanged.listen(_handleResults);
+      _sub = _connectivity.onConnectivityChanged.listen(
+        _handleResults,
+        onError: (Object _) {},
+      );
     } catch (_) {
       // Safe no-op in headless/test environments without plugin channel.
     }

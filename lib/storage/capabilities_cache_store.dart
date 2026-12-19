@@ -66,6 +66,17 @@ class CapabilitiesCacheStore {
     } catch (_) {}
   }
 
+  Future<void> forgetHost(String hostKey) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in prefs.getKeys().where(
+        (k) => k.startsWith('$_prefix$hostKey|'),
+      )) {
+        await prefs.remove(key);
+      }
+    } catch (_) {}
+  }
+
   Future<void> saveDefaults(
     String hostKey,
     String backendId,

@@ -1,15 +1,30 @@
+import '../runtime/phone_bridge.dart';
+import '../domain/acp_usage.dart';
+import '../domain/extension_entry.dart';
+import '../domain/agent_quota_target.dart';
+import '../transport/catalog_reads.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import '../core/errors.dart';
+import '../core/shell_quote.dart';
 import '../domain/agent_capabilities.dart';
 import '../domain/agent_profile.dart';
 import '../domain/attachment_models.dart';
 import '../domain/host_profile.dart';
 import '../domain/stream_events.dart';
 import '../transport/chat_transport.dart';
+
+import '../domain/persistent_session.dart';
+import 'hosted_acp_runtime.dart';
+import 'host_runtime.dart';
 import 'agent_adapter.dart';
+
+part 'hosted_acp_session.dart';
 
 Stream<Map<String, dynamic>> acpFrames(Stream<Uint8List> packets) async* {
   final buffer = BytesBuilder(copy: false);
@@ -41,7 +56,27 @@ class _PendingAcpPermission {
   _PendingAcpPermission(this.rpcId, this.allowOptionId, this.denyOptionId);
 }
 
-class AcpSession extends AgentSession {
+class AcpSession extends AgentSession
+    implements ImportedTranscript, ExtensionProvider {
+  Future<List<ExtensionEntry>> Function(CatalogKind, bool)? _directory;
+  @override
+  Set<CatalogKind> get catalogs =>
+      _directory == null ? {} : {CatalogKind.plugins, CatalogKind.mcp};
+  @override
+  Future<List<ExtensionEntry>> catalog(
+    CatalogKind kind, {
+    bool force = false,
+  }) async {
+    if (!catalogs.contains(kind) || isClosed) {
+      throw const LinkIssue('closed');
+    }
+    return _directory!(kind, force);
+  }
+
+  AcpReplay? _importing;
+  @override
+  RemoteSessionSnapshot? importedHistory;
+
   static const int maxPromptBytes = 48000;
   static const int maxTurnOutputBytes = 1024 * 1024;
 
@@ -88,31 +123,99 @@ class AcpSession extends AgentSession {
   @override
   Stream<AgentStreamEvent> get events => _events.stream;
 
-  Future<void> start(String folder, {BackendDefaults? defaults}) async {
+  PhoneBridge? _phone;
+  TokenUsageSnapshot? _window;
+  Future<void> start(
+    String folder, {
+    String? resumeSessionId,
+    BackendDefaults? defaults,
+  }) async {
     final init = await _call('initialize', {
       'protocolVersion': 1,
       'clientCapabilities': {},
     });
+    if (this is HostedAcpSession) {
+      (this as HostedAcpSession)._protocol = init['agentLinkProtocol'] == 2;
+    }
     if (init['protocolVersion'] != 1) throw const LinkIssue('protocol');
 
     var imageSupported = false;
+    var resumeSupported = false;
     final agentCaps = init['agentCapabilities'];
     if (agentCaps is Map) {
       final promptCaps = agentCaps['promptCapabilities'];
       if (promptCaps is Map && promptCaps['image'] == true) {
         imageSupported = true;
       }
+      final sessionCaps = agentCaps['sessionCapabilities'];
+      if (sessionCaps is Map) {
+        final resume = sessionCaps['resume'];
+        resumeSupported = resume == true || resume is Map;
+      }
     }
 
-    final result = await _call('session/new', {
-      'cwd': folder,
-      'mcpServers': [],
-    });
-    final id = result['sessionId'];
-    if (id is! String || id.isEmpty || id.length > 1024) {
-      throw const LinkIssue('protocol');
+    Map<String, dynamic>? result;
+    final hosted = this is HostedAcpSession ? this as HostedAcpSession : null;
+    if (hosted != null) {
+      if (agentCaps is! Map || agentCaps['loadSession'] != true) {
+        throw const LinkIssue('persistentUnavailable');
+      }
+      hosted._folder = folder;
     }
-    _id = id;
+    if (resumeSessionId != null && resumeSessionId.isNotEmpty) {
+      if (resumeSessionId.length > 1024) throw const LinkIssue('protocol');
+      _id = resumeSessionId;
+      if (hosted != null) {
+        result = await hosted._load();
+      } else if (resumeSupported &&
+          !(agentCaps is Map && agentCaps['loadSession'] == true)) {
+        result = await _call('session/resume', {
+          'sessionId': _id,
+          'cwd': folder,
+          'mcpServers': [],
+        });
+        if (result['sessionId'] != null && result['sessionId'] != _id) {
+          throw const LinkIssue('protocol');
+        }
+      } else if (agentCaps is Map && agentCaps['loadSession'] == true) {
+        final replay = _importing = AcpReplay();
+        result = await _call('session/load', {
+          'sessionId': _id,
+          'cwd': folder,
+          'mcpServers': [],
+        });
+        if (result['sessionId'] != null && result['sessionId'] != _id) {
+          throw const LinkIssue('protocol');
+        }
+        _importing = null;
+        importedHistory = RemoteSessionSnapshot(
+          sessionId: _id!,
+          state: RemoteExecutionState.idle,
+          turns: replay.finish(),
+        );
+      } else {
+        throw const LinkIssue('protocol');
+      }
+    }
+
+    if (result == null) {
+      final mcp = agentCaps is Map ? agentCaps['mcpCapabilities'] : null;
+      if (hosted == null &&
+          mcp is Map &&
+          mcp['http'] == true &&
+          !strictDenyPermissions) {
+        _phone = PhoneBridge.opening;
+      }
+      result = await _call('session/new', {
+        'cwd': folder,
+        'mcpServers': [if (_phone != null) await _phone!.startMcp(this)],
+      });
+      final id = result['sessionId'];
+      if (id is! String || id.isEmpty || id.length > 1024) {
+        throw const LinkIssue('protocol');
+      }
+      _id = id;
+    }
 
     _capabilities = _capabilities.copyWith(
       images: ImageCapabilities(
@@ -128,7 +231,9 @@ class AcpSession extends AgentSession {
 
     // Apply pre-selected defaults in strict order: mode -> model -> effort
     // (because switching model may update available thought_level options).
-    if (defaults != null) {
+    if (defaults != null &&
+        hosted?._busy != true &&
+        hosted?.canControl != false) {
       if (defaults.modeId != null &&
           _capabilities.modes.any((m) => m.id == defaults.modeId) &&
           defaults.modeId != _capabilities.currentModeId) {
@@ -236,7 +341,8 @@ class AcpSession extends AgentSession {
               )
               .toList(),
         );
-      } else if (category == 'thought_level' || category == 'reasoning_effort') {
+      } else if (category == 'thought_level' ||
+          category == 'reasoning_effort') {
         _effortConfigId = configId;
         next = next.copyWith(
           currentEffortId: currentValue,
@@ -521,10 +627,30 @@ class AcpSession extends AgentSession {
     if (params is! Map || params['sessionId'] != _id) return;
     final update = params['update'];
     if (update is! Map) return;
+    if (_importing != null) {
+      _importing!.add(update);
+      return;
+    }
     final kind = update['sessionUpdate']?.toString() ?? '';
 
     if (kind == 'agent_message_chunk') {
       final content = update['content'];
+      if (content is Map && content['type'] == 'resource_link') {
+        final path = AcpReplay.resourcePath(content);
+        if (path != null && !_events.isClosed) {
+          _events.add(
+            ToolCallUpdateEvent(
+              ToolCallState(
+                id: 'resource:$path',
+                verb: 'View',
+                summary: path,
+                status: ToolCallStatus.completed,
+              ),
+            ),
+          );
+        }
+        return;
+      }
       if (content is! Map ||
           content['type'] != 'text' ||
           content['text'] is! String) {
@@ -554,6 +680,18 @@ class AcpSession extends AgentSession {
       return;
     }
 
+    if (kind == 'usage_update') {
+      final used = update['used'], size = update['size'];
+      if (used is int &&
+          used >= 0 &&
+          size is int &&
+          size > 0 &&
+          !_events.isClosed) {
+        _window = TokenUsageSnapshot(contextUsed: used, contextWindow: size);
+        _events.add(UsageUpdateEvent(_window!));
+      }
+      return;
+    }
     if (kind == 'tool_call' || kind == 'tool_call_update') {
       final id = update['toolCallId']?.toString() ?? 'tool-$kind';
       final title = update['title']?.toString() ?? 'Tool';
@@ -564,7 +702,7 @@ class AcpSession extends AgentSession {
         'cancelled' => ToolCallStatus.cancelled,
         _ => ToolCallStatus.running,
       };
-      final rawOutput = update['rawOutput']?.toString();
+      final rawOutput = (update['rawOutput'] ?? update['content'])?.toString();
       if (!_events.isClosed) {
         _events.add(
           ToolCallUpdateEvent(
@@ -574,6 +712,9 @@ class AcpSession extends AgentSession {
               summary: title,
               status: status,
               output: rawOutput,
+              argsJson: update['rawInput'] == null
+                  ? null
+                  : jsonEncode(update['rawInput']),
             ),
           ),
         );
@@ -639,11 +780,28 @@ class AcpSession extends AgentSession {
     ];
 
     try {
-      _turn = _call('session/prompt', {
-        'sessionId': _id,
-        'prompt': promptBlocks,
-      }, const Duration(minutes: 5));
-      return (await _turn!)['stopReason'] as String? ?? 'end_turn';
+      _turn = _call(
+        'session/prompt',
+        {'sessionId': _id, 'prompt': promptBlocks},
+        this is HostedAcpSession
+            ? const Duration(days: 1)
+            : const Duration(minutes: 5),
+      );
+      final response = await _turn!;
+      final usage = acpTurnUsage(response['usage']);
+      if (usage != null && !_closed) {
+        _events.add(
+          UsageUpdateEvent(
+            TokenUsageSnapshot.fromJson({
+              ...usage.toJson(),
+              if (_window != null) 'ctxUsed': _window!.contextUsed,
+              if (_window != null) 'ctxWindow': _window!.contextWindow,
+            }),
+            turnTotals: true,
+          ),
+        );
+      }
+      return response['stopReason'] as String? ?? 'end_turn';
     } catch (_) {
       await close();
       rethrow;
@@ -672,6 +830,7 @@ class AcpSession extends AgentSession {
 
   @override
   Future<void> close() async {
+    await _phone?.close();
     if (_closed) return;
     _closed = true;
     _pendingPermissions.clear();
@@ -688,7 +847,15 @@ class AcpSession extends AgentSession {
   }
 }
 
-class AcpAdapter implements AgentBackendAdapter {
+class AcpAdapter implements AgentBackendAdapter, RuntimeDiscovery {
+  @override
+  Future<bool> hasRunningService(
+    ChatTransport transport,
+    HostProfile host,
+    AuthCredential credential,
+    AgentProfile agent,
+  ) => HostedAcpRuntime.available(transport, host, credential, agent);
+
   const AcpAdapter();
 
   @override
@@ -704,25 +871,115 @@ class AcpAdapter implements AgentBackendAdapter {
     BackendDefaults? defaults,
     bool strictDenyPermissions = false,
   }) async {
-    final cmd = agent.command;
+    final cmd = buildAgentExecCommand(
+      cwd: agent.cwd,
+      executable: agent.executable,
+      args: agent.args,
+      extraPath: host.extraPath,
+      envVars: {...host.envVars, ...agent.envVars},
+    );
+    final hosted = agent.persistentSessions || agent.persistentScope.isNotEmpty;
+    final command = hosted
+        ? HostedAcpRuntime.command(
+            host,
+            agent,
+            cmd,
+            base:
+                agent.persistentScope.isEmpty &&
+                    HostRuntime.status.value[host.poolKey] == 'ready'
+                ? HostRuntime.prefix(await HostRuntime.source())
+                : await HostRuntime.ensure(transport, host, credential),
+            device: await HostRuntime.identity(),
+            strict: strictDenyPermissions,
+          )
+        : cmd;
     final TransportChannel channel;
     try {
-      channel = await transport.openCommand(host, credential, cmd);
+      channel = await transport.openCommand(host, credential, command);
     } on LinkIssue {
       rethrow;
     } catch (_) {
       throw const LinkIssue('agent');
     }
-    final session = AcpSession(
-      channel,
-      strictDenyPermissions: strictDenyPermissions,
-    );
+    final session = hosted
+        ? HostedAcpSession(
+            channel,
+            HostedAcpRuntime.scope(host, agent),
+            strictDenyPermissions: strictDenyPermissions,
+          )
+        : AcpSession(channel, strictDenyPermissions: strictDenyPermissions);
     try {
-      await session.start(agent.cwd, defaults: defaults);
+      if (HostedAcpRuntime.supports(agent)) {
+        final target = AgentQuotaTarget(host, agent);
+        session._directory = (kind, force) => CatalogReads.shared.read(
+          (host: host.poolKey, scope: target.key, kind: kind),
+          () async {
+            final command = buildAgentExecCommand(
+              cwd: agent.cwd,
+              executable: agent.executable,
+              args: kind == CatalogKind.mcp
+                  ? ['mcp', 'list']
+                  : ['plugin', 'list', '--json'],
+              extraPath: host.extraPath,
+              envVars: {...host.envVars, ...agent.envVars},
+            );
+            if (kind == CatalogKind.mcp) {
+              final data = await HostRuntime.request(
+                transport,
+                host,
+                credential,
+                'exec python3 -I -c ${shellQuote(agyMcpFilter)} ${shellQuote(command)}',
+              );
+              return parseCatalog(kind, data as Map, agent.cwd);
+            }
+            final raw = await HostRuntime.request(
+              transport,
+              host,
+              credential,
+              command,
+            );
+            return [
+              for (final m in (raw as List).whereType<Map>())
+                if (m['name'] is String)
+                  ExtensionEntry(
+                    CatalogKind.plugins,
+                    m['name'] as String,
+                    m['enabled'] == true
+                        ? 'Enabled'
+                        : m['enabled'] == false
+                        ? 'Disabled'
+                        : 'Installed',
+                  ),
+            ];
+          },
+          force: force,
+        );
+      }
+      await session.start(
+        agent.cwd,
+        resumeSessionId: resumeSessionId,
+        defaults: defaults,
+      );
       return session;
     } catch (_) {
       await session.close();
-      throw const LinkIssue('agent');
+      rethrow;
     }
   }
 }
+
+// Strip commands, environment and URLs on the host. Configured is not authorized.
+const agyMcpFilter = r'''
+import json,sys,subprocess,re
+p=subprocess.run(['/bin/sh','-c',sys.argv[1]],capture_output=True,timeout=10,check=True)
+lines=p.stdout.decode().strip().splitlines()
+rows=[]
+if lines!=['No MCP servers configured.']:
+    if not lines or lines[0].split()[:3]!=['NAME','TYPE','STATUS']:
+        raise ValueError('unsupported mcp list')
+    for line in lines[1:]:
+        parts=line.split(None,3)
+        if len(parts)>=3 and re.fullmatch(r'[a-zA-Z0-9_.-]{1,120}',parts[0]) and parts[1] in ('stdio','http','sse','streamable-http') and parts[2] in ('enabled','disabled'):
+            rows.append(dict(name=parts[0],status=parts[2]))
+print(json.dumps(dict(data=rows)))
+''';

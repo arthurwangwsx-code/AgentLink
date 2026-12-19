@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,8 +14,9 @@ Future<String?> showRemoteDirPicker(
   BuildContext context, {
   required WorkspaceController workspaces,
   String? initialPath,
+  String? hostKey,
 }) {
-  return showModalBottomSheet<String>(
+  return adaptiveSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -22,6 +24,10 @@ Future<String?> showRemoteDirPicker(
     builder: (_) => _RemoteDirPickerSheet(
       workspaces: workspaces,
       initialPath: initialPath,
+      hostKey:
+          hostKey ??
+          workspaces.connection.verifiedHost?.hostKey ??
+          '__unbound__',
     ),
   );
 }
@@ -29,10 +35,12 @@ Future<String?> showRemoteDirPicker(
 class _RemoteDirPickerSheet extends StatefulWidget {
   final WorkspaceController workspaces;
   final String? initialPath;
+  final String hostKey;
 
   const _RemoteDirPickerSheet({
     required this.workspaces,
     this.initialPath,
+    required this.hostKey,
   });
 
   @override
@@ -57,7 +65,7 @@ class _RemoteDirPickerSheetState extends State<_RemoteDirPickerSheet> {
     var start = widget.initialPath?.trim() ?? '';
     if (start.isEmpty) {
       try {
-        start = await widget.workspaces.resolveHomeDir();
+        start = await widget.workspaces.resolveHomeDir(hostKey: widget.hostKey);
       } catch (_) {
         start = '/';
       }
@@ -77,6 +85,7 @@ class _RemoteDirPickerSheetState extends State<_RemoteDirPickerSheet> {
       final entries = await widget.workspaces.listDirectory(
         path,
         showHidden: _showHidden,
+        hostKey: widget.hostKey,
       );
       if (!mounted) return;
       setState(() {
@@ -116,9 +125,8 @@ class _RemoteDirPickerSheetState extends State<_RemoteDirPickerSheet> {
                 Expanded(
                   child: Text(
                     l10n.selectRemoteDirectory,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
                 IconButton(
@@ -192,9 +200,8 @@ class _RemoteDirPickerSheetState extends State<_RemoteDirPickerSheet> {
                   ? Center(
                       child: Text(
                         l10n.emptySubdirectories,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     )
                   : ListView.separated(

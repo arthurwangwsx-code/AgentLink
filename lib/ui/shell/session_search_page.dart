@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'history_picker.dart';
+import '../../runtime/recall.dart';
+
 import '../../domain/chat_models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/chat_controller.dart';
@@ -39,11 +42,12 @@ class _SessionSearchPageState extends State<SessionSearchPage> {
           : conv.entries.last.body.replaceAll('\n', ' ');
     }
     for (final msg in conv.entries.reversed) {
-      final idx = msg.body.toLowerCase().indexOf(lower);
+      final body = Recall.messageText(msg);
+      final idx = body.toLowerCase().indexOf(lower);
       if (idx >= 0) {
-        final start = (idx - 24).clamp(0, msg.body.length);
-        final end = (idx + lower.length + 60).clamp(0, msg.body.length);
-        return msg.body.substring(start, end).replaceAll('\n', ' ');
+        final start = (idx - 24).clamp(0, body.length);
+        final end = (idx + lower.length + 60).clamp(0, body.length);
+        return body.substring(start, end).replaceAll('\n', ' ');
       }
     }
     return conv.cwd ?? conv.hostKey ?? '';
@@ -73,6 +77,26 @@ class _SessionSearchPageState extends State<SessionSearchPage> {
               ),
             ),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.manage_search),
+                tooltip: l10n.searchChatsAndMessagesHint,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (c) => HistoryPicker(
+                      widget.chat,
+                      initial: _query.text,
+                      open: (id) {
+                        Navigator.pop(c);
+                        if (widget.chat.conversations[id]?.isArchived == true) {
+                          widget.chat.unarchiveConversation(id, open: true);
+                        }
+                        widget.onOpenConversation(id);
+                        Navigator.pop(context);
+                      },
+                    ),
+                  ),
+                ),
+              ),
               if (_query.text.isNotEmpty)
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
@@ -100,9 +124,8 @@ class _SessionSearchPageState extends State<SessionSearchPage> {
                     const Spacer(),
                     Text(
                       '${results.length}',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -151,7 +174,9 @@ class _SessionSearchPageState extends State<SessionSearchPage> {
                                 Text(
                                   protocolDisplayName(l10n, conv.protocol),
                                   style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(color: colors.onSurfaceVariant),
+                                      ?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
                                 ),
                               ],
                             ),
@@ -174,6 +199,16 @@ class _SessionSearchPageState extends State<SessionSearchPage> {
                                   )
                                 : null,
                             onTap: () {
+                              final hit = Recall.history([
+                                conv,
+                              ], _query.text).firstOrNull;
+                              if (_query.text.isNotEmpty &&
+                                  hit?['index'] != null) {
+                                widget.chat.searchTarget = (
+                                  conv.id,
+                                  hit!['index'] as int,
+                                );
+                              }
                               if (conv.isArchived) {
                                 widget.chat.unarchiveConversation(
                                   conv.id,

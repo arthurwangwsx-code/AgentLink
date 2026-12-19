@@ -32,18 +32,15 @@ class HostEndpoint {
   final int port;
   final String label;
 
-  const HostEndpoint({
-    required this.host,
-    this.port = 22,
-    this.label = '',
-  });
+  const HostEndpoint({required this.host, this.port = 22, this.label = ''});
 
   bool get isValid =>
       RegExp(r'^[a-zA-Z0-9_.:-]{1,253}$').hasMatch(host) &&
       port > 0 &&
       port <= 65535;
 
-  String get displayLabel => label.trim().isNotEmpty ? label.trim() : '$host:$port';
+  String get displayLabel =>
+      label.trim().isNotEmpty ? label.trim() : '$host:$port';
 
   Map<String, dynamic> toJson() => {
     'host': host,
@@ -84,6 +81,8 @@ class HostProfile {
   final String? jumpHostKey;
   final String profileId;
   final String preferredAgentKey;
+  final String group;
+  final bool favorite;
 
   const HostProfile(
     this.host,
@@ -101,6 +100,8 @@ class HostProfile {
     this.jumpHostKey,
     this.profileId = '',
     this.preferredAgentKey = '',
+    this.group = '',
+    this.favorite = false,
   ]);
 
   List<HostEndpoint> get allEndpoints => [
@@ -111,9 +112,8 @@ class HostProfile {
   /// Stable unique key for this saved host profile.
   /// Legacy single-profile hosts keep `$host:$port/$user`; cloned/multi-profile
   /// hosts pointing to the same endpoint append `#$profileId` so they coexist.
-  String get hostKey => profileId.isEmpty
-      ? '$host:$port/$user'
-      : '$host:$port/$user#$profileId';
+  String get hostKey =>
+      profileId.isEmpty ? '$host:$port/$user' : '$host:$port/$user#$profileId';
 
   String get endpointKey => '$host:$port/$user';
 
@@ -144,6 +144,8 @@ class HostProfile {
     bool clearJumpHost = false,
     String? profileId,
     String? preferredAgentKey,
+    String? group,
+    bool? favorite,
   }) => HostProfile(
     host ?? this.host,
     port ?? this.port,
@@ -160,13 +162,14 @@ class HostProfile {
     clearJumpHost ? null : (jumpHostKey ?? this.jumpHostKey),
     profileId ?? this.profileId,
     preferredAgentKey ?? this.preferredAgentKey,
+    group ?? this.group,
+    favorite ?? this.favorite,
   );
 
   /// Creates a sibling host profile copy with a distinct [profileId] so it can
   /// be saved alongside the original host (even on the same IP/user/port).
   HostProfile cloneAsNew({required String copySuffix, String? newProfileId}) {
-    final id =
-        newProfileId ?? 'p_${DateTime.now().microsecondsSinceEpoch}';
+    final id = newProfileId ?? 'p_${DateTime.now().microsecondsSinceEpoch}';
     return copyWith(
       label: '$displayLabel ($copySuffix)',
       profileId: id,
@@ -196,6 +199,8 @@ class HostProfile {
     if (jumpHostKey != null && jumpHostKey!.isNotEmpty)
       'jumpHostKey': jumpHostKey!,
     if (profileId.isNotEmpty) 'profileId': profileId,
+    if (group.isNotEmpty) 'group': group,
+    if (favorite) 'favorite': true,
     if (preferredAgentKey.isNotEmpty) 'preferredAgentKey': preferredAgentKey,
   };
 
@@ -229,6 +234,8 @@ class HostProfile {
       json['jumpHostKey'] as String?,
       json['profileId'] as String? ?? '',
       json['preferredAgentKey'] as String? ?? '',
+      json['group'] as String? ?? '',
+      json['favorite'] == true,
     );
   }
 
@@ -246,6 +253,8 @@ class HostProfile {
         other.defaultCwd != defaultCwd ||
         other.extraPath != extraPath ||
         other.jumpHostKey != jumpHostKey ||
+        other.group != group ||
+        other.favorite != favorite ||
         other.profileId != profileId ||
         other.preferredAgentKey != preferredAgentKey ||
         other.envVars.length != envVars.length ||
@@ -276,6 +285,8 @@ class HostProfile {
     jumpHostKey,
     profileId,
     preferredAgentKey,
+    group,
+    favorite,
     Object.hashAll(envVars.entries.map((e) => Object.hash(e.key, e.value))),
     Object.hashAll(alternateEndpoints),
   );

@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -105,7 +106,7 @@ Future<void> showLocalExportSheet(
   required ConversationRecord conversation,
   ChatMessage? singleMessage,
 }) {
-  return showModalBottomSheet<void>(
+  return adaptiveSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

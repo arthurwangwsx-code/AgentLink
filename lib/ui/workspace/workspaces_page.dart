@@ -1,3 +1,5 @@
+import 'package:adaptive_ui/adaptive_ui.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,12 +12,14 @@ import 'workspace_browser_page.dart';
 
 class WorkspacesPage extends StatefulWidget {
   final WorkspaceController workspaces;
+  final String? hostKey;
   final ValueChanged<String>? onMentionFile;
   final ValueChanged<WorkspaceRecord>? onSelectWorkspace;
 
   const WorkspacesPage({
     super.key,
     required this.workspaces,
+    this.hostKey,
     this.onMentionFile,
     this.onSelectWorkspace,
   });
@@ -27,6 +31,15 @@ class WorkspacesPage extends StatefulWidget {
 class _WorkspacesPageState extends State<WorkspacesPage> {
   final _search = TextEditingController();
   String _query = '';
+  late final String _hostKey;
+  @override
+  void initState() {
+    super.initState();
+    _hostKey =
+        widget.hostKey ??
+        widget.workspaces.connection.verifiedHost?.hostKey ??
+        '__unbound__';
+  }
 
   @override
   void dispose() {
@@ -38,6 +51,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     final picked = await showRemoteDirPicker(
       context,
       workspaces: widget.workspaces,
+      hostKey: _hostKey,
       initialPath: widget.workspaces.activeRemoteCwd,
     );
     if (picked == null || picked.trim().isEmpty) return;
@@ -46,6 +60,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
       remotePath: picked,
     );
     widget.onSelectWorkspace?.call(record);
+    if (context.mounted) Navigator.pop(context, record);
   }
 
   Future<void> _renameWorkspace(
@@ -91,7 +106,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
         widget.workspaces.connection,
       ]),
       builder: (context, _) {
-        final host = widget.workspaces.connection.verifiedHost;
+        final host = widget.workspaces.connection.resolveHost(_hostKey);
         final all = host == null
             ? const <WorkspaceRecord>[]
             : widget.workspaces.workspacesForHost(host.hostKey);
@@ -110,29 +125,23 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.workspacesTitle),
+            title: Text(
+              '${host?.displayLabel ?? '—'} · ${l10n.workspacesTitle}',
+            ),
             actions: [
               if (host != null)
                 IconButton(
                   key: const Key('addWorkspaceButton'),
                   tooltip: l10n.addWorkspaceAction,
                   onPressed: () => _addWorkspace(context, host.hostKey),
-                  icon: const Icon(Icons.create_new_folder_outlined),
+                  icon: const PlatformIcon(Icons.create_new_folder_outlined),
                 ),
             ],
           ),
           body: host == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      l10n.connectHostFirstForWorkspaces,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+              ? AdaptiveEmptyState(
+                  icon: Icons.dns_outlined,
+                  title: l10n.connectHostFirstForWorkspaces,
                 )
               : Column(
                   children: [
@@ -145,7 +154,9 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                               setState(() => _query = v.trim().toLowerCase()),
                           decoration: InputDecoration(
                             isDense: true,
-                            prefixIcon: const Icon(Icons.search_rounded),
+                            prefixIcon: const PlatformIcon(
+                              Icons.search_rounded,
+                            ),
                             hintText: l10n.searchWorkspacesHint,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
@@ -155,35 +166,14 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                       ),
                     Expanded(
                       child: filtered.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.folder_open_rounded,
-                                    size: 48,
-                                    color: colors.onSurfaceVariant.withValues(
-                                      alpha: 0.6,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    l10n.noWorkspacesYet,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  FilledButton.icon(
-                                    onPressed: () =>
-                                        _addWorkspace(context, host.hostKey),
-                                    icon: const Icon(Icons.add_rounded),
-                                    label: Text(l10n.addWorkspaceAction),
-                                  ),
-                                ],
+                          ? AdaptiveEmptyState(
+                              icon: Icons.folder_open_rounded,
+                              title: l10n.noWorkspacesYet,
+                              action: FilledButton.icon(
+                                onPressed: () =>
+                                    _addWorkspace(context, host.hostKey),
+                                icon: const PlatformIcon(Icons.add_rounded),
+                                label: Text(l10n.addWorkspaceAction),
                               ),
                             )
                           : ListView.separated(
@@ -203,18 +193,21 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                                       : colors.surfaceContainerLow,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    side: BorderSide(
-                                      color: selected
-                                          ? colors.primary.withValues(
-                                              alpha: 0.45,
-                                            )
-                                          : colors.outlineVariant.withValues(
-                                              alpha: 0.4,
-                                            ),
-                                    ),
+                                    side:
+                                        Theme.of(context).platform ==
+                                            TargetPlatform.iOS
+                                        ? BorderSide.none
+                                        : BorderSide(
+                                            color: selected
+                                                ? colors.primary.withValues(
+                                                    alpha: 0.45,
+                                                  )
+                                                : colors.outlineVariant
+                                                      .withValues(alpha: 0.4),
+                                          ),
                                   ),
                                   child: ListTile(
-                                    leading: Icon(
+                                    leading: PlatformIcon(
                                       item.isPinned
                                           ? Icons.push_pin_rounded
                                           : Icons.folder_outlined,
@@ -224,7 +217,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                                     ),
                                     title: Text(
                                       item.effectiveTitle,
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w600,
@@ -240,6 +233,10 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                                       ),
                                     ),
                                     trailing: PopupMenuButton<String>(
+                                      icon: const PlatformIcon(
+                                        Icons.more_horiz,
+                                        size: 19,
+                                      ),
                                       onSelected: (action) async {
                                         switch (action) {
                                           case 'browse':
@@ -250,6 +247,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                                                       workspaces:
                                                           widget.workspaces,
                                                       rootPath: item.remotePath,
+                                                      hostKey: _hostKey,
                                                       title:
                                                           item.effectiveTitle,
                                                       onMentionFile:

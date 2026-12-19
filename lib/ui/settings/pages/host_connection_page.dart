@@ -10,6 +10,7 @@ import '../../../domain/host_profile.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../state/connection_controller.dart';
 import '../../../transport/ssh/key_generator.dart';
+import '../../onboarding/quick_start_guide_page.dart';
 import '../../theme/app_theme.dart';
 import '../settings_router.dart';
 import '../settings_widgets.dart';
@@ -20,6 +21,9 @@ import 'custom_agents_page.dart';
 class HostConnectionPage extends StatefulWidget {
   final ConnectionController connection;
   final bool chatRunning;
+  final bool saveOnly;
+  final bool editorOnly;
+  final bool addNew;
   final HostProfile? initialHost;
   final ValueChanged<AgentProfile> onOpenAgent;
 
@@ -27,6 +31,9 @@ class HostConnectionPage extends StatefulWidget {
     super.key,
     required this.connection,
     required this.chatRunning,
+    this.saveOnly = false,
+    this.editorOnly = false,
+    this.addNew = false,
     required this.onOpenAgent,
     this.initialHost,
   });
@@ -51,6 +58,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
 
   SshAuthMethod _authMethod = SshAuthMethod.password;
   bool _rememberCredentials = false;
+  String? _jump;
+  HostProfile? _seed;
   bool _showAdvanced = false;
   String _editingProfileId = '';
   bool _isNewHostMode = false;
@@ -60,6 +69,10 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.addNew) {
+      _isNewHostMode = true;
+      return;
+    }
     final conn = widget.connection;
     final fallbackSaved = conn.lastHostKey != null
         ? conn.savedHosts[conn.lastHostKey]
@@ -95,6 +108,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     bool isNewMode = false,
     HostProfile? clonedFrom,
   }) {
+    _seed = target;
+    _jump = target.jumpHostKey;
     _editingProfileId = target.profileId;
     _isNewHostMode = isNewMode;
     _clonedFromHost = clonedFrom;
@@ -121,29 +136,6 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
         _applyCredential(cached);
       }
     }
-  }
-
-  void _startAddNewHost() {
-    setState(() {
-      _editingProfileId = '';
-      _isNewHostMode = true;
-      _clonedFromHost = null;
-      _reuseClonedCredentials = false;
-      _label.clear();
-      _host.clear();
-      _port.text = '22';
-      _user.clear();
-      _pin.clear();
-      _password.clear();
-      _privateKey.clear();
-      _passphrase.clear();
-      _defaultCwd.clear();
-      _extraPath.clear();
-      _envVars.clear();
-      _altEndpoints.clear();
-      _authMethod = SshAuthMethod.password;
-      _rememberCredentials = false;
-    });
   }
 
   bool get _canReuseClonedCredentials {
@@ -188,7 +180,11 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     // If adding/cloning a host whose endpoint collides with an existing saved
     // host, ensure a unique profileId so it coexists as a distinct entry.
     var pid = _editingProfileId;
-    if (_isNewHostMode && pid.isEmpty && h.isNotEmpty && u.isNotEmpty && p > 0) {
+    if (_isNewHostMode &&
+        pid.isEmpty &&
+        h.isNotEmpty &&
+        u.isNotEmpty &&
+        p > 0) {
       final baseKey = '$h:$p/$u';
       if (widget.connection.savedHosts.containsKey(baseKey)) {
         pid = 'p_${DateTime.now().microsecondsSinceEpoch}';
@@ -208,8 +204,11 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
       _extraPath.text.trim(),
       parseEnvVarsBlock(_envVars.text),
       _parseAltEndpoints(),
-      null,
+      _jump,
       pid,
+      _seed?.preferredAgentKey ?? '',
+      _seed?.group ?? '',
+      _seed?.favorite ?? false,
     );
   }
 
@@ -324,11 +323,48 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     }
   }
 
+  Future<bool> _confirmDuplicate() async {
+    if (!_isNewHostMode || _clonedFromHost != null) return true;
+    final target = _target;
+    final matches = widget.connection.savedHosts.values
+        .where(
+          (h) =>
+              h.host.trim().toLowerCase() == target.host.trim().toLowerCase() &&
+              h.port == target.port &&
+              h.user == target.user &&
+              h.transport == target.transport,
+        )
+        .toList();
+    if (matches.isEmpty) return true;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(zh ? '已有相同连接' : 'Connection already saved'),
+        content: Text(
+          zh ? '已存在相同地址和用户名的主机。返回可查看已有记录；若需要独立配置，可明确创建另一份。' : 'A host with this address and username exists. Go back to use it, or explicitly create a separate profile.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(zh ? '返回' : 'Go back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(zh ? '创建独立配置' : 'Create separate profile'),
+          ),
+        ],
+      ),
+    );
+    return accepted == true && mounted;
+  }
+
   Future<void> _connectWithTofu() async {
     final l10n = AppLocalizations.of(context);
     final target = _target;
     final cred = _effectiveCredential;
     if (!target.isValidEndpoint || !cred.hasSecret) return;
+    if (!await _confirmDuplicate()) return;
 
     // Never allow TOFU bypass if this host is already saved with a pinned key.
     final saved = widget.connection.savedHosts[target.hostKey];
@@ -398,12 +434,17 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     final l10n = AppLocalizations.of(context);
     final target = _target;
     if (!target.isValidEndpoint) return;
+    if (!await _confirmDuplicate()) return;
     final cred = _effectiveCredential;
     await widget.connection.saveHostProfile(
       target,
       credential: cred.hasSecret ? cred : null,
     );
     if (!mounted) return;
+    if (widget.saveOnly) {
+      Navigator.pop(context);
+      return;
+    }
     setState(() {
       _isNewHostMode = false;
       _clonedFromHost = null;
@@ -465,21 +506,35 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(l10n.settingsEntryHostConnection),
+            title: Text(
+              widget.editorOnly ? formTitle : l10n.settingsEntryHostConnection,
+            ),
             actions: [
-              TextButton.icon(
-                key: const Key('addNewHostAction'),
-                onPressed: widget.chatRunning ? null : _startAddNewHost,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: Text(l10n.addNewHostTitle),
-              ),
+              if (!widget.saveOnly)
+                TextButton.icon(
+                  key: const Key('addNewHostAction'),
+                  onPressed: widget.chatRunning
+                      ? null
+                      : () => SettingsRouter.pushPage(
+                          context,
+                          HostConnectionPage(
+                            connection: conn,
+                            chatRunning: widget.chatRunning,
+                            onOpenAgent: widget.onOpenAgent,
+                            editorOnly: true,
+                            addNew: true,
+                          ),
+                        ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(l10n.addNewHostTitle),
+                ),
             ],
           ),
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
               children: [
-                if (conn.savedHosts.isNotEmpty) ...[
+                if (!widget.editorOnly && conn.savedHosts.isNotEmpty) ...[
                   SettingsSectionGroup(
                     title:
                         '${l10n.savedHostsSection} (${conn.savedHosts.length})',
@@ -535,6 +590,16 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                     ],
                   ),
                 ),
+                if (widget.initialHost != null &&
+                    widget.initialHost!.hostKey != _target.hostKey)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      Localizations.localeOf(context).languageCode == 'zh'
+                          ? '更改连接身份会保存为另一条配置，原主机及其历史记录保留。'
+                          : 'Changing connection identity saves a separate profile. The original host and history are preserved.',
+                    ),
+                  ),
                 Card(
                   margin: EdgeInsets.zero,
                   child: Padding(
@@ -769,6 +834,36 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                           label: Text(l10n.advancedHostEnvTitle),
                         ),
                         if (_showAdvanced) ...[
+                          DropdownButtonFormField<String>(
+                            key: ValueKey('jump-$_jump'),
+                            isExpanded: true,
+                            initialValue: _jump ?? '',
+                            decoration: const InputDecoration(
+                              labelText: 'Jump host',
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: '',
+                                child: Text('Direct'),
+                              ),
+                              for (final h in conn.savedHosts.values)
+                                if (h.hostKey == _jump ||
+                                    h.hostKey != _target.hostKey &&
+                                        h.fingerprint.isNotEmpty)
+                                  DropdownMenuItem(
+                                    value: h.hostKey,
+                                    child: Text(h.displayLabel),
+                                  ),
+                              if (_jump != null &&
+                                  !conn.savedHosts.containsKey(_jump))
+                                DropdownMenuItem(
+                                  value: _jump,
+                                  child: const Text('Unavailable'),
+                                ),
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _jump = v == '' ? null : v),
+                          ),
                           _field(
                             _defaultCwd,
                             l10n.defaultWorkingDirOptional,
@@ -807,36 +902,38 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             ),
                             decoration: InputDecoration(
                               labelText: l10n.alternateEndpointsHint,
-                              hintText: '192.168.1.10:22\n192.0.2.214:22',
+                              hintText: '192.168.1.10:22\n100.64.0.28:22',
                             ),
                           ),
                           const SizedBox(height: 8),
                         ],
                         const SizedBox(height: 8),
-                        FilledButton.icon(
-                          key: const Key('sshTest'),
-                          onPressed: canTest
-                              ? () async {
-                                  final target = _target;
-                                  final cred = _effectiveCredential;
-                                  final ok = await conn
-                                      .testAndDiscoverWithCredential(
-                                        target,
-                                        cred,
-                                        preserveOtherHosts: true,
-                                      );
-                                  if (ok && mounted) {
-                                    setState(() {
-                                      _isNewHostMode = false;
-                                      _clonedFromHost = null;
-                                      _reuseClonedCredentials = false;
-                                    });
+                        if (!widget.saveOnly)
+                          FilledButton.icon(
+                            key: const Key('sshTest'),
+                            onPressed: canTest
+                                ? () async {
+                                    if (!await _confirmDuplicate()) return;
+                                    final target = _target;
+                                    final cred = _effectiveCredential;
+                                    final ok = await conn
+                                        .testAndDiscoverWithCredential(
+                                          target,
+                                          cred,
+                                          preserveOtherHosts: true,
+                                        );
+                                    if (ok && mounted) {
+                                      setState(() {
+                                        _isNewHostMode = false;
+                                        _clonedFromHost = null;
+                                        _reuseClonedCredentials = false;
+                                      });
+                                    }
                                   }
-                                }
-                              : null,
-                          icon: const Icon(Icons.manage_search_rounded),
-                          label: Text(l10n.testAndDiscoverAction),
-                        ),
+                                : null,
+                            icon: const Icon(Icons.manage_search_rounded),
+                            label: Text(l10n.testAndDiscoverAction),
+                          ),
                         if (valid && !conn.busy && !widget.chatRunning) ...[
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
@@ -846,7 +943,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                             label: Text(l10n.saveHostOnlyAction),
                           ),
                         ],
-                        if (valid &&
+                        if (!widget.saveOnly &&
+                            valid &&
                             !conn.busy &&
                             !widget.chatRunning &&
                             _pin.text.trim().isEmpty &&
@@ -888,11 +986,35 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                               ),
                           ],
                         ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const Key('hostNeedHelpButton'),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                            ),
+                            onPressed: () => SettingsRouter.pushPage(
+                              context,
+                              QuickStartGuidePage(
+                                initialErrorStage: conn.errorStage,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.help_outline_rounded,
+                              size: 16,
+                            ),
+                            label: Text(l10n.hostNeedHelpAction),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
-                if (conn.verifiedHost != null) ...[
+                if (!widget.editorOnly && conn.verifiedHost != null) ...[
                   const SizedBox(height: 18),
                   SettingsSectionGroup(
                     title: l10n.discoveredAgentsSection,
@@ -1011,17 +1133,18 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
     final hostLatency = conn.latencyForHost(host.hostKey);
     final statusColor = switch (linkState) {
       HostLinkState.connected => const Color(0xFF4ADE80),
-      HostLinkState.connecting || HostLinkState.reconnecting =>
-        Colors.amber.shade600,
+      HostLinkState.connecting ||
+      HostLinkState.reconnecting => Colors.amber.shade600,
       HostLinkState.error => colors.error,
       HostLinkState.offline => colors.outline,
     };
     final statusText = switch (linkState) {
-      HostLinkState.connected => hostLatency != null
-          ? '${l10n.hostStatusOnline} · ${l10n.latencyMs(hostLatency.rttMs)}'
-          : l10n.hostStatusOnline,
-      HostLinkState.connecting || HostLinkState.reconnecting =>
-        l10n.hostStatusReconnecting,
+      HostLinkState.connected =>
+        hostLatency != null
+            ? '${l10n.hostStatusOnline} · ${l10n.latencyMs(hostLatency.rttMs)}'
+            : l10n.hostStatusOnline,
+      HostLinkState.connecting ||
+      HostLinkState.reconnecting => l10n.hostStatusReconnecting,
       HostLinkState.error => l10n.hostStatusError,
       HostLinkState.offline => l10n.hostStatusOffline,
     };
@@ -1042,7 +1165,8 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
           Positioned(
             right: -2,
             bottom: -2,
-            child: linkState == HostLinkState.reconnecting ||
+            child:
+                linkState == HostLinkState.reconnecting ||
                     linkState == HostLinkState.connecting
                 ? const SizedBox(
                     width: 10,
@@ -1055,10 +1179,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: statusColor,
-                      border: Border.all(
-                        color: colors.surface,
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: colors.surface, width: 1.5),
                     ),
                   ),
           ),
@@ -1134,9 +1255,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
             icon: const Icon(Icons.content_copy_rounded, size: 19),
             tooltip: l10n.cloneHostTooltip,
             onPressed: () {
-              final cloned = host.cloneAsNew(
-                copySuffix: l10n.copySuffixLabel,
-              );
+              final cloned = host.cloneAsNew(copySuffix: l10n.copySuffixLabel);
               setState(() {
                 _applyHostToFields(
                   cloned,
@@ -1148,9 +1267,7 @@ class _HostConnectionPageState extends State<HostConnectionPage> {
               });
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(content: Text(l10n.hostClonedNotice)),
-                );
+                ..showSnackBar(SnackBar(content: Text(l10n.hostClonedNotice)));
             },
           ),
           IconButton(

@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -58,7 +59,7 @@ Future<void> showSubagentTreeSheet(
   BuildContext context, {
   required List<SubagentNode> subagents,
 }) {
-  return showModalBottomSheet<void>(
+  return adaptiveSheet<void>(
     context: context,
     useSafeArea: true,
     showDragHandle: true,

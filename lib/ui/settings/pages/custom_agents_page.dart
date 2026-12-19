@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../../backends/remote_env_prefix.dart';
@@ -28,7 +29,7 @@ Future<CustomAgentEditorResult?> showCustomAgentEditorSheet(
   bool isCloning = false,
   String defaultCwd = '',
 }) {
-  return showModalBottomSheet<CustomAgentEditorResult>(
+  return adaptiveSheet<CustomAgentEditorResult>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -135,7 +136,14 @@ class CustomAgentsPage extends StatelessWidget {
         final host = connection.verifiedHost;
         final items = host == null
             ? const <CustomAgentConfig>[]
-            : connection.customAgentsForHost(host.hostKey);
+            : connection
+                  .customAgentsForHost(host.hostKey)
+                  .where(
+                    (a) =>
+                        !a.id.startsWith('session-') &&
+                        !a.id.startsWith('agentlink-'),
+                  )
+                  .toList();
 
         return Scaffold(
           appBar: AppBar(
@@ -428,7 +436,13 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
               autocorrect: false,
               decoration: InputDecoration(
                 labelText: l10n.commandLineLabel,
-                hintText: 'codex exec --json',
+                hintText: switch (_protocol) {
+                  BackendProtocol.codexJsonl =>
+                    'codex2  /  /Users/me/.local/bin/codex2',
+                  BackendProtocol.claudeStreamJson =>
+                    'claude2  /  /usr/local/bin/claude',
+                  BackendProtocol.acp => 'agy acp',
+                },
               ),
             ),
             const SizedBox(height: 10),
@@ -443,13 +457,20 @@ class _CustomAgentEditorSheetState extends State<_CustomAgentEditorSheet> {
             ),
             const SizedBox(height: 10),
             TextField(
+              key: const Key('customAgentEnv'),
               controller: _env,
               minLines: 2,
               maxLines: 4,
               autocorrect: false,
               decoration: InputDecoration(
                 labelText: l10n.envVarsLabel,
-                hintText: 'ANTHROPIC_BASE_URL=https://...',
+                hintText: switch (_protocol) {
+                  BackendProtocol.codexJsonl =>
+                    'CODEX_HOME=/Users/me/.codex-account2',
+                  BackendProtocol.claudeStreamJson =>
+                    'CLAUDE_CONFIG_DIR=/Users/me/.claude-account2',
+                  BackendProtocol.acp => 'OPENAI_BASE_URL=https://...',
+                },
               ),
             ),
             const SizedBox(height: 14),

@@ -11,6 +11,7 @@ enum QuickPanelItem {
   files,
   terminal,
   inventory,
+  quotaDashboard,
   remoteSessions,
   settings,
 }
@@ -79,6 +80,7 @@ class InterfacePrefsController extends ChangeNotifier {
   BusySendMode busySendMode = BusySendMode.queue;
   LinkOpenMode linkOpenMode = LinkOpenMode.inAppSheet;
   int maxConcurrentUploads = 2;
+  bool dismissKeyboardOnSend = false;
   ChatPermissionPreset defaultChatPermission =
       ChatPermissionPreset.workspaceEdit;
   ChatCollabMode defaultChatMode = ChatCollabMode.standard;
@@ -99,6 +101,8 @@ class InterfacePrefsController extends ChangeNotifier {
             .whereType<QuickPanelItem>()
             .toList();
       }
+      dismissKeyboardOnSend =
+          prefs.getBool('iface.dismissKeyboardOnSend') ?? false;
       showCodeWorkView = prefs.getBool(_kCodeWorkView) ?? true;
       stepDisplayMode = _parseEnum(
         StepDisplayMode.values,
@@ -232,6 +236,13 @@ class InterfacePrefsController extends ChangeNotifier {
     await _write((p) => p.setString(_kLinkOpen, value.name));
   }
 
+  Future<void> setDismissKeyboardOnSend(bool value) async {
+    if (dismissKeyboardOnSend == value) return;
+    dismissKeyboardOnSend = value;
+    notifyListeners();
+    await _write((p) => p.setBool('iface.dismissKeyboardOnSend', value));
+  }
+
   Future<void> setMaxConcurrentUploads(int value) async {
     final clamped = value.clamp(1, 5);
     if (maxConcurrentUploads == clamped) return;
@@ -252,6 +263,45 @@ class InterfacePrefsController extends ChangeNotifier {
     defaultChatMode = value;
     notifyListeners();
     await _write((p) => p.setString(_kDefaultMode, value.name));
+  }
+
+  Future<void> resetDefaults() async {
+    tableTint = TableTint.follow;
+    quickPanelSwipe = true;
+    quickPanelItems = List.of(defaultQuickPanelItems);
+    showCodeWorkView = true;
+    stepDisplayMode = StepDisplayMode.detailed;
+    stepCollapseTiming = StepCollapseTiming.afterTurn;
+    collapsedReplyScope = CollapsedReplyScope.allReplies;
+    telemetryDetail = TelemetryDetail.detailed;
+    busySendMode = BusySendMode.queue;
+    linkOpenMode = LinkOpenMode.inAppSheet;
+    maxConcurrentUploads = 2;
+    dismissKeyboardOnSend = false;
+    defaultChatPermission = ChatPermissionPreset.workspaceEdit;
+    defaultChatMode = ChatCollabMode.standard;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in const [
+        _kTableTint,
+        _kQuickSwipe,
+        _kQuickItems,
+        _kCodeWorkView,
+        _kStepDisplay,
+        _kStepCollapse,
+        _kCollapsedReply,
+        _kTelemetry,
+        _kBusySend,
+        _kLinkOpen,
+        _kMaxUploads,
+        'iface.dismissKeyboardOnSend',
+        _kDefaultPerm,
+        _kDefaultMode,
+      ]) {
+        await prefs.remove(key);
+      }
+    } catch (_) {}
   }
 
   Future<void> _write(Future<bool> Function(SharedPreferences p) op) async {

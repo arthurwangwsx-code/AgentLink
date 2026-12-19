@@ -1406,6 +1406,18 @@ abstract class AppLocalizations {
   /// **'Tool permissions'**
   String get settingsEntryPermissionPolicy;
 
+  /// No description provided for @permissionPolicyAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-approve by default'**
+  String get permissionPolicyAuto;
+
+  /// No description provided for @permissionPolicyAutoDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow routine tool requests in all chats, including edits and commands. Read-only restrictions, custom rules, destructive safeguards and mandatory human confirmations still apply.'**
+  String get permissionPolicyAutoDesc;
+
   /// No description provided for @permissionPolicyAsk.
   ///
   /// In en, this message translates to:
@@ -2723,7 +2735,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelChannelsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Model channels & gateways'**
+  /// **'Model channels'**
   String get modelChannelsTitle;
 
   /// No description provided for @addModelChannelAction.
@@ -2735,7 +2747,7 @@ abstract class AppLocalizations {
   /// No description provided for @noModelChannelsYet.
   ///
   /// In en, this message translates to:
-  /// **'No direct HTTP/WS model channels configured yet.'**
+  /// **'Add a cloud or LAN model for your assistants.'**
   String get noModelChannelsYet;
 
   /// No description provided for @channelNameLabel.
@@ -3554,17 +3566,1499 @@ abstract class AppLocalizations {
   /// **'Host setup'**
   String get hostSettingsAction;
 
-  /// No description provided for @channelHttpsRequired.
+  /// No description provided for @onboardingSkipAction.
   ///
   /// In en, this message translates to:
-  /// **'Use an HTTPS API URL without credentials, a query, or a fragment.'**
-  String get channelHttpsRequired;
+  /// **'Skip'**
+  String get onboardingSkipAction;
 
-  /// No description provided for @channelSecureStorageError.
+  /// No description provided for @onboardingNextAction.
   ///
   /// In en, this message translates to:
-  /// **'The API key could not be saved securely. The channel was not added.'**
-  String get channelSecureStorageError;
+  /// **'Next'**
+  String get onboardingNextAction;
+
+  /// No description provided for @onboardingStep1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Your private AI Agents, in your pocket'**
+  String get onboardingStep1Title;
+
+  /// No description provided for @onboardingStep1Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect directly over SSH or Tailscale to Codex, Claude Code, OpenClaw, Hermes, and AGY running on your own Mac or Linux machines. No cloud relay — credentials stay in your device Keychain.'**
+  String get onboardingStep1Body;
+
+  /// No description provided for @onboardingStep2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-host, concurrent chats & fast gestures'**
+  String get onboardingStep2Title;
+
+  /// No description provided for @onboardingStep2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage multiple computers side by side, run concurrent chats without blocking, swipe from the left edge for hosts & history, and swipe from the right edge for Git, Files, and Terminal.'**
+  String get onboardingStep2Body;
+
+  /// No description provided for @onboardingStep3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'How would you like to start?'**
+  String get onboardingStep3Title;
+
+  /// No description provided for @onboardingStep3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own host right away, read the 2-minute computer setup guide, or explore everything immediately in Offline Demo Mode.'**
+  String get onboardingStep3Body;
+
+  /// No description provided for @onboardingConnectHostAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect my first host'**
+  String get onboardingConnectHostAction;
+
+  /// No description provided for @onboardingTryDemoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Try Interactive Demo (Offline)'**
+  String get onboardingTryDemoAction;
+
+  /// No description provided for @onboardingOpenGuideAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer setup & SSH guide'**
+  String get onboardingOpenGuideAction;
+
+  /// No description provided for @onboardingLegalNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'By continuing, you acknowledge our Privacy Policy and Terms of Service. All chats and SSH credentials remain local on your device.'**
+  String get onboardingLegalNotice;
+
+  /// No description provided for @demoModeBannerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interactive Demo Mode (Offline Sandbox)'**
+  String get demoModeBannerTitle;
+
+  /// No description provided for @demoModeBannerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulated multi-host & streaming workspace — no SSH server required.'**
+  String get demoModeBannerSubtitle;
+
+  /// No description provided for @exitDemoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit demo'**
+  String get exitDemoAction;
+
+  /// No description provided for @exitDemoAndConnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect my host'**
+  String get exitDemoAndConnectAction;
+
+  /// No description provided for @settingsEntryOnboardingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'New user guide & demo'**
+  String get settingsEntryOnboardingHelp;
+
+  /// No description provided for @settingsOnboardingHelpSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome tour, SSH setup commands, troubleshooting & demo mode'**
+  String get settingsOnboardingHelpSubtitle;
+
+  /// No description provided for @replayOnboardingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay welcome tour'**
+  String get replayOnboardingTitle;
+
+  /// No description provided for @replayOnboardingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk through AgentLink\'s core workflow and gestures again'**
+  String get replayOnboardingSubtitle;
+
+  /// No description provided for @quickStartGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup guide & troubleshooting'**
+  String get quickStartGuideTitle;
+
+  /// No description provided for @quickStartGuideSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mac/Linux SSH, Tailscale, Agent CLI commands & Connection Doctor'**
+  String get quickStartGuideSubtitle;
+
+  /// No description provided for @demoModeToggleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interactive Demo Mode'**
+  String get demoModeToggleTitle;
+
+  /// No description provided for @demoModeToggleSubtitleOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Currently running offline sandbox — tap to exit'**
+  String get demoModeToggleSubtitleOn;
+
+  /// No description provided for @demoModeToggleSubtitleOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Try multi-host chats, model switching & diffs without an SSH server'**
+  String get demoModeToggleSubtitleOff;
+
+  /// No description provided for @guideTabSsh.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH & Network'**
+  String get guideTabSsh;
+
+  /// No description provided for @guideTabAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent CLIs'**
+  String get guideTabAgents;
+
+  /// No description provided for @guideTabTips.
+  ///
+  /// In en, this message translates to:
+  /// **'Gestures & Multi-Host'**
+  String get guideTabTips;
+
+  /// No description provided for @guideTabDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Troubleshoot'**
+  String get guideTabDoctor;
+
+  /// No description provided for @guideMacSshTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Enable SSH on macOS'**
+  String get guideMacSshTitle;
+
+  /// No description provided for @guideMacSshBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open System Settings → General → Sharing → enable Remote Login, then allow your user account.'**
+  String get guideMacSshBody;
+
+  /// No description provided for @guideLinuxSshTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Enable SSH on Ubuntu / Linux'**
+  String get guideLinuxSshTitle;
+
+  /// No description provided for @guideLinuxSshBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Install and start OpenSSH Server so AgentLink can reach your host on LAN or Tailscale.'**
+  String get guideLinuxSshBody;
+
+  /// No description provided for @guideTailscaleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'3. Connect securely anywhere with Tailscale'**
+  String get guideTailscaleTitle;
+
+  /// No description provided for @guideTailscaleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Tailscale on both your phone and computer, then run this command on your computer to copy its private 100.x IP address:'**
+  String get guideTailscaleBody;
+
+  /// No description provided for @guideKeyAuthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'4. Recommended: One-tap Ed25519 SSH Key'**
+  String get guideKeyAuthTitle;
+
+  /// No description provided for @guideKeyAuthBody.
+  ///
+  /// In en, this message translates to:
+  /// **'In SSH Host & Connection → Private Key, tap Generate Ed25519 Key and paste the copied command on your computer for passwordless auto-reconnect.'**
+  String get guideKeyAuthBody;
+
+  /// No description provided for @guideAgentsCheckTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify installed Agent CLIs on your computer'**
+  String get guideAgentsCheckTitle;
+
+  /// No description provided for @guideAgentsCheckBody.
+  ///
+  /// In en, this message translates to:
+  /// **'AgentLink automatically discovers Codex, Claude Code, OpenClaw, Hermes, and AGY in your PATH. Run this command to check which binaries are available:'**
+  String get guideAgentsCheckBody;
+
+  /// No description provided for @guidePathTipTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent installed via nvm / Homebrew / uv not found?'**
+  String get guidePathTipTitle;
+
+  /// No description provided for @guidePathTipBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-interactive SSH shells may omit user PATH entries. Open SSH Host → Advanced Environment and add your bin folder (for example `/opt/homebrew/bin:~/.local/bin`).'**
+  String get guidePathTipBody;
+
+  /// No description provided for @guideGesturesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Core gestures & productivity shortcuts'**
+  String get guideGesturesTitle;
+
+  /// No description provided for @guideGesturesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'• Swipe from the left edge: open multi-host filter & conversation drawer.\n• Swipe from the right edge: open quick tools (Git, Files, Terminal, Inspector).\n• Type `@` in the composer: mention files from your remote workspace.\n• Clone host / Clone Agent: duplicate an existing server or backend in one tap.'**
+  String get guideGesturesBody;
+
+  /// No description provided for @doctorHeaderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Doctor'**
+  String get doctorHeaderTitle;
+
+  /// No description provided for @doctorHeaderSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Match your connection status below to see the exact cause and fix command.'**
+  String get doctorHeaderSubtitle;
+
+  /// No description provided for @doctorCurrentIssueTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Current issue'**
+  String get doctorCurrentIssueTag;
+
+  /// No description provided for @doctorNetworkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Network unreachable / timeout'**
+  String get doctorNetworkTitle;
+
+  /// No description provided for @doctorNetworkFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify Tailscale or Wi-Fi is active on both devices, confirm port 22 is listening, and test reachability:'**
+  String get doctorNetworkFix;
+
+  /// No description provided for @doctorAuthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication or private key rejected'**
+  String get doctorAuthTitle;
+
+  /// No description provided for @doctorAuthFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Check username, password, or `~/.ssh/authorized_keys` permissions on the remote host:'**
+  String get doctorAuthFix;
+
+  /// No description provided for @doctorFingerprintTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Host key unverified or mismatch'**
+  String get doctorFingerprintTitle;
+
+  /// No description provided for @doctorFingerprintFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the SHA256 fingerprint shown in AgentLink against your computer\'s host key before trusting:'**
+  String get doctorFingerprintFix;
+
+  /// No description provided for @doctorDiscoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH connected, but no Agents discovered'**
+  String get doctorDiscoveryTitle;
+
+  /// No description provided for @doctorDiscoveryFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify at least one supported CLI is installed or add a custom command in Custom Agents:'**
+  String get doctorDiscoveryFix;
+
+  /// No description provided for @copyCommandAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy command'**
+  String get copyCommandAction;
+
+  /// No description provided for @commandCopiedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Command copied to clipboard.'**
+  String get commandCopiedNotice;
+
+  /// No description provided for @hostNeedHelpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup guide & troubleshooting'**
+  String get hostNeedHelpAction;
+
+  /// No description provided for @aboutTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of Service'**
+  String get aboutTermsTitle;
+
+  /// No description provided for @aboutTermsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage scope, remote host responsibility & local data ownership'**
+  String get aboutTermsSubtitle;
+
+  /// No description provided for @termsCard1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Private Client'**
+  String get termsCard1Title;
+
+  /// No description provided for @termsCard1Body.
+  ///
+  /// In en, this message translates to:
+  /// **'AgentLink is a client-side terminal and AI Agent interface that connects directly to remote computers you explicitly configure. We do not operate cloud relays or host AI models on your behalf.'**
+  String get termsCard1Body;
+
+  /// No description provided for @termsCard2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorized Host Access Only'**
+  String get termsCard2Title;
+
+  /// No description provided for @termsCard2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'You are responsible for ensuring you have authorization to connect to each configured SSH host and for reviewing commands, file edits, and tool approvals executed by AI Agents on your machines.'**
+  String get termsCard2Body;
+
+  /// No description provided for @termsCard3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Data & Backup Ownership'**
+  String get termsCard3Title;
+
+  /// No description provided for @termsCard3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'All chat archives, host settings, and encrypted credentials are stored locally on your device. You can export encrypted backups or wipe all local data at any time in Settings → Data & Storage.'**
+  String get termsCard3Body;
+
+  /// No description provided for @termsCard4Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Third-Party CLIs & Open Source'**
+  String get termsCard4Title;
+
+  /// No description provided for @termsCard4Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Third-party backends (such as Codex, Claude Code, OpenClaw, Hermes, and AGY) and their model providers are governed by their respective terms and licenses.'**
+  String get termsCard4Body;
+
+  /// No description provided for @changelogV034.
+  ///
+  /// In en, this message translates to:
+  /// **'Added multi-host management & cross-host conversation routing, automatic exponential-backoff reconnection with cold-start conversation resume, Quick Clone for hosts and Agents, First-Launch Onboarding Wizard, Offline Interactive Demo Mode, Setup Guide & Connection Doctor, and App Store / Google Play compliance hardening.'**
+  String get changelogV034;
+
+  /// No description provided for @sidePanelTabOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get sidePanelTabOverview;
+
+  /// No description provided for @sidePanelTabContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Context'**
+  String get sidePanelTabContext;
+
+  /// No description provided for @sidePanelTabChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get sidePanelTabChanges;
+
+  /// No description provided for @sidePanelTabProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get sidePanelTabProgress;
+
+  /// No description provided for @sidePanelTabTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools'**
+  String get sidePanelTabTools;
+
+  /// No description provided for @sidePanelRuntimeHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Runtime & controls'**
+  String get sidePanelRuntimeHeader;
+
+  /// No description provided for @sidePanelContextSectionHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Context footprint'**
+  String get sidePanelContextSectionHeader;
+
+  /// No description provided for @sidePanelContextActionsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Context actions'**
+  String get sidePanelContextActionsHeader;
+
+  /// No description provided for @sidePanelSessionMetadataHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Session metadata'**
+  String get sidePanelSessionMetadataHeader;
+
+  /// No description provided for @sidePanelToolsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace & extensions'**
+  String get sidePanelToolsHeader;
+
+  /// No description provided for @sidePanelShortcutsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize shortcuts in Settings → Interface'**
+  String get sidePanelShortcutsHint;
+
+  /// No description provided for @sidePanelStatusRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get sidePanelStatusRunning;
+
+  /// No description provided for @sidePanelStatusIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get sidePanelStatusIdle;
+
+  /// No description provided for @sidePanelTurnsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} turns · {status}'**
+  String sidePanelTurnsSummary(int count, String status);
+
+  /// No description provided for @sidePanelContextHighWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Context nearly full — consider compacting'**
+  String get sidePanelContextHighWarning;
+
+  /// No description provided for @sidePanelContextEstimateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Local estimate ~{tokens} tokens (waiting for backend usage)'**
+  String sidePanelContextEstimateHint(String tokens);
+
+  /// No description provided for @sidePanelTotalTokensLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get sidePanelTotalTokensLabel;
+
+  /// No description provided for @sidePanelCacheHitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit {percent}%'**
+  String sidePanelCacheHitLabel(int percent);
+
+  /// No description provided for @sidePanelMessagesCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get sidePanelMessagesCountLabel;
+
+  /// No description provided for @sidePanelCharactersLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Characters'**
+  String get sidePanelCharactersLabel;
+
+  /// No description provided for @sidePanelEstimatedTokensLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Est. tokens'**
+  String get sidePanelEstimatedTokensLabel;
+
+  /// No description provided for @sidePanelAttachmentsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get sidePanelAttachmentsLabel;
+
+  /// No description provided for @sidePanelEnvKeysLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Env vars'**
+  String get sidePanelEnvKeysLabel;
+
+  /// No description provided for @sidePanelSessionIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ID'**
+  String get sidePanelSessionIdLabel;
+
+  /// No description provided for @sidePanelCommandLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get sidePanelCommandLabel;
+
+  /// No description provided for @sidePanelCopiedValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get sidePanelCopiedValue;
+
+  /// No description provided for @sidePanelViewAllAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View all ({count})'**
+  String sidePanelViewAllAction(int count);
+
+  /// No description provided for @sidePanelQueuedTurnsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued follow-ups ({count})'**
+  String sidePanelQueuedTurnsHeader(int count);
+
+  /// No description provided for @sidePanelPendingApprovalBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for permission approval'**
+  String get sidePanelPendingApprovalBanner;
+
+  /// No description provided for @sidePanelPendingPlanBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan awaiting review'**
+  String get sidePanelPendingPlanBanner;
+
+  /// No description provided for @sidePanelNoChangesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No file changes recorded in this conversation yet.'**
+  String get sidePanelNoChangesYet;
+
+  /// No description provided for @sidePanelNoProgressYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No task checklist or queued follow-ups yet.'**
+  String get sidePanelNoProgressYet;
+
+  /// No description provided for @sidePanelCompactUnavailableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect and finish the current turn to compact context.'**
+  String get sidePanelCompactUnavailableHint;
+
+  /// No description provided for @sidePanelNoConversationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Start or select a conversation to inspect its live context, tokens, and files.'**
+  String get sidePanelNoConversationHint;
+
+  /// No description provided for @sidePanelModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get sidePanelModeLabel;
+
+  /// No description provided for @sidePanelPermissionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get sidePanelPermissionLabel;
+
+  /// No description provided for @persistentAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a running Codex service automatically'**
+  String get persistentAuto;
+
+  /// No description provided for @foregroundSessionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Foreground session. Leaving the app may interrupt this task.'**
+  String get foregroundSessionWarning;
+
+  /// No description provided for @persistentSessionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep working on the host'**
+  String get persistentSessionsTitle;
+
+  /// No description provided for @persistentSessionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex only. Requires a running native app-server daemon on the host. Disconnecting leaves tasks running. Use a separate CODEX_HOME for each account; CLI overrides are not supported.'**
+  String get persistentSessionsHint;
+
+  /// No description provided for @persistentDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected. Remote work may continue. Reconnect to check before sending again.'**
+  String get persistentDisconnected;
+
+  /// No description provided for @persistentRunningHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Work runs on the host. Closing this app does not stop it.'**
+  String get persistentRunningHint;
+
+  /// No description provided for @persistentPrepare.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the existing host service'**
+  String get persistentPrepare;
+
+  /// No description provided for @persistentPrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Host service started. Save settings, then connect.'**
+  String get persistentPrepared;
+
+  /// No description provided for @persistentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Host service unavailable. Prepare a compatible Codex daemon in the host terminal; no automatic install or upgrade was performed.'**
+  String get persistentUnavailable;
+
+  /// No description provided for @persistentConfigError.
+  ///
+  /// In en, this message translates to:
+  /// **'Persistent mode requires a dedicated CODEX_HOME and no other CLI or environment overrides.'**
+  String get persistentConfigError;
+
+  /// No description provided for @persistentScopeError.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation belongs to a different runtime configuration. Restore its original account configuration to reconnect.'**
+  String get persistentScopeError;
+
+  /// No description provided for @persistentUnknownSubmission.
+  ///
+  /// In en, this message translates to:
+  /// **'A message has unconfirmed delivery. Inspect the recovered history before sending it again.'**
+  String get persistentUnknownSubmission;
+
+  /// No description provided for @previewWebFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this page.'**
+  String get previewWebFailed;
+
+  /// No description provided for @previewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This reference cannot be opened here.'**
+  String get previewUnavailable;
+
+  /// No description provided for @previewUnknownHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown host'**
+  String get previewUnknownHost;
+
+  /// No description provided for @previewHostWebUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This address belongs to {host}. It requires a host preview.'**
+  String previewHostWebUnavailable(String host);
+
+  /// No description provided for @previewFileOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open file'**
+  String get previewFileOpen;
+
+  /// No description provided for @previewFileViewerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No viewer could open this file. You can share it with another app.'**
+  String get previewFileViewerUnavailable;
+
+  /// No description provided for @previewOutsideWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is outside the authorized workspace.'**
+  String get previewOutsideWorkspace;
+
+  /// No description provided for @previewMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The file no longer exists at this path.'**
+  String get previewMissing;
+
+  /// No description provided for @previewDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'This file cannot be read with the current permission.'**
+  String get previewDenied;
+
+  /// No description provided for @previewUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The file type or remote reader is unavailable.'**
+  String get previewUnsupported;
+
+  /// No description provided for @previewTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The file exceeds the preview size limit.'**
+  String get previewTooLarge;
+
+  /// No description provided for @previewSourceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The original host or workspace is unavailable. Reconnect to that host and retry.'**
+  String get previewSourceUnavailable;
+
+  /// No description provided for @previewOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get previewOpenFolder;
+
+  /// No description provided for @previewLineUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {line} is outside the displayed text.'**
+  String previewLineUnavailable(int line);
+
+  /// No description provided for @dismissKeyboardOnSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss keyboard after sending'**
+  String get dismissKeyboardOnSend;
+
+  /// No description provided for @quotaDashboardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent quota & usage'**
+  String get quotaDashboardTitle;
+
+  /// No description provided for @quotaLocalUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage recorded in this app'**
+  String get quotaLocalUsage;
+
+  /// No description provided for @quotaRefreshAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh all Codex quotas'**
+  String get quotaRefreshAll;
+
+  /// No description provided for @quotaSwitchAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to this Agent'**
+  String get quotaSwitchAgent;
+
+  /// No description provided for @quotaRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh quota'**
+  String get quotaRefreshFailed;
+
+  /// No description provided for @quotaNoSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'No reported quota'**
+  String get quotaNoSnapshot;
+
+  /// No description provided for @quotaNoAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'No Agent profiles available'**
+  String get quotaNoAgents;
+
+  /// No description provided for @quotaSevenDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get quotaSevenDays;
+
+  /// No description provided for @quotaThirtyDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 30 days'**
+  String get quotaThirtyDays;
+
+  /// No description provided for @quotaAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get quotaAllTime;
+
+  /// No description provided for @quotaLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit reached'**
+  String get quotaLimitReached;
+
+  /// No description provided for @quotaLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Quota running low'**
+  String get quotaLow;
+
+  /// No description provided for @quotaRefreshNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset time passed · refresh for current quota'**
+  String get quotaRefreshNeeded;
+
+  /// No description provided for @quotaWindowMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String quotaWindowMinutes(int minutes);
+
+  /// No description provided for @quotaTokenTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tokens'**
+  String quotaTokenTotal(String count);
+
+  /// No description provided for @quotaResetsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Resets {time}'**
+  String quotaResetsAt(String time);
+
+  /// No description provided for @previewHostWebOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview on original host'**
+  String get previewHostWebOpen;
+
+  /// No description provided for @previewHostWebReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads page text from this host and port. Links, scripts and forms are disabled.'**
+  String get previewHostWebReadOnly;
+
+  /// No description provided for @previewHostWebEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No visible page text'**
+  String get previewHostWebEmpty;
+
+  /// No description provided for @persistentStateUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote state unknown'**
+  String get persistentStateUnknown;
+
+  /// No description provided for @persistentStateIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Host ready'**
+  String get persistentStateIdle;
+
+  /// No description provided for @persistentStateApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your approval'**
+  String get persistentStateApproval;
+
+  /// No description provided for @persistentStateInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your answer'**
+  String get persistentStateInput;
+
+  /// No description provided for @persistentLastChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked {time}'**
+  String persistentLastChecked(String time);
+
+  /// No description provided for @privacyContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy requests and support'**
+  String get privacyContactTitle;
+
+  /// No description provided for @chatNewContent.
+  ///
+  /// In en, this message translates to:
+  /// **'New messages · jump to latest'**
+  String get chatNewContent;
+
+  /// No description provided for @settingsEntryGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsEntryGeneral;
+
+  /// No description provided for @settingsGeneralSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance, language, input, alerts & reset'**
+  String get settingsGeneralSubtitle;
+
+  /// No description provided for @generalPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get generalPageTitle;
+
+  /// No description provided for @generalSectionDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Display & Interaction'**
+  String get generalSectionDisplay;
+
+  /// No description provided for @generalSectionInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Input & Sending'**
+  String get generalSectionInput;
+
+  /// No description provided for @generalSectionAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Task Alerts & Dynamic Island'**
+  String get generalSectionAlerts;
+
+  /// No description provided for @generalSectionSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions & Storage'**
+  String get generalSectionSystem;
+
+  /// No description provided for @generalResetDefaultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset general preferences'**
+  String get generalResetDefaultsTitle;
+
+  /// No description provided for @generalResetDefaultsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Resets theme, language, interface, keyboard, notification and Live Activity preferences while keeping hosts, credentials and chats'**
+  String get generalResetDefaultsDesc;
+
+  /// No description provided for @generalResetDefaultsConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset general preferences?'**
+  String get generalResetDefaultsConfirmTitle;
+
+  /// No description provided for @generalResetDefaultsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme, language, interface, keyboard, notification and Live Activity settings will return to defaults. Saved hosts, SSH credentials, chat history and command rules will be preserved.'**
+  String get generalResetDefaultsConfirmBody;
+
+  /// No description provided for @generalResetDefaultsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get generalResetDefaultsAction;
+
+  /// No description provided for @generalResetDefaultsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'General preferences reset to defaults'**
+  String get generalResetDefaultsDone;
+
+  /// No description provided for @settingsEntryNotificationsLiveActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications & Live Activity'**
+  String get settingsEntryNotificationsLiveActivity;
+
+  /// No description provided for @settingsNotificationsLiveActivitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Task alerts, approvals & Dynamic Island'**
+  String get settingsNotificationsLiveActivitySubtitle;
+
+  /// No description provided for @notificationsLiveActivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications & Live Activity'**
+  String get notificationsLiveActivityTitle;
+
+  /// No description provided for @notifSummaryEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts on'**
+  String get notifSummaryEnabled;
+
+  /// No description provided for @notifSummaryDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts off'**
+  String get notifSummaryDisabled;
+
+  /// No description provided for @liveActivitySummaryOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Island on'**
+  String get liveActivitySummaryOn;
+
+  /// No description provided for @liveActivitySummaryOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Island off'**
+  String get liveActivitySummaryOff;
+
+  /// No description provided for @notifPermSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'System permissions'**
+  String get notifPermSectionTitle;
+
+  /// No description provided for @permAllowLiveActivities.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Activities & Dynamic Island'**
+  String get permAllowLiveActivities;
+
+  /// No description provided for @permStatusUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported'**
+  String get permStatusUnsupported;
+
+  /// No description provided for @permActionEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get permActionEnable;
+
+  /// No description provided for @notifTasksSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Task notifications'**
+  String get notifTasksSectionTitle;
+
+  /// No description provided for @notifMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable task notifications'**
+  String get notifMasterTitle;
+
+  /// No description provided for @notifMasterDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive alerts for Agent progress while backgrounded or viewing another chat'**
+  String get notifMasterDesc;
+
+  /// No description provided for @notifEventCompletedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Task completed'**
+  String get notifEventCompletedTitle;
+
+  /// No description provided for @notifEventCompletedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when an Agent turn finishes'**
+  String get notifEventCompletedDesc;
+
+  /// No description provided for @notifEventApprovalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval requests (Time-Sensitive)'**
+  String get notifEventApprovalTitle;
+
+  /// No description provided for @notifEventApprovalDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'High-priority alert when local or remote tools need approval'**
+  String get notifEventApprovalDesc;
+
+  /// No description provided for @notifEventQuestionPlanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions & plan reviews'**
+  String get notifEventQuestionPlanTitle;
+
+  /// No description provided for @notifEventQuestionPlanDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when an Agent asks a question or awaits plan review'**
+  String get notifEventQuestionPlanDesc;
+
+  /// No description provided for @notifEventFailureTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Failures & disconnects'**
+  String get notifEventFailureTitle;
+
+  /// No description provided for @notifEventFailureDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify if a running task fails or loses connection'**
+  String get notifEventFailureDesc;
+
+  /// No description provided for @notifOtherChatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify for other chats in foreground'**
+  String get notifOtherChatTitle;
+
+  /// No description provided for @notifOtherChatDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Show banner when a background chat needs attention while you are in another chat'**
+  String get notifOtherChatDesc;
+
+  /// No description provided for @notifMinDurationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum duration for completion alert'**
+  String get notifMinDurationTitle;
+
+  /// No description provided for @notifMinDurationDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip completion alerts for quick replies shorter than this threshold'**
+  String get notifMinDurationDesc;
+
+  /// No description provided for @notifMinDurationImmediate.
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get notifMinDurationImmediate;
+
+  /// No description provided for @notifMinDurationSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s'**
+  String notifMinDurationSeconds(int seconds);
+
+  /// No description provided for @notifSoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification sound'**
+  String get notifSoundTitle;
+
+  /// No description provided for @notifSoundDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Play the default alert sound when delivering notifications'**
+  String get notifSoundDesc;
+
+  /// No description provided for @notifPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen & banner privacy'**
+  String get notifPrivacyTitle;
+
+  /// No description provided for @notifPrivacySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Redacted summary'**
+  String get notifPrivacySummary;
+
+  /// No description provided for @notifPrivacyStatusOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Status only'**
+  String get notifPrivacyStatusOnly;
+
+  /// No description provided for @notifTestButtonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send test notification'**
+  String get notifTestButtonTitle;
+
+  /// No description provided for @notifTestSentFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Test notification sent'**
+  String get notifTestSentFeedback;
+
+  /// No description provided for @liveActivitySectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic Island & Live Activities'**
+  String get liveActivitySectionTitle;
+
+  /// No description provided for @liveActivityMasterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Live Activity progress'**
+  String get liveActivityMasterTitle;
+
+  /// No description provided for @liveActivityMasterDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Show running phase, active tool and live timer in Dynamic Island and Lock Screen'**
+  String get liveActivityMasterDesc;
+
+  /// No description provided for @liveActivityUnsupportedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires iOS 16.1 or newer for Live Activities and Dynamic Island'**
+  String get liveActivityUnsupportedHint;
+
+  /// No description provided for @liveActivityDisabledInOsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Activities are disabled in iOS Settings. Tap the permission row above to enable.'**
+  String get liveActivityDisabledInOsHint;
+
+  /// No description provided for @liveActivityDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Display detail'**
+  String get liveActivityDetailTitle;
+
+  /// No description provided for @liveActivityDetailSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Current step'**
+  String get liveActivityDetailSteps;
+
+  /// No description provided for @liveActivityDetailStatusOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Status & timer only'**
+  String get liveActivityDetailStatusOnly;
+
+  /// No description provided for @liveActivityDismissalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep after completion'**
+  String get liveActivityDismissalTitle;
+
+  /// No description provided for @liveActivityDismissImmediate.
+  ///
+  /// In en, this message translates to:
+  /// **'Immediate'**
+  String get liveActivityDismissImmediate;
+
+  /// No description provided for @liveActivityDismissAfterSec.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s'**
+  String liveActivityDismissAfterSec(int seconds);
+
+  /// No description provided for @liveActivityDismissManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get liveActivityDismissManual;
+
+  /// No description provided for @liveActivityPreviewButtonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview Dynamic Island (10s)'**
+  String get liveActivityPreviewButtonTitle;
+
+  /// No description provided for @liveActivityPreviewStartedFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Activity preview started. Switch to Home or Lock Screen to view (auto-ends in 10s).'**
+  String get liveActivityPreviewStartedFeedback;
+
+  /// No description provided for @liveActivityPreviewUnavailableFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to start Live Activity preview. Requires iOS 16.1+ with Live Activities enabled.'**
+  String get liveActivityPreviewUnavailableFeedback;
+
+  /// No description provided for @liveActivityBackgroundNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Live step updates run while connected; while suspended in the background, iOS keeps the native timer running and syncs the latest status on resume.'**
+  String get liveActivityBackgroundNote;
+
+  /// No description provided for @settingsGroupAgentHosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents & Hosts'**
+  String get settingsGroupAgentHosts;
+
+  /// No description provided for @settingsGroupSafetyAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Security & Alerts'**
+  String get settingsGroupSafetyAlerts;
+
+  /// No description provided for @settingsGroupAppAndData.
+  ///
+  /// In en, this message translates to:
+  /// **'App & Data'**
+  String get settingsGroupAppAndData;
+
+  /// No description provided for @settingsEntryAgentHub.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Hub'**
+  String get settingsEntryAgentHub;
+
+  /// No description provided for @settingsAgentHubSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local & remote agents, channels, tools and usage'**
+  String get settingsAgentHubSubtitle;
+
+  /// No description provided for @settingsEntrySecurityPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Security & Permissions'**
+  String get settingsEntrySecurityPermissions;
+
+  /// No description provided for @settingsEntryDataBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Data & Backup'**
+  String get settingsEntryDataBackup;
+
+  /// No description provided for @settingsEntryHelpAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & About'**
+  String get settingsEntryHelpAbout;
+
+  /// No description provided for @generalSectionReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get generalSectionReset;
+
+  /// No description provided for @agentHubLocalTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get agentHubLocalTarget;
+
+  /// No description provided for @agentHubLocalSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Local AI & Tools'**
+  String get agentHubLocalSection;
+
+  /// No description provided for @agentHubManageLocalAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage Local Agents'**
+  String get agentHubManageLocalAgents;
+
+  /// No description provided for @agentHubManageLocalAgentsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure local assistants, prompts and default models'**
+  String get agentHubManageLocalAgentsSubtitle;
+
+  /// No description provided for @agentHubModelChannelsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage direct model providers, keys and model lists'**
+  String get agentHubModelChannelsSubtitle;
+
+  /// No description provided for @agentHubToolsTasksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Capabilities'**
+  String get agentHubToolsTasksTitle;
+
+  /// No description provided for @agentHubToolsTasksSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage local tool extensions and task workflows'**
+  String get agentHubToolsTasksSubtitle;
+
+  /// No description provided for @agentHubUsageAndEnvSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage & Environment'**
+  String get agentHubUsageAndEnvSection;
+
+  /// No description provided for @agentHubQuotaAllHostsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect Agent quotas and usage across hosts'**
+  String get agentHubQuotaAllHostsSubtitle;
+
+  /// No description provided for @agentHubRemoteEnvTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Agent Environment'**
+  String get agentHubRemoteEnvTitle;
+
+  /// No description provided for @agentHubRemoteEnvSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Install, configure or upgrade Agent runtimes on remote hosts'**
+  String get agentHubRemoteEnvSubtitle;
+
+  /// No description provided for @agentHubConnectToInspectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to inspect this host\'s Agents'**
+  String get agentHubConnectToInspectTitle;
+
+  /// No description provided for @agentHubMoreBackendsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom & Manual Backends'**
+  String get agentHubMoreBackendsTitle;
+
+  /// No description provided for @agentHubMoreBackendsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Specify executable paths, directories or custom wrappers'**
+  String get agentHubMoreBackendsSubtitle;
+
+  /// No description provided for @agentHubMoreBackendsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get agentHubMoreBackendsAction;
+
+  /// No description provided for @securitySectionAgentExecution.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Execution Policy'**
+  String get securitySectionAgentExecution;
+
+  /// No description provided for @securitySectionDevicePermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Device System Permissions'**
+  String get securitySectionDevicePermissions;
+
+  /// No description provided for @securityCommandRulesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} protection rules & audit log'**
+  String securityCommandRulesCount(int count);
+
+  /// No description provided for @dataBackupEncryptedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export or import end-to-end encrypted backup'**
+  String get dataBackupEncryptedSubtitle;
 }
 
 class _AppLocalizationsDelegate

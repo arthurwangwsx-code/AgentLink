@@ -1,3 +1,5 @@
+import '../domain/persistent_session.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -25,6 +27,7 @@ class QueuedTurn {
 class ConversationRuntime {
   final String conversationId;
   bool running = false;
+  RemoteSessionSnapshot? remoteSnapshot;
   bool hasUnreadReply = false;
   bool interruptedByDisconnect = false;
   bool autoApproveForChat = false;
@@ -61,7 +64,28 @@ class ConversationRuntime {
     unawaited(eventsSub?.cancel());
     final old = session;
     session = nextSession;
-    eventsSub = nextSession.events.listen(onEvent);
+    eventsSub = nextSession.events.listen(
+      onEvent,
+      onDone: () {
+        if (!identical(session, nextSession) ||
+            nextSession is! PersistentAgentSession) {
+          return;
+        }
+        final persistent = nextSession as PersistentAgentSession;
+        if (!persistent.persistence.survivesDisconnect) return;
+        onEvent(
+          RemoteSnapshotEvent(
+            RemoteSessionSnapshot(
+              sessionId: nextSession.remoteSessionId ?? '',
+              state: RemoteExecutionState.unknown,
+              turns: remoteSnapshot?.turns ?? const [],
+              stale: true,
+              observedAt: remoteSnapshot?.observedAt,
+            ),
+          ),
+        );
+      },
+    );
     if (old != null && !identical(old, nextSession)) {
       unawaited(old.close());
     }
@@ -89,11 +113,8 @@ class ConversationRuntime {
 class SessionRuntimeManager {
   final Map<String, ConversationRuntime> _runtimes = {};
 
-  ConversationRuntime runtimeFor(String conversationId) =>
-      _runtimes.putIfAbsent(
-        conversationId,
-        () => ConversationRuntime(conversationId),
-      );
+  ConversationRuntime runtimeFor(String conversationId) => _runtimes
+      .putIfAbsent(conversationId, () => ConversationRuntime(conversationId));
 
   ConversationRuntime? existing(String conversationId) =>
       _runtimes[conversationId];

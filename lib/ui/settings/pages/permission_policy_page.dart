@@ -35,6 +35,15 @@ class PermissionPolicyPage extends StatelessWidget {
                           controller.setPolicy(GlobalPermissionPolicy.ask),
                     ),
                     SettingsRadioRow(
+                      key: const Key('permPolicy_auto_approve'),
+                      title: l10n.permissionPolicyAuto,
+                      subtitle: l10n.permissionPolicyAutoDesc,
+                      selected: current == GlobalPermissionPolicy.autoApprove,
+                      onTap: () => controller.setPolicy(
+                        GlobalPermissionPolicy.autoApprove,
+                      ),
+                    ),
+                    SettingsRadioRow(
                       key: const Key('permPolicy_strict_deny'),
                       title: l10n.permissionPolicyStrictDeny,
                       subtitle: l10n.permissionPolicyStrictDenyDesc,

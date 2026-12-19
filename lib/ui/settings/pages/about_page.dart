@@ -7,6 +7,7 @@ import '../settings_router.dart';
 import '../settings_widgets.dart';
 import 'changelog_page.dart';
 import 'privacy_security_page.dart';
+import 'terms_of_service_page.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -47,9 +48,8 @@ class AboutPage extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(
                       AppMetadata.appName,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -73,9 +73,8 @@ class AboutPage extends StatelessWidget {
                     Text(
                       l10n.aboutSupportedStack,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -104,6 +103,16 @@ class AboutPage extends StatelessWidget {
                   ),
                 ),
                 SettingsNavRow(
+                  key: const Key('aboutTerms'),
+                  icon: Icons.gavel_outlined,
+                  title: l10n.aboutTermsTitle,
+                  subtitle: l10n.aboutTermsSubtitle,
+                  onTap: () => SettingsRouter.pushPage(
+                    context,
+                    const TermsOfServicePage(),
+                  ),
+                ),
+                SettingsNavRow(
                   key: const Key('aboutLicenses'),
                   icon: Icons.description_outlined,
                   title: l10n.aboutLicensesTitle,
@@ -128,12 +137,11 @@ class AboutPage extends StatelessWidget {
                       label: l10n.aboutHomepageLabel,
                       value: AppMetadata.homepageUrl!,
                     ),
-                  if (AppMetadata.supportEmail != null &&
-                      AppMetadata.supportEmail!.isNotEmpty)
+                  if (AppMetadata.supportEmail.isNotEmpty)
                     _CopyableInfoRow(
                       icon: Icons.mail_outline_rounded,
                       label: l10n.aboutSupportLabel,
-                      value: AppMetadata.supportEmail!,
+                      value: AppMetadata.supportEmail,
                     ),
                   if (AppMetadata.icpOrLegalNotice != null &&
                       AppMetadata.icpOrLegalNotice!.isNotEmpty)

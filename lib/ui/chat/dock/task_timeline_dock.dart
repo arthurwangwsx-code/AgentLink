@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -131,7 +132,7 @@ Future<void> showTaskTimelineSheet(
   BuildContext context, {
   required List<TaskStepItem> steps,
 }) {
-  return showModalBottomSheet<void>(
+  return adaptiveSheet<void>(
     context: context,
     useSafeArea: true,
     showDragHandle: true,

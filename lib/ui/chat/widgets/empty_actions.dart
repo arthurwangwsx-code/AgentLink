@@ -28,11 +28,16 @@ class EmptyChatActions extends StatefulWidget {
   final String? hostLabel;
   final String? workspacePath;
   final String? agentLabel;
+  final String? localMode;
+  final String? accessTitle;
+  final bool sshBound;
   final ChatCollabMode collabMode;
   final ChatPermissionPreset permissionPreset;
   final VoidCallback? onTapAgentChip;
   final VoidCallback? onTapModeChip;
   final VoidCallback? onTapPermissionChip;
+  final VoidCallback? onStartDemo;
+  final VoidCallback? onOpenGuide;
   final ValueChanged<String>? onPickStarterPrompt;
   final DateTime? nowOverride;
 
@@ -46,11 +51,16 @@ class EmptyChatActions extends StatefulWidget {
     this.hostLabel,
     this.workspacePath,
     this.agentLabel,
+    this.localMode,
+    this.accessTitle,
+    this.sshBound = false,
     this.collabMode = ChatCollabMode.standard,
     this.permissionPreset = ChatPermissionPreset.workspaceEdit,
     this.onTapAgentChip,
     this.onTapModeChip,
     this.onTapPermissionChip,
+    this.onStartDemo,
+    this.onOpenGuide,
     this.onPickStarterPrompt,
     this.nowOverride,
   });
@@ -67,43 +77,82 @@ class _EmptyChatActionsState extends State<EmptyChatActions> {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final greeting = greetingForTime(widget.nowOverride ?? DateTime.now(), l10n);
+    final greeting = greetingForTime(
+      widget.nowOverride ?? DateTime.now(),
+      l10n,
+    );
     final tips = [
       l10n.tipPasteImage,
       l10n.tipConcurrentChats,
       l10n.tipSwipeQuickPanel,
       l10n.tipSlashCommands,
     ];
-    final starters = [
-      (
-        Icons.folder_outlined,
-        const Color(0xFF4ADE80),
-        l10n.starterWorkspaceTitle,
-        l10n.starterWorkspaceSubtitle,
-        l10n.starterRepoOverview,
-      ),
-      (
-        Icons.code_rounded,
-        const Color(0xFFA78BFA),
-        l10n.starterScriptTitle,
-        l10n.starterScriptSubtitle,
-        'Write a short word-frequency script in this workspace and run it once.',
-      ),
-      (
-        Icons.terminal_rounded,
-        const Color(0xFFFBBF24),
-        l10n.starterProjectTitle,
-        l10n.starterProjectSubtitle,
-        'Scaffold a clean minimal Node.js project with unit tests in this workspace.',
-      ),
-      (
-        Icons.lightbulb_outline_rounded,
-        const Color(0xFF60A5FA),
-        l10n.starterGitTitle,
-        l10n.starterGitSubtitle,
-        'Explain git rebase vs git merge clearly with practical workflow examples.',
-      ),
-    ];
+    String tr(String zh, String en) =>
+        l10n.localeName.startsWith('zh') ? zh : en;
+    final starters = widget.localMode != null && !widget.sshBound
+        ? [
+            (
+              Icons.chat_bubble_outline_rounded,
+              const Color(0xFF4ADE80),
+              tr('自由问答', 'Ask anything'),
+              tr('梳理想法和问题', 'Explore an idea'),
+              tr('帮我梳理这个问题：', 'Help me think through this problem: '),
+            ),
+            (
+              Icons.description_outlined,
+              const Color(0xFFA78BFA),
+              tr('分析资料', 'Analyze'),
+              tr('添加图片或文本文件', 'Attach images or text'),
+              tr(
+                '请总结附件并列出关键点。',
+                'Summarize the attachment and list key points.',
+              ),
+            ),
+            (
+              Icons.terminal_rounded,
+              const Color(0xFFFBBF24),
+              tr('连接服务器', 'Connect SSH'),
+              tr('选择主机与工作区', 'Choose a workspace'),
+              '',
+            ),
+            (
+              Icons.code_rounded,
+              const Color(0xFF60A5FA),
+              tr('编写代码', 'Write code'),
+              tr('描述目标和语言', 'Describe the task'),
+              tr('请帮我编写一个脚本，用来', 'Write a script that '),
+            ),
+          ]
+        : [
+            (
+              Icons.folder_outlined,
+              const Color(0xFF4ADE80),
+              l10n.starterWorkspaceTitle,
+              l10n.starterWorkspaceSubtitle,
+              l10n.starterRepoOverview,
+            ),
+            (
+              Icons.code_rounded,
+              const Color(0xFFA78BFA),
+              l10n.starterScriptTitle,
+              l10n.starterScriptSubtitle,
+              'Write a short word-frequency script in this workspace and run it once.',
+            ),
+            (
+              Icons.terminal_rounded,
+              const Color(0xFFFBBF24),
+              l10n.starterProjectTitle,
+              l10n.starterProjectSubtitle,
+              'Scaffold a clean minimal Node.js project with unit tests in this workspace.',
+            ),
+            (
+              Icons.lightbulb_outline_rounded,
+              const Color(0xFF60A5FA),
+              l10n.starterGitTitle,
+              l10n.starterGitSubtitle,
+              'Explain git rebase vs git merge clearly with practical workflow examples.',
+            ),
+          ];
 
     return Center(
       child: SingleChildScrollView(
@@ -123,18 +172,15 @@ class _EmptyChatActionsState extends State<EmptyChatActions> {
                 greeting,
                 key: const Key('heroGreeting'),
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.3,
-                ),
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w500, letterSpacing: 0.3),
               ),
               const SizedBox(height: 6),
               Text(
                 widget.showConnectAction ? widget.subtitle : l10n.heroSubtitle,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
 
@@ -153,16 +199,30 @@ class _EmptyChatActionsState extends State<EmptyChatActions> {
                   _QuietHeroChip(
                     key: const Key('heroModeChip'),
                     icon: Icons.build_outlined,
-                    label: chatCollabModeLabel(l10n, widget.collabMode),
+                    label: widget.localMode == 'plain'
+                        ? tr('仅问答', 'Chat')
+                        : widget.localMode == 'plan'
+                        ? tr('规划', 'Plan')
+                        : chatCollabModeLabel(l10n, widget.collabMode),
                     onTap: widget.onTapModeChip,
                   ),
                   _QuietHeroChip(
                     key: const Key('heroPermissionChip'),
-                    icon: widget.permissionPreset ==
+                    icon:
+                        widget.permissionPreset ==
                             ChatPermissionPreset.fullAccess
                         ? Icons.gpp_maybe_outlined
                         : Icons.shield_outlined,
-                    label: chatPermissionLabel(l10n, widget.permissionPreset),
+                    label:
+                        widget.accessTitle ??
+                        (widget.localMode == null
+                            ? chatPermissionLabel(l10n, widget.permissionPreset)
+                            : !widget.sshBound
+                            ? tr('未绑定主机', 'No SSH')
+                            : widget.permissionPreset ==
+                                  ChatPermissionPreset.readOnly
+                            ? tr('只读', 'Read only')
+                            : tr('逐次确认', 'Ask each time')),
                     onTap: widget.onTapPermissionChip,
                   ),
                 ],
@@ -175,6 +235,40 @@ class _EmptyChatActionsState extends State<EmptyChatActions> {
                   icon: const Icon(Icons.cable_rounded, size: 18),
                   label: Text(widget.actionLabel),
                 ),
+                if (widget.onStartDemo != null ||
+                    widget.onOpenGuide != null) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (widget.onStartDemo != null)
+                        OutlinedButton.icon(
+                          key: const Key('emptyStartDemoButton'),
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: widget.onStartDemo,
+                          icon: const Icon(
+                            Icons.play_circle_outline_rounded,
+                            size: 16,
+                          ),
+                          label: Text(l10n.onboardingTryDemoAction),
+                        ),
+                      if (widget.onOpenGuide != null)
+                        TextButton.icon(
+                          key: const Key('emptyOpenGuideButton'),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: widget.onOpenGuide,
+                          icon: const Icon(Icons.menu_book_outlined, size: 16),
+                          label: Text(l10n.onboardingOpenGuideAction),
+                        ),
+                    ],
+                  ),
+                ],
               ],
 
               const SizedBox(height: 22),

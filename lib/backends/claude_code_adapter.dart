@@ -1,3 +1,5 @@
+import '../domain/quota_models.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -134,8 +136,12 @@ class ClaudeCodeSession extends AgentSession {
     final model = _capabilities.currentModelId;
     final effort = _capabilities.currentEffortId;
     final mode = _capabilities.currentModeId;
+    final baseArgs = normalizeProtocolArgs(
+      BackendProtocol.claudeStreamJson,
+      _agent.args,
+    );
     final args = <String>[
-      ..._agent.args,
+      ...baseArgs,
       '-p',
       if (streamJsonInput) ...['--input-format', 'stream-json'],
       '--output-format',
@@ -149,7 +155,13 @@ class ClaudeCodeSession extends AgentSession {
       ],
       if (_sessionId != null) ...['--resume', _sessionId!],
     ];
-    return buildExecCommand(_agent.cwd, _agent.executable, args);
+    return buildAgentExecCommand(
+      cwd: _agent.cwd,
+      executable: _agent.executable,
+      args: args,
+      extraPath: _host.extraPath,
+      envVars: {..._host.envVars, ..._agent.envVars},
+    );
   }
 
   @override
@@ -217,7 +229,9 @@ class ClaudeCodeSession extends AgentSession {
       }
       await channel.closeStdin();
 
-      await for (final event in jsonlObjects(channel.stdout).timeout(turnTimeout)) {
+      await for (final event in jsonlObjects(
+        channel.stdout,
+      ).timeout(turnTimeout)) {
         final sid = event['session_id'];
         if (sid is String &&
             _safeSessionId.hasMatch(sid) &&
@@ -256,7 +270,47 @@ class ClaudeCodeSession extends AgentSession {
           continue;
         }
 
+        if (type == 'rate_limit_event' && event['rate_limit_info'] is Map) {
+          if (!_events.isClosed) {
+            _events.add(
+              AgentQuotaEvent(
+                AgentQuotaSnapshot.claude(event['rate_limit_info'] as Map),
+              ),
+            );
+          }
+          continue;
+        }
         if (type == 'result') {
+          final usage = event['usage'];
+          final cost = event['total_cost_usd'];
+          if (usage is Map && !_events.isClosed) {
+            int count(String key) {
+              final value = usage[key];
+              return value is int && value >= 0 ? value : 0;
+            }
+
+            final cached = count('cache_read_input_tokens');
+            _events.add(
+              UsageUpdateEvent(
+                TokenUsageSnapshot(
+                  inputTokens:
+                      count('input_tokens') +
+                      cached +
+                      count('cache_creation_input_tokens'),
+                  outputTokens: count('output_tokens'),
+                  cachedTokens: cached,
+                  cacheReported: usage['cache_read_input_tokens'] is int,
+                  cacheWrite: usage['cache_creation_input_tokens'] is int
+                      ? count('cache_creation_input_tokens')
+                      : null,
+                  costUsd: cost is num && cost.isFinite && cost >= 0
+                      ? cost.toDouble()
+                      : null,
+                ),
+                turnTotals: true,
+              ),
+            );
+          }
           if (event['is_error'] == true) {
             hadError = true;
             continue;
@@ -311,7 +365,9 @@ class ClaudeCodeSession extends AgentSession {
         models: models,
         commands: cmds.isNotEmpty ? cmds : _capabilities.commands,
       );
-      if (!_events.isClosed) _events.add(CapabilitiesChangedEvent(_capabilities));
+      if (!_events.isClosed) {
+        _events.add(CapabilitiesChangedEvent(_capabilities));
+      }
     }
   }
 

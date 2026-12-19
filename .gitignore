@@ -20,3 +20,10 @@ __pycache__/
 !.env.example
 node_modules/
 build/
+
+# Local signing and test artifacts
+*.p8
+*.pem
+ios/Runner/PrivateTest.entitlements
+test/failures/
+.local/

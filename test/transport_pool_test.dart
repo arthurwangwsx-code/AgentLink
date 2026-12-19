@@ -76,7 +76,7 @@ class _FakeManagedClient implements ManagedSshClient {
 
 void main() {
   final host = HostProfile(
-    '192.0.2.150',
+    '100.64.0.10',
     22,
     'tester',
     'SHA256:${List.filled(43, 'B').join()}',

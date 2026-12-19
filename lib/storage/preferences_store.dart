@@ -22,6 +22,8 @@ class PreferencesStore {
   static const _permissionPolicyKey = 'permissionPolicy';
   static const _enterSendsKey = 'hardwareEnterSends';
   static const _notificationsEnabledKey = 'turnNotificationsEnabled';
+  static const _taskAlertPrefsKey = 'taskAlertPrefsV1';
+  static const _onboardingCompletedKey = 'onboardingCompletedV1';
 
   Future<Map<String, HostProfile>> loadHosts() async {
     final prefs = await SharedPreferences.getInstance();
@@ -174,6 +176,33 @@ class PreferencesStore {
     await prefs.setBool(_notificationsEnabledKey, value);
   }
 
+  Future<Map<String, dynamic>?> loadTaskAlertPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_taskAlertPrefsKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveTaskAlertPrefs(Map<String, dynamic> data) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_taskAlertPrefsKey, jsonEncode(data));
+  }
+
+  Future<bool> loadOnboardingCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_onboardingCompletedKey) ?? false;
+  }
+
+  Future<void> saveOnboardingCompleted(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onboardingCompletedKey, value);
+  }
+
   Future<bool> loadAutoReconnectLastHost() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_autoReconnectKey) ?? true;
@@ -224,6 +253,7 @@ class PreferencesStore {
         'executable': agent.executable,
         'cwd': agent.cwd,
         'title': agent.title,
+        if (agent.configId.isNotEmpty) 'configId': agent.configId,
       }),
     );
   }
@@ -258,10 +288,8 @@ class PreferencesStore {
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       return decoded.map(
-        (k, v) => MapEntry(
-          k,
-          AgentBackendConfig.fromJson(v as Map<String, dynamic>),
-        ),
+        (k, v) =>
+            MapEntry(k, AgentBackendConfig.fromJson(v as Map<String, dynamic>)),
       );
     } catch (_) {
       return {};

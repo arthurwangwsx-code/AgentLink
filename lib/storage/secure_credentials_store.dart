@@ -66,7 +66,7 @@ class SecureCredentialsStore {
     }
   }
 
-  Future<AuthCredential?> read(String hostKey) async {
+  Future<AuthCredential?> read(String hostKey, {bool strict = false}) async {
     try {
       final raw = await _backend.read(_key(hostKey));
       if (raw == null || raw.isEmpty) return null;
@@ -84,6 +84,7 @@ class SecureCredentialsStore {
       if (pw == null || pw.isEmpty) return null;
       return AuthCredential.password(pw);
     } catch (_) {
+      if (strict) rethrow;
       return null;
     }
   }

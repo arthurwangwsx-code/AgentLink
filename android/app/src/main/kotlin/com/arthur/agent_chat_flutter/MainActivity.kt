@@ -3,14 +3,21 @@ package com.arthur.agent_chat_flutter
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -18,6 +25,10 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -29,6 +40,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_MICROPHONE = 4102
     }
 
+    private val pdfExecutor = Executors.newSingleThreadExecutor()
     private var soundPool: SoundPool? = null
     private val loadedSounds = mutableMapOf<String, Int>()
     private var pendingPermResult: MethodChannel.Result? = null
@@ -37,6 +49,33 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "adaptive_ui/platform").setMethodCallHandler { _, result ->
+            val seed = if (Build.VERSION.SDK_INT >= 31) getColor(android.R.color.system_accent1_500).toLong() and 0xffffffffL else null
+            result.success(mapOf("seed" to seed))
+        }
+
+        MethodChannel(messenger, "agent_chat/content_preview").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openWeb" -> {
+                    val url = call.argument<String>("url")
+                    val external = call.argument<Boolean>("external") == true
+                    result.success(url != null && openPreviewUrl(url, external))
+                }
+                "renderPdfPage" -> {
+                    val path = call.argument<String>("path")
+                    val index = call.argument<Int>("page")
+                    if (path == null || index == null || pdfExecutor.isShutdown) {
+                        result.success(null)
+                    } else {
+                        pdfExecutor.execute {
+                            val page = runCatching { renderPdfPage(path, index) }.getOrNull()
+                            runOnUiThread { result.success(page) }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(messenger, NOTIFY_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "showNotification") {
@@ -99,6 +138,65 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun renderPdfPage(path: String, index: Int): Map<String, Any>? {
+        val file = File(path).canonicalFile
+        val directory = file.parentFile ?: return null
+        if (directory.parentFile != cacheDir.canonicalFile ||
+            !directory.name.startsWith("agentlink-preview-") ||
+            !file.isFile || !file.extension.equals("pdf", ignoreCase = true) ||
+            file.length() > 25L * 1024L * 1024L
+        ) return null
+
+        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        val renderer = try {
+            PdfRenderer(descriptor)
+        } catch (exception: Exception) {
+            descriptor.close()
+            throw exception
+        }
+        renderer.use {
+            if (index !in 0 until renderer.pageCount) return null
+            renderer.openPage(index).use { page ->
+                val scale = minOf(1200.0 / page.width, 1600.0 / page.height)
+                val width = (page.width * scale).roundToInt().coerceAtLeast(1)
+                val height = (page.height * scale).roundToInt().coerceAtLeast(1)
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val output = ByteArrayOutputStream()
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) return null
+                    return mapOf("count" to renderer.pageCount, "image" to output.toByteArray())
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+    }
+
+    private fun openPreviewUrl(url: String, external: Boolean): Boolean {
+        val uri = Uri.parse(url)
+        if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrEmpty() || uri.userInfo != null) {
+            return false
+        }
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+        if (!external) {
+            // A null session enables an Android Custom Tab without pre-warming a browser.
+            val extras = Bundle().apply {
+                putBinder("android.support.customtabs.extra.SESSION", null as IBinder?)
+            }
+            intent.putExtras(extras)
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -308,6 +406,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pdfExecutor.shutdownNow()
         soundPool?.release()
         soundPool = null
         super.onDestroy()

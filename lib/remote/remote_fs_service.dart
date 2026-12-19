@@ -44,7 +44,12 @@ class RemoteFsService {
     HostProfile host,
     AuthCredential credential,
   ) async {
-    final raw = await _runText(transport, host, credential, r'printf "%s" "$HOME"');
+    final raw = await _runText(
+      transport,
+      host,
+      credential,
+      r'printf "%s" "$HOME"',
+    );
     final trimmed = raw.trim();
     return trimmed.isEmpty ? '/' : trimmed;
   }
@@ -57,47 +62,91 @@ class RemoteFsService {
     String dirPath, {
     bool showHidden = false,
   }) async {
+    final entries = <RemoteFileEntry>[];
+    await for (final page in pages(
+      transport,
+      host,
+      credential,
+      dirPath,
+      showHidden: showHidden,
+    )) {
+      entries.addAll(page);
+    }
+    entries.sort(
+      (a, b) => a.isDirectory == b.isDirectory
+          ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+          : a.isDirectory
+          ? -1
+          : 1,
+    );
+    return entries;
+  }
+
+  Stream<List<RemoteFileEntry>> pages(
+    ChatTransport transport,
+    HostProfile host,
+    AuthCredential credential,
+    String dirPath, {
+    bool showHidden = false,
+    String query = '',
+  }) async* {
     final normalized = _normalizePath(dirPath);
     final quoted = posixShellQuote(normalized);
     final showHiddenFlag = showHidden ? '1' : '0';
 
-    // Prefer python3 for structured JSON (handles spaces/unicode cleanly on
-    // macOS & Linux); fall back to POSIX sh loop when python3 is unavailable.
-    final cmd =
-        '''
+    const count = 500;
+    for (var offset = 0; ; offset += count) {
+      final cmd =
+          '''
 if command -v python3 >/dev/null 2>&1; then
-  python3 -c '
+  python3 -I -c '
 import json, os, sys
 root = sys.argv[1]
 show_hidden = sys.argv[2] == "1"
 out = []
+skip = int(sys.argv[3])
+query = sys.argv[4].casefold()
+def walk():
+  if not query:
+    with os.scandir(root) as it: yield from it
+    return
+  for base, dirs, files in os.walk(root):
+    dirs[:] = [d for d in dirs if d not in (".git","node_modules","dev","proc","sys") and (show_hidden or not d.startswith("."))]
+    with os.scandir(base) as it:
+      for item in it:
+        if query in item.name.casefold(): yield item
 try:
-  with os.scandir(root) as it:
-    for e in it:
+    for e in walk():
       if not show_hidden and e.name.startswith("."):
+        continue
+      if skip:
+        skip -= 1
         continue
       try:
         st = e.stat(follow_symlinks=True)
         out.append({
           "name": e.name,
-          "path": os.path.join(root, e.name),
+          "path": e.path,
           "dir": e.is_dir(follow_symlinks=True),
           "size": 0 if e.is_dir(follow_symlinks=True) else int(st.st_size),
           "mtime": int(st.st_mtime * 1000),
         })
+        if len(out)>$count: break
       except OSError:
         continue
-except OSError:
-  pass
+except OSError as ex:
+  print("ERROR:", ex.strerror)
+  sys.exit(1)
 print(json.dumps(out))
-' $quoted $showHiddenFlag
+' $quoted $showHiddenFlag $offset ${posixShellQuote(query)}
 else
-  cd $quoted 2>/dev/null || exit 0
+  cd $quoted 2>/dev/null || { echo "ERROR: Cannot open directory"; exit 1; }
   for f in ${showHidden ? '.* *' : '*'}; do
     [ "\$f" = "." ] || [ "\$f" = ".." ] || [ ! -e "\$f" ] && continue
     if [ -d "\$f" ]; then
       printf "D\\t0\\t%s\\n" "\$f"
     else
+      [ -f "\$f" ] || continue
       sz=\$(wc -c < "\$f" 2>/dev/null | tr -d " ")
       printf "F\\t%s\\t%s\\n" "\${sz:-0}" "\$f"
     fi
@@ -105,17 +154,21 @@ else
 fi
 ''';
 
-    final output = (await _runText(transport, host, credential, cmd)).trim();
-    if (output.isEmpty) return const [];
-    final entries = parseDirectoryOutput(output, normalized);
-    entries.sort((a, b) {
-      if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-    return entries;
+      final output = (await _runText(transport, host, credential, cmd)).trim();
+      if (output.startsWith('ERROR:')) throw StateError(output.substring(6));
+      if (output.isEmpty) return;
+      final entries = parseDirectoryOutput(output, normalized);
+      if (!output.startsWith('[')) {
+        yield entries
+            .where((e) => e.name.toLowerCase().contains(query.toLowerCase()))
+            .toList();
+        return;
+      }
+      yield entries.take(count).toList();
+      if (entries.length <= count) return;
+    }
   }
 
-  /// Pure parser exposed for deterministic unit testing.
   static List<RemoteFileEntry> parseDirectoryOutput(
     String raw,
     String parentDir,
@@ -141,7 +194,9 @@ fi
       } catch (_) {}
     }
 
-    final base = parentDir == '/' ? '' : parentDir.replaceAll(RegExp(r'/+$'), '');
+    final base = parentDir == '/'
+        ? ''
+        : parentDir.replaceAll(RegExp(r'/+$'), '');
     final entries = <RemoteFileEntry>[];
     for (final line in trimmed.split('\n')) {
       final parts = line.split('\t');
@@ -194,11 +249,7 @@ fi
       final idx = rel.lastIndexOf('/');
       final name = idx >= 0 ? rel.substring(idx + 1) : rel;
       out.add(
-        RemoteFileEntry(
-          name: name,
-          path: '$base/$rel',
-          isDirectory: false,
-        ),
+        RemoteFileEntry(name: name, path: '$base/$rel', isDirectory: false),
       );
       if (out.length >= limit) break;
     }
@@ -256,7 +307,8 @@ fi
         entry: entry,
         truncated: true,
         totalBytes: totalBytes,
-        errorMessage: 'Image exceeds ${maxBytes ~/ (1024 * 1024)} MB preview limit',
+        errorMessage:
+            'Image exceeds ${maxBytes ~/ (1024 * 1024)} MB preview limit',
       );
     }
     final b64 = await _runText(

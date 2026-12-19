@@ -74,14 +74,24 @@ const List<CustomAgentPreset> builtInCustomAgentPresets = [
     commandLine: 'agy acp',
   ),
   CustomAgentPreset(
+    title: 'DSH',
+    protocol: BackendProtocol.acp,
+    commandLine: 'dsh acp',
+  ),
+  CustomAgentPreset(
     title: 'Codex CLI',
     protocol: BackendProtocol.codexJsonl,
-    commandLine: 'codex exec --json',
+    commandLine: 'codex',
+  ),
+  CustomAgentPreset(
+    title: 'Codex 2',
+    protocol: BackendProtocol.codexJsonl,
+    commandLine: 'codex2',
   ),
   CustomAgentPreset(
     title: 'Claude Code',
     protocol: BackendProtocol.claudeStreamJson,
-    commandLine: 'claude -p --output-format stream-json --verbose',
+    commandLine: 'claude',
   ),
   CustomAgentPreset(
     title: 'Hermes',
@@ -143,7 +153,8 @@ class CustomAgentConfig {
   AgentProfile toAgentProfile({String fallbackCwd = '/'}) {
     final parts = splitCommandLine(commandLine.trim());
     final exe = parts.isEmpty ? '' : parts.first;
-    final args = parts.length > 1 ? parts.sublist(1) : protocol.defaultArgs;
+    final rawArgs = parts.length > 1 ? parts.sublist(1) : protocol.defaultArgs;
+    final args = normalizeProtocolArgs(protocol, rawArgs);
     final effectiveCwd = cwd.trim().isNotEmpty ? cwd.trim() : fallbackCwd;
     return AgentProfile(
       title.trim().isEmpty ? exe : title.trim(),
@@ -151,6 +162,8 @@ class CustomAgentConfig {
       effectiveCwd,
       args,
       protocol,
+      Map<String, String>.from(envVars),
+      id,
     );
   }
 
@@ -172,18 +185,16 @@ class CustomAgentConfig {
 
   /// Creates a new unsaved draft cloned from an existing [CustomAgentConfig],
   /// assigning a fresh [id] so saving creates a sibling Agent entry.
-  CustomAgentConfig cloneAsNew({
-    String suffix = 'Copy',
-    String? newId,
-  }) => CustomAgentConfig(
-    id: newId ?? 'ca_${DateTime.now().microsecondsSinceEpoch}',
-    hostKey: hostKey,
-    title: '$title ($suffix)',
-    protocol: protocol,
-    commandLine: commandLine,
-    cwd: cwd,
-    envVars: Map<String, String>.from(envVars),
-  );
+  CustomAgentConfig cloneAsNew({String suffix = 'Copy', String? newId}) =>
+      CustomAgentConfig(
+        id: newId ?? 'ca_${DateTime.now().microsecondsSinceEpoch}',
+        hostKey: hostKey,
+        title: '$title ($suffix)',
+        protocol: protocol,
+        commandLine: commandLine,
+        cwd: cwd,
+        envVars: Map<String, String>.from(envVars),
+      );
 
   /// Creates a new unsaved [CustomAgentConfig] draft cloned from a discovered
   /// [AgentProfile] on [hostKey] so users can quickly spin up another Agent
@@ -202,6 +213,7 @@ class CustomAgentConfig {
       protocol: source.protocol,
       commandLine: joinCommandLine(words),
       cwd: source.cwd,
+      envVars: Map<String, String>.from(source.envVars),
     );
   }
 
@@ -240,26 +252,36 @@ class CustomAgentConfig {
 class AgentBackendConfig {
   final DefaultModelPolicy defaultPolicy;
   final String extraArgs;
+  final bool? persistencePreference;
+  final bool dedicatedCodex;
+  bool get persistentSessions => persistencePreference == true;
   final Map<String, String> envVars;
 
   const AgentBackendConfig({
     this.defaultPolicy = DefaultModelPolicy.followLast,
     this.extraArgs = '',
+    bool? persistentSessions,
+    this.dedicatedCodex = false,
     this.envVars = const {},
-  });
+  }) : persistencePreference = persistentSessions;
 
   AgentBackendConfig copyWith({
     DefaultModelPolicy? defaultPolicy,
     String? extraArgs,
+    bool? persistentSessions,
     Map<String, String>? envVars,
   }) => AgentBackendConfig(
     defaultPolicy: defaultPolicy ?? this.defaultPolicy,
     extraArgs: extraArgs ?? this.extraArgs,
+    persistentSessions: persistentSessions ?? persistencePreference,
+    dedicatedCodex: dedicatedCodex,
     envVars: envVars ?? this.envVars,
   );
 
   Map<String, dynamic> toJson() => {
     'defaultPolicy': defaultPolicy.wireName,
+    'persistentSessions': ?persistencePreference,
+    if (dedicatedCodex) 'dedicatedCodex': true,
     if (extraArgs.isNotEmpty) 'extraArgs': extraArgs,
     if (envVars.isNotEmpty) 'envVars': envVars,
   };
@@ -276,6 +298,10 @@ class AgentBackendConfig {
     return AgentBackendConfig(
       defaultPolicy: DefaultModelPolicy.parse(json['defaultPolicy'] as String?),
       extraArgs: json['extraArgs'] as String? ?? '',
+      dedicatedCodex: json['dedicatedCodex'] == true,
+      persistentSessions: json['persistentSessions'] is bool
+          ? json['persistentSessions'] as bool
+          : null,
       envVars: env,
     );
   }

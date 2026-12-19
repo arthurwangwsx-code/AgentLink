@@ -8,6 +8,27 @@
 	<string>Attach selected photos to your agent chat messages.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to attach to your agent chat messages.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Use the microphone for voice dictation in agent chat messages.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Transcribe your voice dictation into chat messages.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.arthur.agentChatFlutter.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>agentlink</string>
+			</array>
+		</dict>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -21,7 +42,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>agent_chat_flutter</string>
+	<string>AgentLink</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

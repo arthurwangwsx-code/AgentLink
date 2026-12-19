@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import '../domain/agent_profile.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -9,6 +14,7 @@ import 'connection_controller.dart';
 
 class WorkspaceController extends ChangeNotifier {
   final ConnectionController connection;
+  ValueChanged<String>? onRemoved;
   final PreferencesStore prefs;
   final RemoteFsService fs;
 
@@ -21,6 +27,32 @@ class WorkspaceController extends ChangeNotifier {
     PreferencesStore? prefs,
     this.fs = const RemoteFsService(),
   }) : prefs = prefs ?? connection.prefs;
+
+  List<WorkspaceRecord> get all => List.unmodifiable(_workspaces);
+  WorkspaceRecord? find(String? key, String? id) =>
+      _workspaces.where((w) => w.hostKey == key && w.id == id).firstOrNull;
+  Future<void> clearSelection(String key) async {
+    _activeIdByHost.remove(key);
+    await _persist();
+    notifyListeners();
+  }
+
+  String _key(String host, AgentProfile a) =>
+      'agent:${sha256.convert(utf8.encode(jsonEncode([host, a.configId, a.protocol.name, a.executable, a.args])))}';
+  WorkspaceRecord? remembered(String host, AgentProfile agent) =>
+      find(host, _activeIdByHost[_key(host, agent)]);
+  Future<void> remember(
+    String host,
+    AgentProfile agent,
+    WorkspaceRecord? record,
+  ) async {
+    _activeIdByHost[_key(host, agent)] = record?.id ?? '';
+    if (record == null) {
+      await clearSelection(host);
+    } else {
+      await selectWorkspace(host, record.id);
+    }
+  }
 
   bool get loaded => _loaded;
 
@@ -40,8 +72,7 @@ class WorkspaceController extends ChangeNotifier {
         if (w.id == activeId && w.hostKey == hostKey) return w;
       }
     }
-    final list = workspacesForHost(hostKey);
-    return list.isEmpty ? null : list.first;
+    return null;
   }
 
   WorkspaceRecord? get activeWorkspace {
@@ -74,6 +105,7 @@ class WorkspaceController extends ChangeNotifier {
     required String hostKey,
     required String remotePath,
     String displayName = '',
+    bool activate = true,
   }) async {
     final normalized = remotePath.trim().isEmpty
         ? '/'
@@ -101,7 +133,7 @@ class WorkspaceController extends ChangeNotifier {
       );
       _workspaces.add(record);
     }
-    _activeIdByHost[hostKey] = record.id;
+    if (activate) _activeIdByHost[hostKey] = record.id;
     await _persist();
     notifyListeners();
     return record;
@@ -143,6 +175,8 @@ class WorkspaceController extends ChangeNotifier {
     final idx = _workspaces.indexWhere((w) => w.id == workspaceId);
     if (idx < 0) return;
     final removed = _workspaces.removeAt(idx);
+    onRemoved?.call(workspaceId);
+    _activeIdByHost.removeWhere((_, value) => value == workspaceId);
     if (_activeIdByHost[removed.hostKey] == workspaceId) {
       _activeIdByHost.remove(removed.hostKey);
     }
@@ -150,24 +184,62 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String> resolveHomeDir() async {
-    final host = connection.verifiedHost;
+  Future<String> resolveHomeDir({String? hostKey}) async {
+    final host = hostKey == null
+        ? connection.verifiedHost
+        : connection.resolveHost(hostKey);
     if (host == null) return '/';
     final transport = connection.transports.resolve(host.transport);
-    return fs.resolveHomeDir(transport, host, connection.currentCredential);
+    return fs.resolveHomeDir(
+      transport,
+      host,
+      await connection.credentialForHost(host),
+    );
+  }
+
+  Stream<List<RemoteFileEntry>> directoryPages(
+    String hostKey,
+    String pool,
+    String path, {
+    required bool showHidden,
+    required String query,
+  }) async* {
+    final host = connection.resolveHost(hostKey);
+    if (host == null ||
+        host.poolKey != pool ||
+        host.fingerprint.isEmpty ||
+        connection.isDemoMode) {
+      throw StateError('Host unavailable');
+    }
+    final auth = await connection.credentialForHost(host);
+    if (connection.resolveHost(hostKey)?.poolKey != pool) return;
+    yield* fs.pages(
+      connection.transports.resolve(host.transport),
+      host,
+      auth,
+      path,
+      showHidden: showHidden,
+      query: query,
+    );
   }
 
   Future<List<RemoteFileEntry>> listDirectory(
     String dirPath, {
     bool showHidden = false,
+    String? hostKey,
   }) async {
-    final host = connection.verifiedHost;
-    if (host == null) return const [];
+    final host = hostKey == null
+        ? connection.verifiedHost
+        : connection.resolveHost(hostKey);
+    if (host == null) {
+      if (hostKey != null) throw StateError('Host is no longer available');
+      return const [];
+    }
     final transport = connection.transports.resolve(host.transport);
     return fs.listDirectory(
       transport,
       host,
-      connection.currentCredential,
+      await connection.credentialForHost(host),
       dirPath,
       showHidden: showHidden,
     );
@@ -175,27 +247,38 @@ class WorkspaceController extends ChangeNotifier {
 
   Future<List<RemoteFileEntry>> searchFiles(
     String rootPath,
-    String query,
-  ) async {
-    final host = connection.verifiedHost;
-    if (host == null) return const [];
+    String query, {
+    String? hostKey,
+  }) async {
+    final host = hostKey == null
+        ? connection.verifiedHost
+        : connection.resolveHost(hostKey);
+    if (host == null) {
+      if (hostKey != null) throw StateError('Host is no longer available');
+      return const [];
+    }
     final transport = connection.transports.resolve(host.transport);
     return fs.searchFiles(
       transport,
       host,
-      connection.currentCredential,
+      await connection.credentialForHost(host),
       rootPath,
       query,
     );
   }
 
-  Future<RemoteFilePreview> loadPreview(RemoteFileEntry entry) async {
-    final host = connection.verifiedHost;
+  Future<RemoteFilePreview> loadPreview(
+    RemoteFileEntry entry, {
+    String? hostKey,
+  }) async {
+    final host = hostKey == null
+        ? connection.verifiedHost
+        : connection.resolveHost(hostKey);
     if (host == null) {
       return RemoteFilePreview(entry: entry, errorMessage: 'No active host');
     }
     final transport = connection.transports.resolve(host.transport);
-    final cred = connection.currentCredential;
+    final cred = await connection.credentialForHost(host);
     if (entry.isImage) {
       return fs.readImagePreview(transport, host, cred, entry);
     }

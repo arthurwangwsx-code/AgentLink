@@ -1,14 +1,22 @@
+import '../transport/catalog_reads.dart';
+import '../remote/session_channel.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
+import 'package:crypto/crypto.dart';
 
 import '../backends/agent_adapter.dart';
+import '../backends/codex_runtime.dart';
+import '../backends/host_runtime.dart' as deployment;
+import '../transport/chat_transport.dart';
 import '../backends/discovery_registry.dart';
 import '../backends/remote_env_prefix.dart';
 import '../backends/remote_file_staging.dart';
 import '../core/errors.dart';
+import '../demo/demo_sandbox.dart';
 import '../domain/agent_capabilities.dart';
 import '../domain/agent_profile.dart';
 import '../domain/attachment_models.dart';
@@ -20,6 +28,7 @@ import '../storage/capabilities_cache_store.dart';
 import '../storage/preferences_store.dart';
 import '../storage/secure_credentials_store.dart';
 import '../transport/transport_registry.dart';
+import '../transport/ssh/ssh_transport.dart';
 import 'permission_policy_controller.dart';
 
 enum LinkStepStatus { pending, running, ok, failed }
@@ -32,6 +41,7 @@ class HostRuntime {
   LatencySnapshot? latency;
   HostLinkState state;
   String? errorStage;
+  int reconnectAttempt = 0;
 
   HostRuntime({
     required this.host,
@@ -123,11 +133,19 @@ class ConnectionController extends ChangeNotifier {
   LatencySnapshot? latency;
   bool busy = false;
   bool storageIssue = false;
+  bool isDemoMode = false;
+  Duration _demoStepDelay = const Duration(milliseconds: 35);
 
   int _revision = 0;
+  final Map<String, int> _hostRequests = {};
+  final Set<String> _connectingHosts = {};
+  int _focusRevision = 0;
+  String? _focusRequestHostKey;
   int _reconnectGen = 0;
+  final Map<String, int> _reconnectVersions = {};
   bool _disposed = false;
   String? _pausedHostKey;
+  final Set<String> _resumeHostKeys = {};
   bool _wasAgentOnlineBeforePause = false;
   final Map<String, Future<bool>> _inflightReconnects = {};
   StreamSubscription<String>? _lostSub;
@@ -135,7 +153,7 @@ class ConnectionController extends ChangeNotifier {
   // Short-lived workspace file cache for `@` mention picker (15s TTL).
   List<String> _cachedFiles = const [];
   DateTime? _cachedFilesAt;
-  String? _cachedFilesCwd;
+  String? _cachedFilesScope;
 
   ConnectionController({
     TransportRegistry? transports,
@@ -155,6 +173,11 @@ class ConnectionController extends ChangeNotifier {
        secureCredentials = secureCredentials ?? SecureCredentialsStore(),
        capabilitiesCache = capabilitiesCache ?? CapabilitiesCacheStore(),
        permissionPolicy = permissionPolicy ?? PermissionPolicyController() {
+    final transport = this.transports.resolve(TransportKind.ssh);
+    if (transport is SshTransport) {
+      transport.pool.resolveJump = (key) => savedHosts[key];
+      transport.pool.jumpCredential = credentialForHost;
+    }
     _lostSub = this.transports
         .resolve(TransportKind.ssh)
         .onConnectionLost
@@ -212,7 +235,8 @@ class ConnectionController extends ChangeNotifier {
     if (verifiedHost?.hostKey == hostKey) {
       return List.unmodifiable(candidates);
     }
-    return const [];
+    final saved = savedHosts[hostKey];
+    return saved == null ? const [] : _buildMergedCandidates(saved, const []);
   }
 
   LatencySnapshot? latencyForHost(String hostKey) =>
@@ -240,6 +264,30 @@ class ConnectionController extends ChangeNotifier {
     if (hostKey == null || hostKey.isEmpty) return verifiedHost;
     if (verifiedHost?.hostKey == hostKey) return verifiedHost;
     return _hostRuntimes[hostKey]?.host ?? savedHosts[hostKey];
+  }
+
+  /// Resolve credentials for an explicit target; never borrow the UI focus.
+  Future<AuthCredential> credentialForHost(HostProfile host) async {
+    final current = resolveHost(host.hostKey);
+    if (current == null || current.poolKey != host.poolKey) {
+      throw StateError('Host is unavailable or its identity changed');
+    }
+    final cached = _hostCredentials[host.hostKey];
+    if (cached != null && cached.hasSecret) return cached;
+    if (verifiedHost?.hostKey == host.hostKey && _activeCredential.hasSecret) {
+      return _activeCredential;
+    }
+    if (current.rememberCredentials) {
+      final stored = await secureCredentials.read(host.hostKey);
+      final afterRead = resolveHost(host.hostKey);
+      if (afterRead == null || afterRead.poolKey != host.poolKey) {
+        throw StateError('Host removed or identity changed');
+      }
+      if (afterRead.rememberCredentials && stored != null && stored.hasSecret) {
+        return stored;
+      }
+    }
+    throw StateError('Credentials required for ${host.displayLabel}');
   }
 
   String? hostDisplayLabel(String? hostKey) {
@@ -280,8 +328,18 @@ class ConnectionController extends ChangeNotifier {
     return backendIdFor(agent);
   }
 
-  static String backendIdFor(AgentProfile agent) =>
-      '${agent.protocol.wireName}:${agent.executable}';
+  static String backendIdFor(AgentProfile agent) {
+    final base = '${agent.protocol.wireName}:${agent.executable}';
+    if (agent.configId.isNotEmpty) {
+      return '$base#${agent.configId}';
+    }
+    if (agent.envVars.isNotEmpty) {
+      final keys = agent.envVars.keys.toList()..sort();
+      final envSig = keys.map((k) => '$k=${agent.envVars[k]}').join('&');
+      return '$base#${envSig.hashCode.toRadixString(16)}';
+    }
+    return base;
+  }
 
   String _backendConfigKey(String hostKey, String backendId) =>
       '$hostKey::$backendId';
@@ -290,8 +348,169 @@ class ConnectionController extends ChangeNotifier {
       backendConfigs[_backendConfigKey(hostKey, backendId)] ??
       const AgentBackendConfig();
 
-  List<CustomAgentConfig> customAgentsForHost(String hostKey) =>
-      customAgents.where((a) => a.hostKey == hostKey).toList(growable: false);
+  AgentProfile configuredAgent(HostProfile host, AgentProfile agent) {
+    final cfg = backendConfigFor(host.hostKey, backendIdFor(agent));
+    if (!agent.persistentSessions && !cfg.persistentSessions) return agent;
+    final configured = agent.copyWith(
+      persistentSessions: true,
+      args: [...agent.args, ...splitCommandLine(cfg.extraArgs)],
+      envVars: {...agent.envVars, ...cfg.envVars},
+    );
+    if (cfg.dedicatedCodex &&
+        cfg.persistentSessions &&
+        agent.protocol == BackendProtocol.codexJsonl &&
+        agent.persistentScope.isEmpty) {
+      return configured.copyWith(
+        persistentScope: const NativeCodexRuntimeProvider().dedicatedScope(
+          host,
+          configured,
+        ),
+      );
+    }
+    return configured;
+  }
+
+  Future<AgentProfile> _sessionProfile(
+    AgentBackendAdapter adapter,
+    HostProfile host,
+    AgentProfile agent,
+    AuthCredential credential,
+  ) async {
+    if ((agent.foregroundOnly && agent.persistentScope.isEmpty) ||
+        agent.configId.startsWith('session-') ||
+        agent.configId.startsWith('agentlink-')) {
+      return agent.copyWith(persistentSessions: false);
+    }
+    final configured = configuredAgent(host, agent);
+    final cfg = backendConfigFor(host.hostKey, backendIdFor(agent));
+    if (configured.persistentSessions ||
+        adapter is! RuntimeDiscovery ||
+        cfg.persistencePreference != null ||
+        cfg.extraArgs.isNotEmpty ||
+        cfg.envVars.isNotEmpty) {
+      return configured;
+    }
+    bool available;
+    try {
+      available = await (adapter as RuntimeDiscovery).hasRunningService(
+        transports.resolve(host.transport),
+        host,
+        credential,
+        agent,
+      );
+    } catch (_) {
+      if (agent.persistentScope.isNotEmpty) rethrow;
+      return configured;
+    }
+    if (available) return agent.copyWith(persistentSessions: true);
+    if (agent.protocol == BackendProtocol.codexJsonl &&
+        RegExp(r'(^|/)codex[1-9]?$').hasMatch(agent.executable) &&
+        normalizeProtocolArgs(agent.protocol, agent.args).isEmpty &&
+        {
+          ...host.envVars,
+          ...agent.envVars,
+        }.keys.every((k) => k == 'CODEX_HOME')) {
+      try {
+        await deployment.HostRuntime.ensure(
+          transports.resolve(host.transport),
+          host,
+          credential,
+        );
+        return agent.copyWith(
+          persistentSessions: true,
+          persistentScope: const NativeCodexRuntimeProvider().dedicatedScope(
+            host,
+            agent,
+          ),
+        );
+      } catch (_) {
+        return configured;
+      }
+    }
+    return configured;
+  }
+
+  Future<AgentSession> _openSession(
+    AgentBackendAdapter adapter,
+    ChatTransport transport,
+    HostProfile host,
+    AuthCredential credential,
+    AgentProfile agent,
+    String? resumeSessionId,
+    BackendDefaults defaults,
+  ) async {
+    final profile = await _sessionProfile(adapter, host, agent, credential);
+    Future<AgentSession> open(AgentProfile selected) => adapter.open(
+      transport: transport,
+      host: host,
+      credential: credential,
+      agent: selected,
+      resumeSessionId: resumeSessionId,
+      defaults: defaults,
+      strictDenyPermissions: permissionPolicy.isStrictDeny,
+    );
+    try {
+      return await open(profile);
+    } catch (_) {
+      // Only a fresh, automatic connection can switch execution modes.
+      // No prompt has been submitted yet. Never redirect an existing ID.
+      if (resumeSessionId != null ||
+          agent.persistentScope.isNotEmpty ||
+          !profile.persistentSessions ||
+          agent.persistentSessions ||
+          backendConfigFor(
+                host.hostKey,
+                backendIdFor(agent),
+              ).persistencePreference !=
+              null) {
+        rethrow;
+      }
+      deployment.HostRuntime.report(host, 'unavailable');
+      return open(agent.copyWith(foregroundOnly: true));
+    }
+  }
+
+  SessionChannel? _sessionTransport(HostProfile host, AgentProfile agent) {
+    final temporary = _temporary[agent.configId];
+    if (agent.configId.startsWith('session-') &&
+        (temporary == null ||
+            temporary.poolKey != host.poolKey ||
+            agent.executable != temporary.config.commandLine ||
+            agent.args.isNotEmpty ||
+            agent.envVars.isNotEmpty ||
+            host.envVars.isNotEmpty)) {
+      throw const LinkIssue('invalidAgent');
+    }
+    return temporary;
+  }
+
+  final _temporary = <String, SessionChannel>{};
+  void addTemporary(HostProfile host, SessionChannel channel) {
+    _temporary[channel.config.id] = channel;
+    _refreshCustom(host);
+  }
+
+  void clearTemporary(HostProfile host) {
+    _temporary.removeWhere((_, v) {
+      if (v.config.hostKey != host.hostKey) return false;
+      v.revoke();
+      return true;
+    });
+    _refreshCustom(host);
+  }
+
+  void _refreshCustom(HostProfile host) {
+    final original = candidatesForHost(host.hostKey)
+        .where((a) => a.configId.isEmpty)
+        .toList();
+    _rebuildCandidates(host, original);
+    notifyListeners();
+  }
+
+  List<CustomAgentConfig> customAgentsForHost(String hostKey) => [
+    ...customAgents,
+    ..._temporary.values.map((v) => v.config),
+  ].where((a) => a.hostKey == hostKey).toList(growable: false);
 
   Future<void> loadHosts() async {
     try {
@@ -330,6 +549,74 @@ class ConnectionController extends ChangeNotifier {
     try {
       await prefs.saveAutoReconnectLastHost(value);
     } catch (_) {}
+  }
+
+  Iterable<HostProfile> get _persistableHosts =>
+      savedHosts.values.where((h) => !DemoSandbox.isDemoHostKey(h.hostKey));
+
+  /// Activates the offline Interactive Demo / Reviewer Sandbox with two
+  /// simulated hosts (`Demo Mac Studio` and `Demo GPU Server`) without
+  /// modifying real saved hosts or Keychain credentials.
+  void enterDemoMode({Duration stepDelay = const Duration(milliseconds: 35)}) {
+    cancelAutoReconnect();
+    _demoStepDelay = stepDelay;
+    isDemoMode = true;
+    errorStage = null;
+    reconnectExhausted = false;
+    busy = false;
+    for (final host in DemoSandbox.demoHosts) {
+      final snap = LatencySnapshot(
+        rttMs: host.profileId == DemoSandbox.macHostProfileId ? 12 : 24,
+        reusedConnection: true,
+        measuredAt: DateTime.now(),
+      );
+      savedHosts[host.hostKey] = host;
+      _setHostRuntimeState(
+        host,
+        HostLinkState.connected,
+        latencySnap: snap,
+        hostCandidates: DemoSandbox.agentsForHost(host.hostKey),
+      );
+    }
+    final primary = DemoSandbox.demoHostMac;
+    final primaryAgent = DemoSandbox.codexDemo;
+    final session = DemoAgentSession(
+      host: primary,
+      agent: primaryAgent,
+      stepDelay: _demoStepDelay,
+    );
+    verifiedHost = primary;
+    selectedAgent = primaryAgent;
+    activeSession = session;
+    candidates
+      ..clear()
+      ..addAll(DemoSandbox.agentsForHost(primary.hostKey));
+    currentCapabilities = session.capabilities;
+    latency = _hostRuntimes[primary.hostKey]?.latency;
+    phase = 'online';
+    notifyListeners();
+  }
+
+  /// Exits Interactive Demo Mode and strips simulated hosts/sessions cleanly.
+  void exitDemoMode() {
+    if (!isDemoMode) return;
+    isDemoMode = false;
+    for (final host in DemoSandbox.demoHosts) {
+      savedHosts.remove(host.hostKey);
+      _hostRuntimes.remove(host.hostKey);
+    }
+    final old = activeSession;
+    activeSession = null;
+    if (old != null) unawaited(old.close());
+    verifiedHost = null;
+    selectedAgent = null;
+    candidates.clear();
+    currentCapabilities = AgentCapabilities.empty;
+    latency = null;
+    phase = 'offline';
+    errorStage = null;
+    reconnectExhausted = false;
+    notifyListeners();
   }
 
   Future<bool> tryAutoReconnectLastHost({String? preferredHostKey}) async {
@@ -402,9 +689,15 @@ class ConnectionController extends ChangeNotifier {
     return target?.$1.hostKey;
   }
 
-  void cancelAutoReconnect() {
-    ++_reconnectGen;
-    _inflightReconnects.clear();
+  void cancelAutoReconnect({String? hostKey}) {
+    if (hostKey != null) {
+      _reconnectVersions[hostKey] = (_reconnectVersions[hostKey] ?? 0) + 1;
+      _inflightReconnects.remove(hostKey);
+      if (reconnectHostKey != hostKey) return;
+    } else {
+      ++_reconnectGen;
+      _inflightReconnects.clear();
+    }
     if (isAutoReconnecting || reconnectExhausted) {
       isAutoReconnecting = false;
       reconnectAttempt = 0;
@@ -454,119 +747,80 @@ class ConnectionController extends ChangeNotifier {
     String hostKey, {
     required bool resumeAgent,
   }) async {
-    final gen = ++_reconnectGen;
     final host = savedHosts[hostKey] ?? _hostRuntimes[hostKey]?.host;
     if (host == null) return false;
+    final gen = _reconnectGen;
+    final version = (_reconnectVersions[hostKey] ?? 0) + 1;
+    _reconnectVersions[hostKey] = version;
+    bool valid() =>
+        !_disposed &&
+        gen == _reconnectGen &&
+        _reconnectVersions[hostKey] == version &&
+        resolveHost(hostKey) != null;
+    bool foreground() =>
+        verifiedHost == null || verifiedHost?.hostKey == hostKey;
+    void state(HostLinkState value, {String? error, int attempt = 0}) {
+      _setHostRuntimeState(host, value, errorStage: error);
+      _hostRuntimes[hostKey]?.reconnectAttempt = attempt;
+      if (foreground()) {
+        isAutoReconnecting = value == HostLinkState.reconnecting;
+        reconnectExhausted = value == HostLinkState.error;
+        reconnectHostKey = value == HostLinkState.connected ? null : hostKey;
+        reconnectAttempt = attempt;
+        errorStage = error;
+      }
+      notifyListeners();
+    }
 
     if (host.fingerprint.isEmpty) {
-      isAutoReconnecting = false;
-      reconnectExhausted = true;
-      reconnectHostKey = hostKey;
-      errorStage = 'pin';
-      _setHostRuntimeState(host, HostLinkState.error, errorStage: 'pin');
-      notifyListeners();
+      state(HostLinkState.error, error: 'pin');
       return false;
     }
-
-    var cred = _hostCredentials[hostKey];
-    if ((cred == null || !cred.hasSecret) && host.rememberCredentials) {
-      cred = await secureCredentials.read(hostKey);
-      if (cred != null && cred.hasSecret) {
-        _hostCredentials[hostKey] = cred;
-        _storedCredentialKeys.add(hostKey);
-      }
-    }
-    if (cred == null || !cred.hasSecret) {
-      cred = credentialForMatchingPool(host);
-    }
-    if (cred == null || !cred.hasSecret) {
-      isAutoReconnecting = false;
-      reconnectExhausted = true;
-      reconnectHostKey = hostKey;
-      errorStage = 'authentication';
-      _setHostRuntimeState(
-        host,
-        HostLinkState.error,
-        errorStage: 'authentication',
-      );
-      notifyListeners();
+    AuthCredential cred;
+    try {
+      cred = await credentialForHost(host);
+    } catch (_) {
+      if (valid()) state(HostLinkState.error, error: 'authentication');
       return false;
     }
-
+    if (!valid()) return false;
     final maxAttempts = reconnectDelays.isEmpty ? 1 : reconnectDelays.length;
-    isAutoReconnecting = true;
-    reconnectExhausted = false;
-    reconnectHostKey = hostKey;
-    reconnectAttempt = 0;
-    errorStage = null;
-    _setHostRuntimeState(host, HostLinkState.reconnecting);
-    notifyListeners();
-
-    String? lastErr;
+    String lastError = 'network';
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
-      if (_disposed || gen != _reconnectGen) {
-        if (!_disposed && reconnectHostKey == hostKey) {
-          isAutoReconnecting = false;
-          notifyListeners();
-        }
-        return false;
-      }
-
-      reconnectAttempt = attempt;
-      _setHostRuntimeState(host, HostLinkState.reconnecting);
-      notifyListeners();
-
+      if (!valid()) return false;
+      state(HostLinkState.reconnecting, attempt: attempt);
       final ok = await testAndDiscoverWithCredential(
         host,
         cred,
         preserveOtherHosts: true,
         fromAutoReconnect: true,
+        focusResult: foreground(),
       );
-      if (_disposed || gen != _reconnectGen) return false;
-
+      if (!valid()) return false;
       if (ok) {
-        var agentOk = true;
+        var resumed = true;
         if (resumeAgent && onReconnectResumeAgent != null) {
           try {
-            agentOk = await onReconnectResumeAgent!(hostKey);
+            resumed = await onReconnectResumeAgent!(hostKey);
           } catch (_) {
-            agentOk = false;
+            resumed = false;
           }
         }
-        if (_disposed || gen != _reconnectGen) return false;
-        if (agentOk) {
-          isAutoReconnecting = false;
-          reconnectAttempt = 0;
-          reconnectHostKey = null;
-          reconnectExhausted = false;
-          errorStage = null;
-          notifyListeners();
+        if (!valid()) return false;
+        if (resumed) {
+          state(HostLinkState.connected);
           return true;
         }
-        lastErr = errorStage ?? 'agent';
+        lastError = 'agent';
       } else {
-        lastErr = errorStage ?? 'network';
-        if (_isNonRetryableReconnectStage(lastErr)) {
-          break;
-        }
+        lastError = _hostRuntimes[hostKey]?.errorStage ?? 'network';
+        if (_isNonRetryableReconnectStage(lastError)) break;
       }
-
       if (attempt < maxAttempts) {
-        final delay = reconnectDelays[attempt - 1];
-        if (delay > Duration.zero) {
-          await Future<void>.delayed(delay);
-        }
+        await Future<void>.delayed(reconnectDelays[attempt - 1]);
       }
     }
-
-    if (!_disposed && gen == _reconnectGen) {
-      isAutoReconnecting = false;
-      reconnectExhausted = true;
-      reconnectHostKey = hostKey;
-      errorStage = lastErr ?? 'network';
-      _setHostRuntimeState(host, HostLinkState.error, errorStage: errorStage);
-      notifyListeners();
-    }
+    if (valid()) state(HostLinkState.error, error: lastError);
     return false;
   }
 
@@ -609,7 +863,7 @@ class ConnectionController extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      await prefs.saveHosts(savedHosts.values);
+      await prefs.saveHosts(_persistableHosts);
       if (target.rememberCredentials) {
         final secret = credential ?? _hostCredentials[target.hostKey];
         if (secret != null && secret.hasSecret) {
@@ -638,6 +892,10 @@ class ConnectionController extends ChangeNotifier {
     AgentProfile? agent,
     AgentSession? session,
   }) {
+    ++_focusRevision;
+    ++_revision;
+    busy = false;
+    _focusRequestHostKey = null;
     final rt = _hostRuntimes[host.hostKey];
     final changedPool = verifiedHost?.poolKey != (rt?.host ?? host).poolKey;
     verifiedHost = rt?.host ?? host;
@@ -653,6 +911,13 @@ class ConnectionController extends ChangeNotifier {
       selectedAgent = agent;
     }
     activeSession = session;
+    ++_cacheRevision;
+    showingCachedCapabilities = false;
+    currentCapabilities = AgentCapabilities.empty;
+    currentDefaults = const BackendDefaults();
+    if (verifiedHost != null && selectedAgent != null) {
+      prepareCapabilities(verifiedHost!, selectedAgent!, session: session);
+    }
     if (session != null && !session.isClosed) {
       phase = 'online';
       currentCapabilities = session.capabilities;
@@ -661,7 +926,13 @@ class ConnectionController extends ChangeNotifier {
     } else {
       phase = 'offline';
     }
-    errorStage = null;
+    isAutoReconnecting = rt?.state == HostLinkState.reconnecting;
+    reconnectExhausted = rt?.state == HostLinkState.error;
+    reconnectHostKey = isAutoReconnecting || reconnectExhausted
+        ? host.hostKey
+        : null;
+    reconnectAttempt = rt?.reconnectAttempt ?? 0;
+    errorStage = rt?.errorStage;
     notifyListeners();
   }
 
@@ -673,6 +944,11 @@ class ConnectionController extends ChangeNotifier {
         focusHost(host);
       }
       return true;
+    }
+    final pending = _inflightReconnects[hostKey];
+    if (pending != null) {
+      await pending;
+      return isHostConnected(hostKey);
     }
     final host = savedHosts[hostKey];
     if (host == null) return false;
@@ -703,12 +979,14 @@ class ConnectionController extends ChangeNotifier {
     String? preferredExecutable,
     String? preferredCwd,
     List<String>? preferredArgs,
+    String preferredConfigId = '',
   }) {
     if (candidates.isEmpty) return null;
     if (preferredExecutable != null && preferredExecutable.isNotEmpty) {
       final exact = candidates.where(
         (c) =>
             c.executable == preferredExecutable &&
+            c.configId == preferredConfigId &&
             (preferredProtocolWire == null ||
                 c.protocol.wireName == preferredProtocolWire) &&
             (preferredCwd == null || c.cwd == preferredCwd) &&
@@ -725,6 +1003,7 @@ class ConnectionController extends ChangeNotifier {
       final matched = candidates.where(
         (c) =>
             c.executable == hintExe &&
+            c.configId == (hint['configId'] ?? '') &&
             c.protocol.wireName == hintProto &&
             c.cwd == hint['cwd'],
       );
@@ -743,7 +1022,8 @@ class ConnectionController extends ChangeNotifier {
 
   void invalidateSession({bool clearHost = true, bool disconnectPool = false}) {
     ++_revision;
-    cancelAutoReconnect();
+    cancelAutoReconnect(hostKey: verifiedHost?.hostKey);
+    ++_focusRevision;
     final oldHost = verifiedHost;
     final oldSession = activeSession;
     activeSession = null;
@@ -842,24 +1122,29 @@ class ConnectionController extends ChangeNotifier {
     bool fromAutoReconnect = false,
   }) async {
     if (!target.isValidEndpoint ||
-        busy ||
+        _connectingHosts.contains(target.hostKey) ||
         target.fingerprint.isEmpty ||
         !credential.hasSecret) {
       return false;
     }
     if (!fromAutoReconnect) {
-      cancelAutoReconnect();
+      cancelAutoReconnect(hostKey: target.hostKey);
     }
-    final rev = ++_revision;
-    _hostCredentials[target.hostKey] = credential;
-    if (focusResult) {
-      _activeCredential = credential;
+    final rev = (_hostRequests[target.hostKey] ?? 0) + 1;
+    _hostRequests[target.hostKey] = rev;
+    _connectingHosts.add(target.hostKey);
+    final focusRevision = focusResult ? ++_focusRevision : _focusRevision;
+    if (focusResult) _focusRequestHostKey = target.hostKey;
+    bool valid() => !_disposed && _hostRequests[target.hostKey] == rev;
+    bool ownsFocus() => focusResult && focusRevision == _focusRevision;
+    if (ownsFocus()) {
       busy = true;
       phase = 'discovering';
       errorStage = null;
       observedFingerprint = null;
       if (!preserveOtherHosts || verifiedHost?.hostKey == target.hostKey) {
         verifiedHost = null;
+        _activeCredential = const AuthCredential.none();
         candidates.clear();
       }
       linkProgress = const [
@@ -878,9 +1163,10 @@ class ConnectionController extends ChangeNotifier {
     try {
       final snap = await transport.ensureConnected(target, credential);
       connectSw.stop();
-      if (rev != _revision) return false;
+      if (!valid()) return false;
+      _hostCredentials[target.hostKey] = credential;
 
-      if (focusResult) {
+      if (ownsFocus()) {
         linkProgress = [
           LinkProgressStep(
             id: 'tcp',
@@ -899,6 +1185,7 @@ class ConnectionController extends ChangeNotifier {
           ),
         ];
         verifiedHost = target;
+        _activeCredential = credential;
         latency = snap;
         phase = 'ssh';
         lastHostKey = target.hostKey;
@@ -909,8 +1196,8 @@ class ConnectionController extends ChangeNotifier {
 
       try {
         _storedCredentialKeys.remove(target.hostKey);
-        await prefs.saveHosts(savedHosts.values);
-        if (focusResult) {
+        await prefs.saveHosts(_persistableHosts);
+        if (ownsFocus()) {
           await prefs.saveLastHostKey(target.hostKey);
         }
         if (target.rememberCredentials) {
@@ -930,7 +1217,7 @@ class ConnectionController extends ChangeNotifier {
       final discSw = Stopwatch()..start();
       final found = await discovery.discover(transport, target, credential);
       discSw.stop();
-      if (rev != _revision) return false;
+      if (!valid()) return false;
       final merged = _buildMergedCandidates(target, found);
       _setHostRuntimeState(
         target,
@@ -938,7 +1225,7 @@ class ConnectionController extends ChangeNotifier {
         latencySnap: transport.latestLatency(target) ?? snap,
         hostCandidates: merged,
       );
-      if (focusResult) {
+      if (ownsFocus()) {
         candidates
           ..clear()
           ..addAll(merged);
@@ -957,23 +1244,26 @@ class ConnectionController extends ChangeNotifier {
       }
       return true;
     } catch (error) {
-      if (rev != _revision) return false;
-      if (focusResult) {
+      if (!valid()) return false;
+      if (ownsFocus()) {
         phase = verifiedHost == null ? 'offline' : 'ssh';
       }
-      _captureError(error, fallback: 'discovery');
+      if (ownsFocus()) _captureError(error, fallback: 'discovery');
       _setHostRuntimeState(
         target,
         HostLinkState.error,
-        errorStage: errorStage ?? 'network',
+        errorStage: error is LinkIssue ? error.stage : 'discovery',
       );
-      if (focusResult) {
+      if (ownsFocus()) {
         _markProgressFailed(errorStage ?? 'network');
       }
       return false;
     } finally {
-      if (rev == _revision) {
-        if (focusResult) {
+      if (_hostRequests[target.hostKey] == rev) {
+        _connectingHosts.remove(target.hostKey);
+      }
+      if (valid()) {
+        if (ownsFocus()) {
           busy = false;
         }
         notifyListeners();
@@ -1038,13 +1328,7 @@ class ConnectionController extends ChangeNotifier {
     }
     if (verifiedHost != null && verifiedHost!.hostKey == config.hostKey) {
       final discoveredOnly = candidates
-          .where(
-            (c) => !customAgentsForHost(config.hostKey).any(
-              (custom) =>
-                  custom.toAgentProfile().executable == c.executable &&
-                  custom.title == c.title,
-            ),
-          )
+          .where((c) => c.configId.isEmpty)
           .toList();
       _rebuildCandidates(verifiedHost!, discoveredOnly);
     }
@@ -1055,7 +1339,15 @@ class ConnectionController extends ChangeNotifier {
   }
 
   Future<void> deleteCustomAgent(String id) async {
+    final removed = customAgents.where((a) => a.id == id).toList();
     customAgents.removeWhere((a) => a.id == id);
+    if (verifiedHost != null &&
+        removed.any((a) => a.hostKey == verifiedHost!.hostKey)) {
+      final discoveredOnly = candidates
+          .where((c) => c.configId.isEmpty)
+          .toList();
+      _rebuildCandidates(verifiedHost!, discoveredOnly);
+    }
     notifyListeners();
     try {
       await prefs.saveCustomAgents(customAgents);
@@ -1074,8 +1366,11 @@ class ConnectionController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<String?> readRemoteTextFile(String remotePath) async {
-    final host = verifiedHost;
+  Future<String?> readRemoteTextFile(
+    String remotePath, {
+    String? hostKey,
+  }) async {
+    final host = hostKey == null ? verifiedHost : resolveHost(hostKey);
     if (host == null) return null;
     final transport = transports.resolve(host.transport);
     final envPrefix = buildRemoteEnvPrefix(
@@ -1085,7 +1380,7 @@ class ConnectionController extends ChangeNotifier {
     final q = posixShellQuote(remotePath);
     final ch = await transport.openCommand(
       host,
-      currentCredential,
+      await credentialForHost(host),
       '${envPrefix}if [ -f $q ]; then head -c 524288 $q; fi',
     );
     final out = BytesBuilder(copy: false);
@@ -1099,8 +1394,12 @@ class ConnectionController extends ChangeNotifier {
     return utf8.decode(out.takeBytes(), allowMalformed: true);
   }
 
-  Future<bool> writeRemoteTextFile(String remotePath, String content) async {
-    final host = verifiedHost;
+  Future<bool> writeRemoteTextFile(
+    String remotePath,
+    String content, {
+    String? hostKey,
+  }) async {
+    final host = hostKey == null ? verifiedHost : resolveHost(hostKey);
     if (host == null) return false;
     final transport = transports.resolve(host.transport);
     final q = posixShellQuote(remotePath);
@@ -1108,7 +1407,11 @@ class ConnectionController extends ChangeNotifier {
     final b64 = base64Encode(utf8.encode(content));
     final cmd =
         'printf %s ${posixShellQuote(b64)} | base64 -d > $tmp && mv $tmp $q';
-    final ch = await transport.openCommand(host, currentCredential, cmd);
+    final ch = await transport.openCommand(
+      host,
+      await credentialForHost(host),
+      cmd,
+    );
     try {
       await ch.done.timeout(const Duration(seconds: 15));
       return ch.exitCode == null || ch.exitCode == 0;
@@ -1119,9 +1422,9 @@ class ConnectionController extends ChangeNotifier {
 
   void selectAgent(AgentProfile agent) {
     agent.validatePaths();
-    final old = activeSession;
+    ++_revision;
+    busy = false;
     activeSession = null;
-    if (old != null) unawaited(old.close());
     selectedAgent = agent;
     errorStage = null;
     phase = verifiedHost == null ? 'offline' : 'ssh';
@@ -1138,8 +1441,8 @@ class ConnectionController extends ChangeNotifier {
       };
       unawaited(prefs.saveLastAgentHint(hostKey: host.hostKey, agent: agent));
     }
+    if (host != null) prepareCapabilities(host, agent);
     notifyListeners();
-    unawaited(_loadCachedCapabilities());
   }
 
   AgentCapabilities _seedDefaultCapabilities(AgentProfile agent) =>
@@ -1179,17 +1482,65 @@ class ConnectionController extends ChangeNotifier {
         BackendProtocol.acp => AgentCapabilities.empty,
       };
 
-  Future<void> _loadCachedCapabilities() async {
-    final host = verifiedHost;
-    final bid = currentBackendId;
-    if (host == null || bid == null) return;
-    final cached = await capabilitiesCache.load(host.hostKey, bid);
-    if (_disposed ||
-        verifiedHost?.hostKey != host.hostKey ||
-        currentBackendId != bid) {
-      return;
-    }
+  int _cacheRevision = 0;
+  bool showingCachedCapabilities = false;
+  String _cacheKey(HostProfile host, AgentProfile agent) {
+    final cfg = backendConfigFor(host.hostKey, backendIdFor(agent));
+    final scope =
+        agent.protocol == BackendProtocol.codexJsonl &&
+            agent.persistentScope.isEmpty
+        ? const NativeCodexRuntimeProvider().scopeIdentity(
+            host,
+            configuredAgent(host, agent),
+          )
+        : agent.persistentScope;
+    return sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              host.poolKey,
+              backendIdFor(agent),
+              scope,
+              cfg.extraArgs,
+              for (final k in cfg.envVars.keys.toList()..sort())
+                [k, cfg.envVars[k]],
+              for (final k in host.envVars.keys.toList()..sort())
+                [k, host.envVars[k]],
+              agent.cwd,
+              agent.args,
+              for (final k in agent.envVars.keys.toList()..sort())
+                [k, agent.envVars[k]],
+            ]),
+          ),
+        )
+        .toString();
+  }
+
+  void prepareCapabilities(
+    HostProfile host,
+    AgentProfile agent, {
+    AgentSession? session,
+  }) {
+    ++_cacheRevision;
+    showingCachedCapabilities = false;
+    currentDefaults = const BackendDefaults();
+    currentCapabilities =
+        session?.capabilities ?? _seedDefaultCapabilities(agent);
+    if (session == null) unawaited(_loadCachedCapabilities(host, agent));
+  }
+
+  Future<void> _loadCachedCapabilities(
+    HostProfile host,
+    AgentProfile agent,
+  ) async {
+    final revision = _cacheRevision;
+    final cached = await capabilitiesCache.load(
+      host.hostKey,
+      _cacheKey(host, agent),
+    );
+    if (_disposed || revision != _cacheRevision || isAgentOnline) return;
     if (cached != null) {
+      showingCachedCapabilities = true;
       currentDefaults = cached.defaults;
       if (cached.capabilities.models.isNotEmpty ||
           cached.capabilities.efforts.isNotEmpty ||
@@ -1208,9 +1559,15 @@ class ConnectionController extends ChangeNotifier {
   }
 
   void clearSelectedAgent({bool closeSession = true}) {
+    ++_revision;
+    ++_focusRevision;
+    busy = false;
     final old = activeSession;
     activeSession = null;
     if (closeSession && old != null) unawaited(old.close());
+    ++_cacheRevision;
+    currentDefaults = const BackendDefaults();
+    showingCachedCapabilities = false;
     selectedAgent = null;
     currentCapabilities = AgentCapabilities.empty;
     phase = verifiedHost == null ? 'offline' : 'ssh';
@@ -1220,10 +1577,19 @@ class ConnectionController extends ChangeNotifier {
   /// Switches the foreground session view when jumping between concurrent
   /// conversations without closing any background running sessions.
   void focusSessionView({AgentProfile? agent, AgentSession? session}) {
+    ++_revision;
+    busy = false;
     if (agent != null) {
       selectedAgent = agent;
     }
     activeSession = session;
+    ++_cacheRevision;
+    showingCachedCapabilities = false;
+    currentCapabilities = AgentCapabilities.empty;
+    currentDefaults = const BackendDefaults();
+    if (verifiedHost != null && selectedAgent != null) {
+      prepareCapabilities(verifiedHost!, selectedAgent!, session: session);
+    }
     if (session != null && !session.isClosed) {
       phase = 'online';
       currentCapabilities = session.capabilities;
@@ -1243,33 +1609,62 @@ class ConnectionController extends ChangeNotifier {
     BackendDefaults? conversationOverrides,
     bool updateForeground = true,
   }) async {
+    final focus = _focusRevision;
     final host = hostOverride ?? verifiedHost;
     if (host == null) return null;
     final sameForeground = verifiedHost?.poolKey == host.poolKey;
     final agent = agentOverride ?? (sameForeground ? selectedAgent : null);
     if (agent == null) return null;
 
+    if (isDemoMode && DemoSandbox.isDemoHostKey(host.hostKey)) {
+      final demoSession = DemoAgentSession(
+        host: host,
+        agent: agent,
+        stepDelay: _demoStepDelay,
+        initialCapabilities: currentCapabilities.models.isNotEmpty
+            ? currentCapabilities
+            : DemoSandbox.initialCapabilities(),
+      );
+      if (updateForeground &&
+          focus == _focusRevision &&
+          verifiedHost?.hostKey == host.hostKey &&
+          selectedAgent == agent) {
+        activeSession = demoSession;
+        phase = 'online';
+        currentCapabilities = demoSession.capabilities;
+        notifyListeners();
+      }
+      return demoSession;
+    }
+
     final transport = transports.resolve(host.transport);
     final adapter = adapters.resolve(agent.protocol);
     final credential = credentialForMatchingPool(host);
     if (credential == null || !credential.hasSecret) return null;
+    final defaults =
+        verifiedHost?.hostKey == host.hostKey && selectedAgent == agent
+        ? currentDefaults
+        : const BackendDefaults();
     final effectiveDefaults = BackendDefaults(
-      modelId: conversationOverrides?.modelId ?? currentDefaults.modelId,
-      effortId: conversationOverrides?.effortId ?? currentDefaults.effortId,
-      modeId: conversationOverrides?.modeId ?? currentDefaults.modeId,
+      modelId: conversationOverrides?.modelId ?? defaults.modelId,
+      effortId: conversationOverrides?.effortId ?? defaults.effortId,
+      modeId: conversationOverrides?.modeId ?? defaults.modeId,
     );
 
     try {
-      final session = await adapter.open(
-        transport: transport,
-        host: host,
-        credential: credential,
-        agent: agent,
-        resumeSessionId: resumeSessionId,
-        defaults: effectiveDefaults,
-        strictDenyPermissions: permissionPolicy.isStrictDeny,
+      final session = await _openSession(
+        adapter,
+        _sessionTransport(host, agent) ?? transport,
+        host,
+        credential,
+        agent,
+        resumeSessionId,
+        effectiveDefaults,
       );
-      if (updateForeground && verifiedHost?.hostKey == host.hostKey) {
+      if (updateForeground &&
+          focus == _focusRevision &&
+          verifiedHost?.hostKey == host.hostKey &&
+          selectedAgent == agent) {
         activeSession = session;
         latency = transport.latestLatency(host) ?? latency;
         phase = 'online';
@@ -1296,6 +1691,22 @@ class ConnectionController extends ChangeNotifier {
     final host = verifiedHost;
     final agent = selectedAgent;
     if (host == null || agent == null || busy) return false;
+
+    if (isDemoMode && DemoSandbox.isDemoHostKey(host.hostKey)) {
+      final demoSession = DemoAgentSession(
+        host: host,
+        agent: agent,
+        stepDelay: _demoStepDelay,
+        initialCapabilities: currentCapabilities.models.isNotEmpty
+            ? currentCapabilities
+            : DemoSandbox.initialCapabilities(),
+      );
+      activeSession = demoSession;
+      phase = 'online';
+      currentCapabilities = demoSession.capabilities;
+      notifyListeners();
+      return true;
+    }
     final credential = credentialForMatchingPool(host);
     if (credential == null || !credential.hasSecret) return false;
 
@@ -1314,14 +1725,14 @@ class ConnectionController extends ChangeNotifier {
     );
 
     try {
-      final session = await adapter.open(
-        transport: transport,
-        host: host,
-        credential: credential,
-        agent: agent,
-        resumeSessionId: resumeSessionId,
-        defaults: effectiveDefaults,
-        strictDenyPermissions: permissionPolicy.isStrictDeny,
+      final session = await _openSession(
+        adapter,
+        _sessionTransport(host, agent) ?? transport,
+        host,
+        credential,
+        agent,
+        resumeSessionId,
+        effectiveDefaults,
       );
       if (rev != _revision) {
         await session.close();
@@ -1350,6 +1761,8 @@ class ConnectionController extends ChangeNotifier {
   }
 
   void onCapabilitiesUpdated(AgentCapabilities next) {
+    ++_cacheRevision;
+    showingCachedCapabilities = false;
     currentCapabilities = next;
     notifyListeners();
     final host = verifiedHost;
@@ -1358,7 +1771,7 @@ class ConnectionController extends ChangeNotifier {
       unawaited(
         capabilitiesCache.save(
           host.hostKey,
-          bid,
+          _cacheKey(host, selectedAgent!),
           CachedBackendProfile(capabilities: next, defaults: currentDefaults),
         ),
       );
@@ -1369,6 +1782,7 @@ class ConnectionController extends ChangeNotifier {
     final session = activeSession;
     if (session != null && !session.isClosed) {
       final updated = await session.setModel(modelId);
+      if (activeSession != session || session.isClosed) return;
       onCapabilitiesUpdated(updated);
     } else {
       ModelOption? target;
@@ -1417,6 +1831,7 @@ class ConnectionController extends ChangeNotifier {
     final session = activeSession;
     if (session != null && !session.isClosed) {
       final updated = await session.setEffort(effortId);
+      if (activeSession != session || session.isClosed) return;
       onCapabilitiesUpdated(updated);
     } else {
       currentCapabilities = currentCapabilities.copyWith(
@@ -1434,6 +1849,7 @@ class ConnectionController extends ChangeNotifier {
     final session = activeSession;
     if (session != null && !session.isClosed) {
       final updated = await session.setMode(modeId);
+      if (activeSession != session || session.isClosed) return;
       onCapabilitiesUpdated(updated);
     } else {
       currentCapabilities = currentCapabilities.copyWith(currentModeId: modeId);
@@ -1457,7 +1873,11 @@ class ConnectionController extends ChangeNotifier {
     final host = verifiedHost;
     final bid = currentBackendId;
     if (host != null && bid != null) {
-      await capabilitiesCache.saveDefaults(host.hostKey, bid, currentDefaults);
+      await capabilitiesCache.saveDefaults(
+        host.hostKey,
+        _cacheKey(host, selectedAgent!),
+        currentDefaults,
+      );
     }
   }
 
@@ -1496,7 +1916,8 @@ class ConnectionController extends ChangeNotifier {
     final agent = selectedAgent;
     if (host == null || agent == null) return const [];
     final now = DateTime.now();
-    if (_cachedFilesCwd == agent.cwd &&
+    final scope = jsonEncode([host.hostKey, _cacheKey(host, agent)]);
+    if (_cachedFilesScope == scope &&
         _cachedFilesAt != null &&
         now.difference(_cachedFilesAt!) < const Duration(seconds: 15)) {
       return _cachedFiles;
@@ -1510,7 +1931,7 @@ class ConnectionController extends ChangeNotifier {
     );
     _cachedFiles = files;
     _cachedFilesAt = DateTime.now();
-    _cachedFilesCwd = agent.cwd;
+    _cachedFilesScope = scope;
     return files;
   }
 
@@ -1533,6 +1954,10 @@ class ConnectionController extends ChangeNotifier {
         _pausedHostKey ??
         verifiedHost?.hostKey ??
         lastHostKey;
+    final otherHosts = _resumeHostKeys
+        .where((key) => key != targetKey)
+        .toList();
+    _resumeHostKeys.clear();
     final shouldResumeAgent = _wasAgentOnlineBeforePause;
     _pausedHostKey = null;
     _wasAgentOnlineBeforePause = false;
@@ -1542,14 +1967,20 @@ class ConnectionController extends ChangeNotifier {
 
     final transport = transports.resolve(host.transport);
     await transport.probeAllNow();
+    if (_disposed) return;
+    for (final key in otherHosts) {
+      if (autoReconnectLastHost && !isHostConnected(key)) {
+        unawaited(autoReconnectHost(key, resumeAgent: false));
+      }
+    }
     final updated = transport.latestLatency(host);
     if (updated != null && !isAutoReconnecting) {
       latency = updated;
       _setHostRuntimeState(host, HostLinkState.connected, latencySnap: updated);
       notifyListeners();
       // Transport is still healthy, but if agent closed during pause, resume it.
-      if (shouldResumeAgent &&
-          !isAgentOnline &&
+      if ((shouldResumeAgent || isAgentOnline) &&
+          (isAgentOnline || autoReconnectLastHost) &&
           onReconnectResumeAgent != null) {
         unawaited(onReconnectResumeAgent!(host.hostKey));
       }
@@ -1606,30 +2037,64 @@ class ConnectionController extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      await prefs.saveHosts(savedHosts.values);
+      await prefs.saveHosts(_persistableHosts);
     } catch (_) {
       storageIssue = true;
       notifyListeners();
     }
   }
 
+  Future<void> disconnectHost(HostProfile host) async {
+    clearTemporary(host);
+    cancelAutoReconnect(hostKey: host.hostKey);
+    _hostRequests[host.hostKey] = (_hostRequests[host.hostKey] ?? 0) + 1;
+    _connectingHosts.remove(host.hostKey);
+    _setHostRuntimeState(host, HostLinkState.offline);
+    if (_focusRequestHostKey == host.hostKey) {
+      _focusRequestHostKey = null;
+      ++_focusRevision;
+      busy = false;
+      phase = activeSession != null
+          ? 'online'
+          : (verifiedHost == null ? 'offline' : 'ssh');
+    }
+    if (verifiedHost?.hostKey == host.hostKey) {
+      activeSession = null;
+      phase = 'offline';
+      busy = false;
+    }
+    await transports.resolve(host.transport).disconnect(host.hostKey);
+    notifyListeners();
+  }
+
   Future<void> forgetHost(HostProfile target) async {
+    CatalogReads.shared.invalidate(target.poolKey);
+    clearTemporary(target);
     final id = target.hostKey;
+    unawaited(capabilitiesCache.forgetHost(id));
+    if (_focusRequestHostKey == id) {
+      busy = false;
+      ++_focusRevision;
+      _focusRequestHostKey = null;
+    }
+    cancelAutoReconnect(hostKey: id);
+    _hostRequests[id] = (_hostRequests[id] ?? 0) + 1;
+    _connectingHosts.remove(id);
     savedHosts.remove(id);
     _hostRuntimes.remove(id);
     _hostCredentials.remove(id);
     _storedCredentialKeys.remove(id);
-    await secureCredentials.delete(id);
     if (verifiedHost?.hostKey == id) {
-      invalidateSession(clearHost: true, disconnectPool: true);
       _activeCredential = const AuthCredential.none();
+      invalidateSession(clearHost: true, disconnectPool: true);
     } else {
       final transport = transports.resolve(target.transport);
       unawaited(transport.disconnect(id));
       notifyListeners();
     }
+    await secureCredentials.delete(id);
     try {
-      await prefs.saveHosts(savedHosts.values);
+      await prefs.saveHosts(_persistableHosts);
     } catch (_) {
       storageIssue = true;
       notifyListeners();
@@ -1674,23 +2139,11 @@ class ConnectionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Pausing the UI never closes a transport or cancels a remote turn.
   void handleAppPaused() {
-    ++_revision;
-    cancelAutoReconnect();
+    _resumeHostKeys.addAll(connectedHosts.map((h) => h.hostKey));
     _pausedHostKey = verifiedHost?.hostKey ?? lastHostKey;
-    _wasAgentOnlineBeforePause = isAgentOnline;
-    final old = activeSession;
-    activeSession = null;
-    if (old != null) unawaited(old.close());
-    for (final rt in _hostRuntimes.values) {
-      rt.state = HostLinkState.offline;
-      rt.latency = null;
-    }
-    unawaited(transports.disconnectAll());
-    busy = false;
-    latency = null;
-    phase = verifiedHost == null ? 'offline' : 'ssh';
-    notifyListeners();
+    _wasAgentOnlineBeforePause = _wasAgentOnlineBeforePause || isAgentOnline;
   }
 
   void _handleTransportDrop(String hostKey) {
@@ -1737,6 +2190,9 @@ class ConnectionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final v in _temporary.values) {
+      v.revoke();
+    }
     _disposed = true;
     unawaited(_lostSub?.cancel());
     final old = activeSession;

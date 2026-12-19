@@ -45,10 +45,15 @@ class _TurnProcessSectionState extends State<TurnProcessSection> {
     final keepOpenForTiming =
         widget.isLatestMessage &&
         widget.collapseTiming == StepCollapseTiming.onNextMessage;
-    if (widget.streaming || widget.failed || keepOpenForTiming) {
+    if (widget.failed ||
+        widget.toolCalls.any((e) => e.status == ToolCallStatus.failed) ||
+        !widget.streaming && keepOpenForTiming) {
       return _buildExpandedBody(context);
     }
 
+    final active = widget.toolCalls
+        .where((t) => t.status == ToolCallStatus.running)
+        .lastOrNull;
     final stepCount = (hasThinking ? 1 : 0) + widget.toolCalls.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,11 +73,17 @@ class _TurnProcessSectionState extends State<TurnProcessSection> {
                   color: colors.onSurfaceVariant,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  l10n.turnProcessSummary(stepCount),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                Flexible(
+                  child: Text(
+                    active == null
+                        ? l10n.turnProcessSummary(stepCount)
+                        : '${active.summary} · ${widget.toolCalls.where((t) => t.status == ToolCallStatus.completed).length}/${widget.toolCalls.length}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 Icon(
@@ -101,8 +112,10 @@ class _TurnProcessSectionState extends State<TurnProcessSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!compact && widget.thinking.trim().isNotEmpty)
-          ThinkingPill(thinking: widget.thinking, streaming: widget.streaming),
-        if (widget.toolCalls.length >= (compact ? 1 : 3))
+          ThinkingPill(streaming: widget.streaming),
+        if (!widget.failed &&
+            !widget.toolCalls.any((e) => e.status == ToolCallStatus.failed) &&
+            widget.toolCalls.length >= (compact ? 1 : 3))
           ToolGroupRow(toolCalls: widget.toolCalls)
         else
           for (final call in widget.toolCalls) ToolRow(call: call),
@@ -168,9 +181,8 @@ class _ToolGroupRowState extends State<ToolGroupRow> {
                   Expanded(
                     child: Text(
                       l10n.toolGroupSummary(widget.toolCalls.length),
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                   Icon(
@@ -243,9 +255,8 @@ class _ToolRowState extends State<ToolRow> {
                   const SizedBox(width: 8),
                   Text(
                     call.verb,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 6),
                   Expanded(

@@ -153,10 +153,10 @@ void main() {
 
     test('posixShellQuote safely escapes single quotes and metacharacters', () {
       expect(posixShellQuote("/tmp/a'b; rm -rf /"), "'/tmp/a'\\''b; rm -rf /'");
-      expect(RemoteFsService.parentDirectoryOf('/home/demo/proj'), '/home/demo');
+      expect(RemoteFsService.parentDirectoryOf('/Users/demo/proj'), '/Users/demo');
       expect(RemoteFsService.parentDirectoryOf('/Users'), '/');
       expect(
-        RemoteFsService.relativePath('/home/demo/proj', '/home/demo/proj/lib/a.dart'),
+        RemoteFsService.relativePath('/Users/demo/proj', '/Users/demo/proj/lib/a.dart'),
         'lib/a.dart',
       );
     });
@@ -243,7 +243,7 @@ void main() {
       final conn = ConnectionController(
         transports: TransportRegistry(transports: {TransportKind.ssh: mockTransport}),
       );
-      conn.verifiedHost = const HostProfile('10.0.0.9', 22, 'ai', 'SHA256:xyz');
+      conn.verifiedHost = const HostProfile('10.0.0.9', 22, 'demo', 'SHA256:xyz');
       conn.setPasswordInMemory('secret');
 
       final term = WorkspaceTerminalController(connection: conn);
@@ -253,10 +253,22 @@ void main() {
       expect(mockTransport.openedPtys.length, 1);
       expect(mockTransport.openedPtys.first.written.first, contains('/srv/app'));
 
+      final channel = mockTransport.openedPtys.first;
+      for(final byte in utf8.encode('中文')) {
+        channel._stdout.add(Uint8List.fromList([byte]));
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(tab.terminal.buffer.getText(),contains('中文'));
+      expect(tab.id.length, 24);
       tab.resize(120, 40);
       expect(mockTransport.openedPtys.first.lastCols, 120);
       expect(mockTransport.openedPtys.first.lastRows, 40);
 
+      final restored = WorkspaceTerminalController(connection: conn);
+      final resumed = await restored.ensureTab(scopeKey: 'chat-1', cwd: '/');
+      expect(resumed!.id, tab.id);
+      expect(resumed.cwd, '/srv/app');
+      restored.dispose();
       await term.closeTab('chat-1', tab.id);
       expect(mockTransport.openedPtys.first.closed, isTrue);
       expect(term.tabsForScope('chat-1'), isEmpty);
@@ -266,8 +278,8 @@ void main() {
     });
   });
 
-  group('Wave C: Session Management, Branching & Archive v4', () {
-    test('ArchiveStore reads v3 and writes v4 with pins, folders, and versions', () async {
+  group('Wave C: Session Management, Branching & Archive v5', () {
+    test('ArchiveStore reads v3 and writes v5 with pins, folders, and versions', () async {
       final tempDir = await Directory.systemTemp.createTemp('acf_v4_');
       try {
         final store = ArchiveStore(File('${tempDir.path}/history.json'));
@@ -292,7 +304,7 @@ void main() {
         });
 
         final raw = await store.read();
-        expect(raw?['version'], 4);
+        expect(raw?['version'], 5);
         final restored = ConversationRecord.fromJson(
           'c1',
           (raw!['chats'] as Map<String, dynamic>)['c1'] as Map<String, dynamic>,
@@ -310,7 +322,7 @@ void main() {
     test('ChatController supports pin, archive undo, search body, folders, and fork', () async {
       final conn = ConnectionController();
       final chat = ChatController(connection: conn);
-      const host = HostProfile('10.0.0.2', 22, 'ai', 'SHA256:aaa');
+      const host = HostProfile('10.0.0.2', 22, 'demo', 'SHA256:aaa');
       const agent = AgentProfile('Codex', '/usr/bin/codex', '/proj');
 
       chat.newConversation(host, agent);

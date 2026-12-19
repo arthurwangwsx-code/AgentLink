@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -222,7 +223,10 @@ class InterfaceSettingsPage extends StatelessWidget {
                     title: l10n.stepCollapseTimingTitle,
                     selected: prefs.stepCollapseTiming,
                     segments: [
-                      (StepCollapseTiming.afterTurn, l10n.stepCollapseAfterTurn),
+                      (
+                        StepCollapseTiming.afterTurn,
+                        l10n.stepCollapseAfterTurn,
+                      ),
                       (
                         StepCollapseTiming.onNextMessage,
                         l10n.stepCollapseOnNextMsg,
@@ -268,6 +272,11 @@ class InterfaceSettingsPage extends StatelessWidget {
               _GlassSection(
                 title: l10n.chatSendingSectionTitle,
                 children: [
+                  SwitchListTile(
+                    title: Text(l10n.dismissKeyboardOnSend),
+                    value: prefs.dismissKeyboardOnSend,
+                    onChanged: prefs.setDismissKeyboardOnSend,
+                  ),
                   _InlineSegmentTile<BusySendMode>(
                     title: l10n.busySendModeTitle,
                     subtitle: l10n.busySendModeDesc,
@@ -320,15 +329,16 @@ class InterfaceSettingsPage extends StatelessWidget {
     );
   }
 
-  String _stepModeLabel(AppLocalizations l10n, StepDisplayMode m) => switch (m) {
-    StepDisplayMode.compact => l10n.stepModeCompact,
-    StepDisplayMode.summary => l10n.stepModeSummary,
-    StepDisplayMode.detailed => l10n.stepModeDetailed,
-  };
+  String _stepModeLabel(AppLocalizations l10n, StepDisplayMode m) =>
+      switch (m) {
+        StepDisplayMode.compact => l10n.stepModeCompact,
+        StepDisplayMode.summary => l10n.stepModeSummary,
+        StepDisplayMode.detailed => l10n.stepModeDetailed,
+      };
 
   Future<void> _pickStepDisplayMode(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
-    await showModalBottomSheet<void>(
+    await adaptiveSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -355,7 +365,7 @@ class InterfaceSettingsPage extends StatelessWidget {
 
   Future<void> _pickConcurrentUploads(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
-    await showModalBottomSheet<void>(
+    await adaptiveSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -382,7 +392,7 @@ class InterfaceSettingsPage extends StatelessWidget {
 
   Future<void> _openQuickItemsSheet(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
-    await showModalBottomSheet<void>(
+    await adaptiveSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => ListenableBuilder(
@@ -397,9 +407,8 @@ class InterfaceSettingsPage extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     l10n.quickPanelVisibleItemsTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -430,6 +439,7 @@ String quickPanelItemLabel(AppLocalizations l10n, QuickPanelItem item) =>
       QuickPanelItem.inventory => l10n.quickItemInventory,
       QuickPanelItem.remoteSessions => l10n.quickItemRemoteSessions,
       QuickPanelItem.settings => l10n.quickItemSettings,
+      QuickPanelItem.quotaDashboard => l10n.quotaDashboardTitle,
     };
 
 IconData quickPanelItemIcon(QuickPanelItem item) => switch (item) {
@@ -440,6 +450,7 @@ IconData quickPanelItemIcon(QuickPanelItem item) => switch (item) {
   QuickPanelItem.inventory => Icons.extension_outlined,
   QuickPanelItem.remoteSessions => Icons.devices_other_rounded,
   QuickPanelItem.settings => Icons.tune_rounded,
+  QuickPanelItem.quotaDashboard => Icons.data_usage_rounded,
 };
 
 class _GlassSection extends StatelessWidget {
@@ -472,7 +483,9 @@ class _GlassSection extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: BorderSide(
-              color: colors.outlineVariant.withValues(alpha: dark ? 0.24 : 0.45),
+              color: colors.outlineVariant.withValues(
+                alpha: dark ? 0.24 : 0.45,
+              ),
               width: 0.7,
             ),
           ),
@@ -602,9 +615,8 @@ class _InlineSegmentTile<T> extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
                   ),
               ],
             ),
@@ -717,7 +729,10 @@ class _TableTintPainter extends CustomPainter {
     canvas.clipRRect(rrect);
     final fill = Paint();
     if (header != null) {
-      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, rowH), fill..color = header!);
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, size.width, rowH),
+        fill..color = header!,
+      );
     }
     if (stripe != null) {
       canvas.drawRect(

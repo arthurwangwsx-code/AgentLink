@@ -159,9 +159,9 @@ BackendAdapterRegistry _adapters(List<_FakeAdapter> list) =>
 
 void main() {
   const host = HostProfile(
-    '192.0.2.214',
+    '100.64.0.28',
     22,
-    'ai',
+    'demo',
     'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     TransportKind.ssh,
     'Mac Mini',
@@ -464,7 +464,7 @@ void main() {
         final quickBtn = find.byKey(Key('quickConnectHost_${host.hostKey}'));
         expect(quickBtn, findsOneWidget);
 
-        expect(find.text('192.0.2.214'), findsOneWidget);
+        expect(find.text('100.64.0.28'), findsOneWidget);
         final listScroll = find.byType(Scrollable).first;
         final rememberTile = find.byKey(const Key('rememberCredentialsSwitch'));
         await tester.scrollUntilVisible(

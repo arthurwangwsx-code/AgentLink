@@ -1,3 +1,5 @@
+import 'quota_models.dart';
+import 'persistent_session.dart';
 import '../core/errors.dart';
 import 'agent_capabilities.dart';
 
@@ -58,8 +60,7 @@ class ToolCallState {
     'status': status.name,
     if (argsJson != null && argsJson!.isNotEmpty)
       'args': argsJson!.length > 4000 ? argsJson!.substring(0, 4000) : argsJson,
-    if (output != null && output!.isNotEmpty)
-      'output': output!.length > 16000 ? output!.substring(0, 16000) : output,
+    if (output != null && output!.isNotEmpty) 'output': output,
     if (exitCode != null) 'exitCode': exitCode,
     if (durationMs != null) 'durationMs': durationMs,
     if (addedLines != null) 'added': addedLines,
@@ -87,21 +88,36 @@ class TokenUsageSnapshot {
   final int inputTokens;
   final int outputTokens;
   final int cachedTokens;
+  final int? cacheWrite;
+  final bool cacheReported, estimated;
+  final Map<String, int> breakdown;
+  bool get hasCache => cacheReported || cachedTokens > 0;
+  String get hitRate =>
+      hasCache && inputTokens > 0 && cachedTokens <= inputTokens
+      ? '${(cachedTokens * 100 / inputTokens).toStringAsFixed(1)}%'
+      : '—';
+
   final int? contextUsed;
   final int? contextWindow;
+  final double? costUsd;
 
   const TokenUsageSnapshot({
     this.inputTokens = 0,
     this.outputTokens = 0,
     this.cachedTokens = 0,
+    this.cacheWrite,
+    this.cacheReported = false,
+    this.estimated = false,
+    this.breakdown = const {},
     this.contextUsed,
     this.contextWindow,
+    this.costUsd,
   });
 
   int get totalTokens => inputTokens + outputTokens;
 
   double? get contextFraction {
-    final used = contextUsed ?? (inputTokens > 0 ? inputTokens : null);
+    final used = contextUsed;
     final window = contextWindow;
     if (used == null || window == null || window <= 0) return null;
     return (used / window).clamp(0.0, 1.0);
@@ -119,8 +135,12 @@ class TokenUsageSnapshot {
 
   Map<String, dynamic> toJson() => {
     'in': inputTokens,
+    if (costUsd != null) 'usd': costUsd,
     'out': outputTokens,
-    if (cachedTokens > 0) 'cached': cachedTokens,
+    if (hasCache) 'cached': cachedTokens,
+    if (cacheWrite != null) 'cacheWrite': cacheWrite,
+    if (estimated) 'estimated': true,
+    if (breakdown.isNotEmpty) 'breakdown': breakdown,
     if (contextUsed != null) 'ctxUsed': contextUsed,
     if (contextWindow != null) 'ctxWindow': contextWindow,
   };
@@ -129,9 +149,14 @@ class TokenUsageSnapshot {
       TokenUsageSnapshot(
         inputTokens: (json['in'] as num?)?.toInt() ?? 0,
         outputTokens: (json['out'] as num?)?.toInt() ?? 0,
+        cacheReported: json['cached'] != null,
+        cacheWrite: json['cacheWrite'] as int?,
+        estimated: json['estimated'] == true,
+        breakdown: Map<String, int>.from(json['breakdown'] ?? {}),
         cachedTokens: (json['cached'] as num?)?.toInt() ?? 0,
         contextUsed: (json['ctxUsed'] as num?)?.toInt(),
         contextWindow: (json['ctxWindow'] as num?)?.toInt(),
+        costUsd: (json['usd'] as num?)?.toDouble(),
       );
 }
 
@@ -171,6 +196,7 @@ class PendingPermission {
   final String? reason;
   final String? allowOptionId;
   final String? denyOptionId;
+  final bool requiresHumanDecision;
 
   const PendingPermission({
     required this.requestId,
@@ -179,6 +205,7 @@ class PendingPermission {
     this.reason,
     this.allowOptionId,
     this.denyOptionId,
+    this.requiresHumanDecision = false,
   });
 }
 
@@ -239,9 +266,7 @@ class FileDiffSummary {
     'path': path,
     'added': addedLines,
     'removed': removedLines,
-    'diff': unifiedDiff.length > 16000
-        ? unifiedDiff.substring(0, 16000)
-        : unifiedDiff,
+    'diff': unifiedDiff,
     if (isNew) 'isNew': true,
   };
 
@@ -304,9 +329,15 @@ class SessionBoundEvent extends AgentStreamEvent {
   const SessionBoundEvent(this.remoteSessionId);
 }
 
+class AgentQuotaEvent extends AgentStreamEvent {
+  final AgentQuotaSnapshot? snapshot;
+  const AgentQuotaEvent(this.snapshot);
+}
+
 class UsageUpdateEvent extends AgentStreamEvent {
   final TokenUsageSnapshot usage;
-  const UsageUpdateEvent(this.usage);
+  final bool turnTotals;
+  const UsageUpdateEvent(this.usage, {this.turnTotals = false});
 }
 
 class CompletedEvent extends AgentStreamEvent {
@@ -319,4 +350,19 @@ class FailedEvent extends AgentStreamEvent {
   final LinkIssue issue;
   final String? detail;
   const FailedEvent(this.issue, {this.detail});
+}
+
+class RemoteSnapshotEvent extends AgentStreamEvent {
+  final RemoteSessionSnapshot snapshot;
+  const RemoteSnapshotEvent(this.snapshot);
+}
+
+class RemoteTurnAcceptedEvent extends AgentStreamEvent {
+  final String turnId;
+  const RemoteTurnAcceptedEvent(this.turnId);
+}
+
+class InteractionResolvedEvent extends AgentStreamEvent {
+  final String requestId;
+  const InteractionResolvedEvent(this.requestId);
 }

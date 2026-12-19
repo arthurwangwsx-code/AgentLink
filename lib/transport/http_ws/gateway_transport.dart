@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 enum GatewayProtocol {
+  responses('responses'),
   openAiChat('openai_chat'),
   anthropicMessages('anthropic_messages'),
   openClawWs('openclaw_ws');
@@ -15,7 +16,7 @@ enum GatewayProtocol {
     for (final v in values) {
       if (v.wireName == raw) return v;
     }
-    return GatewayProtocol.openAiChat;
+    throw const FormatException('Unknown protocol');
   }
 }
 
@@ -26,8 +27,11 @@ class ModelChannelProfile {
   final String baseUrl;
   final List<String> modelIds;
   final int contextWindow;
+  final bool explicitCache;
   final bool supportsVision;
   final bool supportsReasoning;
+  final bool bearer;
+  final int revision;
 
   const ModelChannelProfile({
     required this.id,
@@ -36,21 +40,49 @@ class ModelChannelProfile {
     required this.baseUrl,
     this.modelIds = const [],
     this.contextWindow = 128000,
+    this.explicitCache = false,
     this.supportsVision = true,
     this.supportsReasoning = false,
+    this.bearer = false,
+    this.revision = 0,
   });
 
-  String get normalizedBaseUrl => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-
-  static bool isValidBaseUrl(String raw) {
-    final uri = Uri.tryParse(raw.trim());
-    return uri != null &&
-        uri.scheme == 'https' &&
-        uri.host.isNotEmpty &&
-        uri.userInfo.isEmpty &&
-        !uri.hasQuery &&
-        !uri.hasFragment;
+  Uri endpoint(String path, String key) {
+    final uri = Uri.parse('$normalizedBaseUrl/$path');
+    final h = uri.host;
+    final local =
+        RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)')
+                .hasMatch(h) &&
+            RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(h) ||
+        h == 'localhost' ||
+        h == '::1' ||
+        h.endsWith('.local');
+    if (protocol == GatewayProtocol.openClawWs ||
+        h.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        !(uri.scheme == 'https' ||
+            uri.scheme == 'http' && local && key.isEmpty)) {
+      throw const FormatException(
+        'Use HTTPS or a private LAN URL without credentials',
+      );
+    }
+    return uri;
   }
+
+  Map<String, String> headers(String key) => {
+    if (protocol == GatewayProtocol.anthropicMessages) ...{
+      'anthropic-version': '2023-06-01',
+      if (key.isNotEmpty && bearer)
+        'Authorization': 'Bearer $key'
+      else if (key.isNotEmpty)
+        'x-api-key': key,
+    } else if (key.isNotEmpty)
+      'Authorization': 'Bearer $key',
+  };
+
+  String get normalizedBaseUrl => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -59,8 +91,11 @@ class ModelChannelProfile {
     'baseUrl': baseUrl,
     'models': modelIds,
     'contextWindow': contextWindow,
+    if (explicitCache) 'explicitCache': true,
     'vision': supportsVision,
     'reasoning': supportsReasoning,
+    if (bearer) 'bearer': true,
+    if (revision != 0) 'revision': revision,
   };
 
   factory ModelChannelProfile.fromJson(Map<String, dynamic> json) =>
@@ -73,8 +108,11 @@ class ModelChannelProfile {
             .map((e) => e.toString())
             .toList(),
         contextWindow: (json['contextWindow'] as num?)?.toInt() ?? 128000,
+        explicitCache: json['explicitCache'] == true,
         supportsVision: json['vision'] != false,
         supportsReasoning: json['reasoning'] == true,
+        bearer: json['bearer'] == true,
+        revision: json['revision'] as int? ?? 0,
       );
 }
 
@@ -85,30 +123,15 @@ class DirectGatewayClient {
 
   DirectGatewayClient({http.Client? client}) : _http = client ?? http.Client();
 
-  Uri _endpoint(ModelChannelProfile channel, String path) {
-    if (!ModelChannelProfile.isValidBaseUrl(channel.baseUrl)) {
-      throw const FormatException('Expected an HTTPS API base URL');
-    }
-    return Uri.parse('${channel.normalizedBaseUrl}/$path');
-  }
-
   Future<List<String>> fetchModels({
     required ModelChannelProfile channel,
     required String apiKey,
   }) async {
-    final request = http.Request('GET', _endpoint(channel, 'models'))
-      ..followRedirects = false;
-    final headers = <String, String>{
-      'Accept': 'application/json',
-      if (channel.protocol == GatewayProtocol.anthropicMessages) ...{
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      } else
-        'Authorization': 'Bearer $apiKey',
-    };
-    request.headers.addAll(headers);
+    final req = http.Request('GET', channel.endpoint('models', apiKey))
+      ..followRedirects = false
+      ..headers.addAll(channel.headers(apiKey));
     final resp = await _http
-        .send(request)
+        .send(req)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 15));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -182,7 +205,10 @@ class DirectGatewayClient {
     final req =
         http.Request(
             'POST',
-            _endpoint(channel, isAnthropic ? 'messages' : 'chat/completions'),
+            channel.endpoint(
+              isAnthropic ? 'messages' : 'chat/completions',
+              apiKey,
+            ),
           )
           ..followRedirects = false
           ..headers['Content-Type'] = 'application/json'
@@ -207,7 +233,6 @@ class DirectGatewayClient {
 
     final response = await _http.send(req);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.stream.listen((_) {}).cancel();
       throw HttpException('HTTP ${response.statusCode}');
     }
     await for (final line

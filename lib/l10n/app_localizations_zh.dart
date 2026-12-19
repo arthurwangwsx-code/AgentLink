@@ -695,6 +695,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEntryPermissionPolicy => '工具权限策略';
 
   @override
+  String get permissionPolicyAuto => '默认免审批';
+
+  @override
+  String get permissionPolicyAutoDesc =>
+      '所有对话自动批准普通工具请求，包括文件修改和命令执行。只读限制、自定义规则、危险操作保护和必须由你确认的请求仍有效。';
+
+  @override
   String get permissionPolicyAsk => '每次询问（推荐）';
 
   @override
@@ -1364,13 +1371,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupImportFailed => '解密或校验失败，请确认口令和备份文件。';
 
   @override
-  String get modelChannelsTitle => '模型渠道与直连网关';
+  String get modelChannelsTitle => '模型渠道';
 
   @override
   String get addModelChannelAction => '添加渠道';
 
   @override
-  String get noModelChannelsYet => '暂未配置免 SSH 直连的 HTTP/WS 模型渠道。';
+  String get noModelChannelsYet => '添加云端或局域网模型，供所有助手使用。';
 
   @override
   String get channelNameLabel => '渠道名称';
@@ -1802,8 +1809,801 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostSettingsAction => '主机配置';
 
   @override
-  String get channelHttpsRequired => '请输入不含凭据、查询或片段的 HTTPS API 地址。';
+  String get onboardingSkipAction => '跳过';
 
   @override
-  String get channelSecureStorageError => '无法安全保存 API 密钥，未添加此渠道。';
+  String get onboardingNextAction => '下一步';
+
+  @override
+  String get onboardingStep1Title => '把你电脑上的 AI Agent 装进口袋';
+
+  @override
+  String get onboardingStep1Body =>
+      '通过私有 SSH 或 Tailscale 加密直连你 Mac / Linux 电脑上的 Codex、Claude Code、OpenClaw、Hermes 与 AGY。无云端中转，凭据仅保存在系统钥匙串。';
+
+  @override
+  String get onboardingStep2Title => '多主机管理、并发对话与顺滑手势';
+
+  @override
+  String get onboardingStep2Body =>
+      '同时管理多台电脑，支持多对话并发运行不阻塞；从左边缘右滑切换多主机会话，从右边缘左滑直达 Git、文件与终端。';
+
+  @override
+  String get onboardingStep3Title => '选择你的起步方式';
+
+  @override
+  String get onboardingStep3Body =>
+      '你可以立即连接自己的主机、查看 2 分钟电脑端配置指引，或零配置直接进入离线演示模式体验全部功能。';
+
+  @override
+  String get onboardingConnectHostAction => '立即连接我的第一台主机';
+
+  @override
+  String get onboardingTryDemoAction => '免配置体验演示模式（离线）';
+
+  @override
+  String get onboardingOpenGuideAction => '查看电脑端 SSH 配置指南';
+
+  @override
+  String get onboardingLegalNotice =>
+      '继续使用即表示你已知悉隐私安全说明与用户协议。所有对话记录与 SSH 凭据仅保存在本机。';
+
+  @override
+  String get demoModeBannerTitle => '交互演示模式（离线沙盒）';
+
+  @override
+  String get demoModeBannerSubtitle => '内置模拟多主机与流式工作区，无需 SSH 服务器即可体验。';
+
+  @override
+  String get exitDemoAction => '退出演示';
+
+  @override
+  String get exitDemoAndConnectAction => '连接我的主机';
+
+  @override
+  String get settingsEntryOnboardingHelp => '新手引导与上手指南';
+
+  @override
+  String get settingsOnboardingHelpSubtitle => '欢迎引导、电脑端 SSH 配置命令、连不上排障与演示模式';
+
+  @override
+  String get replayOnboardingTitle => '重新查看欢迎引导';
+
+  @override
+  String get replayOnboardingSubtitle => '快速回顾 AgentLink 核心能力、多主机与手势用法';
+
+  @override
+  String get quickStartGuideTitle => '电脑端配置指南与排障助手';
+
+  @override
+  String get quickStartGuideSubtitle =>
+      'Mac / Linux 开启 SSH、Tailscale 私网、Agent CLI 与排障命令';
+
+  @override
+  String get demoModeToggleTitle => '交互演示模式';
+
+  @override
+  String get demoModeToggleSubtitleOn => '当前正在离线沙盒体验中，点击可退出';
+
+  @override
+  String get demoModeToggleSubtitleOff => '无需 SSH 服务器，立即体验多主机对话、切换模型与代码 Diff';
+
+  @override
+  String get guideTabSsh => 'SSH 与网络';
+
+  @override
+  String get guideTabAgents => 'Agent 安装';
+
+  @override
+  String get guideTabTips => '手势与多主机';
+
+  @override
+  String get guideTabDoctor => '连接排障';
+
+  @override
+  String get guideMacSshTitle => '1. 在 Mac 上开启 SSH 远程登录';
+
+  @override
+  String get guideMacSshBody => '打开「系统设置 → 通用 → 共享 → 远程登录」，打开开关并允许你的用户账号登录。';
+
+  @override
+  String get guideLinuxSshTitle => '2. 在 Ubuntu / Linux 上开启 SSH';
+
+  @override
+  String get guideLinuxSshBody => '安装并启动 OpenSSH 服务，以便在局域网或 Tailscale 私网中连接：';
+
+  @override
+  String get guideTailscaleTitle => '3. 使用 Tailscale 随时随地加密直连';
+
+  @override
+  String get guideTailscaleBody =>
+      '在手机和电脑同时登录 Tailscale，在电脑终端运行以下命令获取 100.x 私网地址并填入主机地址：';
+
+  @override
+  String get guideKeyAuthTitle => '4. 推荐：一键生成 Ed25519 私钥免密登录';
+
+  @override
+  String get guideKeyAuthBody =>
+      '在「SSH 主机与连接 → SSH 私钥」点击「生成 Ed25519 密钥」，将复制的一行安装命令粘贴到电脑终端即可实现安全免密与自动重连。';
+
+  @override
+  String get guideAgentsCheckTitle => '检查电脑上已安装的 Agent CLI';
+
+  @override
+  String get guideAgentsCheckBody =>
+      'AgentLink 会自动发现 Codex、Claude Code、OpenClaw、Hermes 与 AGY。可在电脑终端运行以下命令确认可执行路径：';
+
+  @override
+  String get guidePathTipTitle => '用 nvm / Homebrew / uv 安装了 Agent 却没发现？';
+
+  @override
+  String get guidePathTipBody =>
+      '非交互式 SSH 默认不会加载部分用户 PATH。请在「SSH 主机 → 高级环境变量」中补充额外 PATH（如 `/opt/homebrew/bin:~/.local/bin`）。';
+
+  @override
+  String get guideGesturesTitle => '高频手势与多主机效率技巧';
+
+  @override
+  String get guideGesturesBody =>
+      '• 左边缘右滑：随时拉出多主机筛选栏与会话列表。\n• 右边缘左滑：随时拉出快捷工具栏（Git、工作区文件、终端、详情）。\n• 输入框键入 `@`：快速引用远程工作区文件。\n• 复制主机 / 复制并创建 Agent：基于现有配置一键派生新主机或新 Agent。';
+
+  @override
+  String get doctorHeaderTitle => '连接排障助手';
+
+  @override
+  String get doctorHeaderSubtitle => '对照下方常见连接问题，查看原因并一键复制电脑端排查命令。';
+
+  @override
+  String get doctorCurrentIssueTag => '当前问题';
+
+  @override
+  String get doctorNetworkTitle => '网络不可达或连接超时';
+
+  @override
+  String get doctorNetworkFix =>
+      '确认手机和电脑的 Tailscale / Wi-Fi 已连通且 22 端口正在监听，可在电脑上排查：';
+
+  @override
+  String get doctorAuthTitle => '账号密码或 SSH 私钥鉴权失败';
+
+  @override
+  String get doctorAuthFix => '请核对用户名/密码，或检查电脑 `~/.ssh/authorized_keys` 目录权限：';
+
+  @override
+  String get doctorFingerprintTitle => '主机指纹未核对或发生变更';
+
+  @override
+  String get doctorFingerprintFix =>
+      '首次连接或重装系统后，请在电脑运行以下命令核对 SHA256 指纹是否与 App 显示一致：';
+
+  @override
+  String get doctorDiscoveryTitle => 'SSH 已连上，但未发现可用 Agent';
+
+  @override
+  String get doctorDiscoveryFix => '确认对应 CLI 已在 PATH 中，或前往「自定义 Agent」手动录入启动命令：';
+
+  @override
+  String get copyCommandAction => '复制命令';
+
+  @override
+  String get commandCopiedNotice => '命令已复制到剪贴板。';
+
+  @override
+  String get hostNeedHelpAction => '连不上？查看配置指南与排障';
+
+  @override
+  String get aboutTermsTitle => '用户协议';
+
+  @override
+  String get aboutTermsSubtitle => '使用范围、远程主机授权与本地数据归属说明';
+
+  @override
+  String get termsCard1Title => '纯客户端私有直连工具';
+
+  @override
+  String get termsCard1Body =>
+      'AgentLink 是运行在你本地设备上的 SSH 与 AI Agent 前端工具，直接连接你主动配置的私人主机。我们不提供云端中转服务器，也不代管任何模型账号。';
+
+  @override
+  String get termsCard2Title => '仅限已授权主机与操作确认';
+
+  @override
+  String get termsCard2Body =>
+      '请仅连接你拥有合法权限的电脑或服务器；对于 AI Agent 在远程主机上执行的命令与文件修改，请结合权限策略谨慎核对并确认。';
+
+  @override
+  String get termsCard3Title => '本地数据与备份自主管理';
+
+  @override
+  String get termsCard3Body =>
+      '所有对话历史、主机配置与加密凭据均仅保存在本机。你可随时在「设置 → 数据与存储」中导出加密备份或一键清空本地记录。';
+
+  @override
+  String get termsCard4Title => '第三方 CLI 与开源协议';
+
+  @override
+  String get termsCard4Body =>
+      '你在远程主机上使用的第三方 Agent 工具（如 Codex、Claude Code、OpenClaw、Hermes、AGY）及其底层模型服务均遵循各自的服务条款与开源许可。';
+
+  @override
+  String get changelogV034 =>
+      '新增多主机并发管理与跨主机对话路由、指数退避自动重连与冷启动原对话恢复、主机/Agent 一键复制创建、首次启动新手引导、离线交互演示模式、电脑端配置指南与排障助手，并补齐 App Store 与 Google Play 上架合规配置。';
+
+  @override
+  String get sidePanelTabOverview => '概览';
+
+  @override
+  String get sidePanelTabContext => '上下文';
+
+  @override
+  String get sidePanelTabChanges => '改动';
+
+  @override
+  String get sidePanelTabProgress => '进度';
+
+  @override
+  String get sidePanelTabTools => '工具';
+
+  @override
+  String get sidePanelRuntimeHeader => '运行环境与控制';
+
+  @override
+  String get sidePanelContextSectionHeader => '本地上下文概览';
+
+  @override
+  String get sidePanelContextActionsHeader => '上下文操作';
+
+  @override
+  String get sidePanelSessionMetadataHeader => '会话元数据';
+
+  @override
+  String get sidePanelToolsHeader => '工作区工具与扩展';
+
+  @override
+  String get sidePanelShortcutsHint => '可在「设置 → 界面」自定义底部快捷入口';
+
+  @override
+  String get sidePanelStatusRunning => '进行中';
+
+  @override
+  String get sidePanelStatusIdle => '就绪';
+
+  @override
+  String sidePanelTurnsSummary(int count, String status) {
+    return '共 $count 轮 · $status';
+  }
+
+  @override
+  String get sidePanelContextHighWarning => '上下文接近上限，建议压缩后再继续';
+
+  @override
+  String sidePanelContextEstimateHint(String tokens) {
+    return '本地估算约 $tokens tokens（等待后端上报精确用量）';
+  }
+
+  @override
+  String get sidePanelTotalTokensLabel => '总计';
+
+  @override
+  String sidePanelCacheHitLabel(int percent) {
+    return '缓存命中 $percent%';
+  }
+
+  @override
+  String get sidePanelMessagesCountLabel => '消息数';
+
+  @override
+  String get sidePanelCharactersLabel => '字符数';
+
+  @override
+  String get sidePanelEstimatedTokensLabel => '估算 Token';
+
+  @override
+  String get sidePanelAttachmentsLabel => '附件数';
+
+  @override
+  String get sidePanelEnvKeysLabel => '环境变量';
+
+  @override
+  String get sidePanelSessionIdLabel => '会话 ID';
+
+  @override
+  String get sidePanelCommandLabel => '启动命令';
+
+  @override
+  String get sidePanelCopiedValue => '已复制到剪贴板';
+
+  @override
+  String sidePanelViewAllAction(int count) {
+    return '查看全部（$count）';
+  }
+
+  @override
+  String sidePanelQueuedTurnsHeader(int count) {
+    return '排队发送（$count）';
+  }
+
+  @override
+  String get sidePanelPendingApprovalBanner => '等待权限确认';
+
+  @override
+  String get sidePanelPendingPlanBanner => '等待方案审批';
+
+  @override
+  String get sidePanelNoChangesYet => '当前对话暂无文件改动记录。';
+
+  @override
+  String get sidePanelNoProgressYet => '当前对话暂无任务清单或排队消息。';
+
+  @override
+  String get sidePanelCompactUnavailableHint => '请等待当前回复结束且连接在线后再压缩上下文。';
+
+  @override
+  String get sidePanelNoConversationHint =>
+      '新建或选择一个对话，即可在这里查看实时上下文、Token 用量与文件改动。';
+
+  @override
+  String get sidePanelModeLabel => '对话模式';
+
+  @override
+  String get sidePanelPermissionLabel => '权限预设';
+
+  @override
+  String get persistentAuto => '自动使用已运行的 Codex 后台服务';
+
+  @override
+  String get foregroundSessionWarning => '当前为前台会话，离开应用可能中断任务。';
+
+  @override
+  String get persistentSessionsTitle => '在主机上持续工作';
+
+  @override
+  String get persistentSessionsHint =>
+      '仅 Codex。需先在主机准备并运行原生 app-server 后台服务。断开连接不会停止任务；不同账号须使用独立 CODEX_HOME，暂不支持其他启动覆盖。';
+
+  @override
+  String get persistentDisconnected => '连接已断开，远端任务状态待核实。先重新连接查看，请勿重复发送。';
+
+  @override
+  String get persistentRunningHint => '任务在主机执行；关闭应用不会停止任务。';
+
+  @override
+  String get persistentPrepare => '启动主机已有后台服务';
+
+  @override
+  String get persistentPrepared => '主机服务已启动。保存设置后连接。';
+
+  @override
+  String get persistentUnavailable =>
+      '主机服务不可用。请在主机终端准备兼容的 Codex 后台服务；应用未自动安装或升级。';
+
+  @override
+  String get persistentConfigError => '持续工作模式需独立 CODEX_HOME，暂不支持其他 CLI 或环境覆盖。';
+
+  @override
+  String get persistentScopeError => '此会话属于其他运行配置。请恢复原账号配置后重连。';
+
+  @override
+  String get persistentUnknownSubmission => '有消息的送达状态未确认，请查看恢复记录后再决定是否重新发送。';
+
+  @override
+  String get previewWebFailed => '无法打开此网页。';
+
+  @override
+  String get previewUnavailable => '当前无法打开此引用。';
+
+  @override
+  String get previewUnknownHost => '主机归属未知';
+
+  @override
+  String previewHostWebUnavailable(String host) {
+    return '此地址属于$host，需要通过原主机预览。';
+  }
+
+  @override
+  String get previewFileOpen => '打开文件';
+
+  @override
+  String get previewFileViewerUnavailable => '当前查看器无法打开此文件，可以通过系统分享交给其他应用。';
+
+  @override
+  String get previewOutsideWorkspace => '文件超出已授权的工作区。';
+
+  @override
+  String get previewMissing => '文件在此路径下已不存在。';
+
+  @override
+  String get previewDenied => '当前权限无法读取此文件。';
+
+  @override
+  String get previewUnsupported => '当前不支持此文件类型，或主机缺少预览读取能力。';
+
+  @override
+  String get previewTooLarge => '文件超过预览大小限制。';
+
+  @override
+  String get previewSourceUnavailable => '原主机或工作区不可用。请连接该主机后重试。';
+
+  @override
+  String get previewOpenFolder => '打开文件夹';
+
+  @override
+  String previewLineUnavailable(int line) {
+    return '第 $line 行超出已显示的文本范围。';
+  }
+
+  @override
+  String get dismissKeyboardOnSend => '发送后收起键盘';
+
+  @override
+  String get quotaDashboardTitle => 'Agent 额度与用量';
+
+  @override
+  String get quotaLocalUsage => '本应用记录的用量';
+
+  @override
+  String get quotaRefreshAll => '刷新全部 Codex 额度';
+
+  @override
+  String get quotaSwitchAgent => '切换到此 Agent';
+
+  @override
+  String get quotaRefreshFailed => '无法刷新额度';
+
+  @override
+  String get quotaNoSnapshot => '暂无额度数据';
+
+  @override
+  String get quotaNoAgents => '暂无 Agent 配置';
+
+  @override
+  String get quotaSevenDays => '最近 7 天';
+
+  @override
+  String get quotaThirtyDays => '最近 30 天';
+
+  @override
+  String get quotaAllTime => '全部时间';
+
+  @override
+  String get quotaLimitReached => '已达上限';
+
+  @override
+  String get quotaLow => '额度即将用尽';
+
+  @override
+  String get quotaRefreshNeeded => '重置时间已过，请刷新额度';
+
+  @override
+  String quotaWindowMinutes(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String quotaTokenTotal(String count) {
+    return '$count Token';
+  }
+
+  @override
+  String quotaResetsAt(String time) {
+    return '$time 重置';
+  }
+
+  @override
+  String get previewHostWebOpen => '在原主机预览';
+
+  @override
+  String get previewHostWebReadOnly => '读取此主机和端口的网页文本，链接、脚本和表单已禁用。';
+
+  @override
+  String get previewHostWebEmpty => '网页没有可显示的文字';
+
+  @override
+  String get persistentStateUnknown => '远程状态未确认';
+
+  @override
+  String get persistentStateIdle => '主机已就绪';
+
+  @override
+  String get persistentStateApproval => '等待你审批';
+
+  @override
+  String get persistentStateInput => '等待你回答';
+
+  @override
+  String persistentLastChecked(String time) {
+    return '最近查看于 $time';
+  }
+
+  @override
+  String get privacyContactTitle => '隐私请求与技术支持';
+
+  @override
+  String get chatNewContent => '有新内容，跳到最新消息';
+
+  @override
+  String get settingsEntryGeneral => '通用';
+
+  @override
+  String get settingsGeneralSubtitle => '外观、语言、输入、通知与重置';
+
+  @override
+  String get generalPageTitle => '通用';
+
+  @override
+  String get generalSectionDisplay => '显示与交互';
+
+  @override
+  String get generalSectionInput => '输入与发送';
+
+  @override
+  String get generalSectionAlerts => '任务提醒与灵动岛';
+
+  @override
+  String get generalSectionSystem => '权限与存储';
+
+  @override
+  String get generalResetDefaultsTitle => '恢复默认通用偏好';
+
+  @override
+  String get generalResetDefaultsDesc => '仅重置外观、语言、界面、键盘、通知与灵动岛配置，保留主机、凭据与聊天记录';
+
+  @override
+  String get generalResetDefaultsConfirmTitle => '恢复默认通用偏好？';
+
+  @override
+  String get generalResetDefaultsConfirmBody =>
+      '将把主题、语言、界面偏好、键盘习惯、通知与灵动岛开关恢复为默认值。已保存的主机、SSH 凭据、会话记录和权限规则不会被删除。';
+
+  @override
+  String get generalResetDefaultsAction => '恢复默认';
+
+  @override
+  String get generalResetDefaultsDone => '已恢复默认通用偏好';
+
+  @override
+  String get settingsEntryNotificationsLiveActivity => '通知与灵动岛';
+
+  @override
+  String get settingsNotificationsLiveActivitySubtitle => '任务完成、审批提醒与实时进度';
+
+  @override
+  String get notificationsLiveActivityTitle => '通知与灵动岛';
+
+  @override
+  String get notifSummaryEnabled => '通知已开';
+
+  @override
+  String get notifSummaryDisabled => '通知已关';
+
+  @override
+  String get liveActivitySummaryOn => '灵动岛已开';
+
+  @override
+  String get liveActivitySummaryOff => '灵动岛已关';
+
+  @override
+  String get notifPermSectionTitle => '系统权限状态';
+
+  @override
+  String get permAllowLiveActivities => '实时活动与灵动岛';
+
+  @override
+  String get permStatusUnsupported => '当前设备不支持';
+
+  @override
+  String get permActionEnable => '去开启';
+
+  @override
+  String get notifTasksSectionTitle => '任务通知';
+
+  @override
+  String get notifMasterTitle => '启用任务通知';
+
+  @override
+  String get notifMasterDesc => '在后台或切换会话时接收 Agent 执行状态提醒';
+
+  @override
+  String get notifEventCompletedTitle => '任务完成通知';
+
+  @override
+  String get notifEventCompletedDesc => 'Agent 回复完成后发送本地提醒';
+
+  @override
+  String get notifEventApprovalTitle => '权限审批提醒（高优）';
+
+  @override
+  String get notifEventApprovalDesc => '本地或远程任务等待确认命令/操作权限时优先提醒';
+
+  @override
+  String get notifEventQuestionPlanTitle => '提问与计划确认提醒';
+
+  @override
+  String get notifEventQuestionPlanDesc => 'Agent 提出问题或生成执行计划等待回复时提醒';
+
+  @override
+  String get notifEventFailureTitle => '任务失败与断连提醒';
+
+  @override
+  String get notifEventFailureDesc => '执行异常或远程连接中断时及时通知';
+
+  @override
+  String get notifOtherChatTitle => '前台非当前会话提醒';
+
+  @override
+  String get notifOtherChatDesc => '查看会话 A 时，后台会话 B 的完成或审批仍弹出横幅';
+
+  @override
+  String get notifMinDurationTitle => '完成通知最小耗时';
+
+  @override
+  String get notifMinDurationDesc => '低于该耗时的快速回复不发送完成通知，避免刷屏';
+
+  @override
+  String get notifMinDurationImmediate => '立即';
+
+  @override
+  String notifMinDurationSeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get notifSoundTitle => '通知提示音';
+
+  @override
+  String get notifSoundDesc => '推送系统通知时播放默认提示音';
+
+  @override
+  String get notifPrivacyTitle => '锁屏与横幅隐私';
+
+  @override
+  String get notifPrivacySummary => '显示脱敏摘要';
+
+  @override
+  String get notifPrivacyStatusOnly => '仅显示状态';
+
+  @override
+  String get notifTestButtonTitle => '发送测试通知';
+
+  @override
+  String get notifTestSentFeedback => '已发送测试通知';
+
+  @override
+  String get liveActivitySectionTitle => '灵动岛与实时活动';
+
+  @override
+  String get liveActivityMasterTitle => '启用灵动岛进度追踪';
+
+  @override
+  String get liveActivityMasterDesc => '任务执行期间在灵动岛和锁屏卡片显示阶段、工具与耗时';
+
+  @override
+  String get liveActivityUnsupportedHint => '需 iOS 16.1 及以上系统支持灵动岛与实时活动';
+
+  @override
+  String get liveActivityDisabledInOsHint => '系统“实时活动”开关未开启，点击上方权限行前往系统设置打开';
+
+  @override
+  String get liveActivityDetailTitle => '灵动岛展示粒度';
+
+  @override
+  String get liveActivityDetailSteps => '显示当前步骤';
+
+  @override
+  String get liveActivityDetailStatusOnly => '仅状态与耗时';
+
+  @override
+  String get liveActivityDismissalTitle => '任务结束后停留';
+
+  @override
+  String get liveActivityDismissImmediate => '立即收起';
+
+  @override
+  String liveActivityDismissAfterSec(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get liveActivityDismissManual => '手动关闭';
+
+  @override
+  String get liveActivityPreviewButtonTitle => '预览灵动岛（10 秒）';
+
+  @override
+  String get liveActivityPreviewStartedFeedback =>
+      '已启动灵动岛预览，返回桌面或锁屏可查看（10 秒后自动结束）';
+
+  @override
+  String get liveActivityPreviewUnavailableFeedback =>
+      '当前无法启动灵动岛预览，请确认设备为 iOS 16.1+ 且已开启系统实时活动';
+
+  @override
+  String get liveActivityBackgroundNote =>
+      '实时步骤更新依赖当前网络连接；App 挂起后台期间由系统原生保持计时，回到前台或重连后自动同步最新状态。';
+
+  @override
+  String get settingsGroupAgentHosts => 'Agent 与主机';
+
+  @override
+  String get settingsGroupSafetyAlerts => '权限与提醒';
+
+  @override
+  String get settingsGroupAppAndData => '本机与数据';
+
+  @override
+  String get settingsEntryAgentHub => 'Agent 中心';
+
+  @override
+  String get settingsAgentHubSubtitle => '本机与远程 Agent、渠道、工具与额度';
+
+  @override
+  String get settingsEntrySecurityPermissions => '权限与安全';
+
+  @override
+  String get settingsEntryDataBackup => '数据与备份';
+
+  @override
+  String get settingsEntryHelpAbout => '帮助与关于';
+
+  @override
+  String get generalSectionReset => '重置';
+
+  @override
+  String get agentHubLocalTarget => '本机';
+
+  @override
+  String get agentHubLocalSection => '本机 AI 与工具';
+
+  @override
+  String get agentHubManageLocalAgents => '本地 Agent 管理';
+
+  @override
+  String get agentHubManageLocalAgentsSubtitle => '管理本机预设助手、提示词与默认模型';
+
+  @override
+  String get agentHubModelChannelsSubtitle => '配置直连模型渠道、API Key 与可用模型';
+
+  @override
+  String get agentHubToolsTasksTitle => '能力中心';
+
+  @override
+  String get agentHubToolsTasksSubtitle => '管理本地工具扩展与任务编排';
+
+  @override
+  String get agentHubUsageAndEnvSection => '额度与环境';
+
+  @override
+  String get agentHubQuotaAllHostsSubtitle => '查看各主机 Agent 额度与历史用量';
+
+  @override
+  String get agentHubRemoteEnvTitle => '远程 Agent 环境';
+
+  @override
+  String get agentHubRemoteEnvSubtitle => '在远程主机安装、配置或更新 Agent 运行时';
+
+  @override
+  String get agentHubConnectToInspectTitle => '连接并查看此主机的 Agent';
+
+  @override
+  String get agentHubMoreBackendsTitle => '自定义与手动后端';
+
+  @override
+  String get agentHubMoreBackendsSubtitle => '手动指定可执行文件、目录或添加自定义包装器';
+
+  @override
+  String get agentHubMoreBackendsAction => '高级配置';
+
+  @override
+  String get securitySectionAgentExecution => 'Agent 执行权限';
+
+  @override
+  String get securitySectionDevicePermissions => '设备系统权限';
+
+  @override
+  String securityCommandRulesCount(int count) {
+    return '$count 条保护规则与审计日志';
+  }
+
+  @override
+  String get dataBackupEncryptedSubtitle => '导出或导入端到端加密配置与历史';
 }

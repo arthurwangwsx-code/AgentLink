@@ -12,12 +12,14 @@ import '../../state/connection_controller.dart';
 /// so users can take them over seamlessly on mobile.
 class RemoteSessionsPage extends StatefulWidget {
   final ConnectionController connection;
+  final String? hostKey;
   final ChatController chat;
   final VoidCallback? onTakenOver;
 
   const RemoteSessionsPage({
     super.key,
     required this.connection,
+    this.hostKey,
     required this.chat,
     this.onTakenOver,
   });
@@ -27,6 +29,7 @@ class RemoteSessionsPage extends StatefulWidget {
 }
 
 class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
+  late final String _hostKey;
   final _scanner = const RemoteSessionScanner();
   List<RemoteDesktopSession> _sessions = const [];
   bool _loading = true;
@@ -35,11 +38,15 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
   @override
   void initState() {
     super.initState();
+    _hostKey =
+        widget.hostKey ??
+        widget.connection.verifiedHost?.hostKey ??
+        '__unbound__';
     unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
-    final host = widget.connection.verifiedHost;
+    final host = widget.connection.resolveHost(_hostKey);
     if (host == null) {
       setState(() {
         _sessions = const [];
@@ -56,7 +63,7 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
       final found = await _scanner.scan(
         transport,
         host,
-        widget.connection.currentCredential,
+        await widget.connection.credentialForHost(host),
       );
       if (!mounted) return;
       setState(() {
@@ -73,17 +80,15 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
   }
 
   void _takeOver(RemoteDesktopSession remote) {
-    final host = widget.connection.verifiedHost;
+    final host = widget.connection.resolveHost(_hostKey);
     if (host == null) return;
     // Match a discovered executable for the same protocol, or fall back to standard name.
-    final matched = widget.connection.candidates.where(
-      (c) => c.protocol == remote.protocol,
-    );
+    final matched = widget.connection
+        .candidatesForHost(_hostKey)
+        .where((c) => c.protocol == remote.protocol);
     final exe = matched.isNotEmpty
         ? matched.first.executable
-        : (remote.protocol == BackendProtocol.codexJsonl
-              ? 'codex'
-              : 'claude');
+        : (remote.protocol == BackendProtocol.codexJsonl ? 'codex' : 'claude');
     final agent = AgentProfile(
       remote.sourceLabel,
       exe,
@@ -133,9 +138,8 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                 child: Text(
                   l10n.noRemoteSessionsFound,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: colors.onSurfaceVariant),
                 ),
               ),
             )

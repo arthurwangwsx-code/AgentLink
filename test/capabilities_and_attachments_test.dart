@@ -38,10 +38,11 @@ class _PipeChannel implements TransportChannel {
   final BytesBuilder rawWritten = BytesBuilder(copy: false);
   final void Function(String line, _PipeChannel self)? onLine;
   final void Function(_PipeChannel self)? onStdinClosed;
+  final int? code;
   final _buf = StringBuffer();
   bool closed = false;
 
-  _PipeChannel({this.onLine, this.onStdinClosed});
+  _PipeChannel({this.onLine, this.onStdinClosed, this.code = 0});
 
   @override
   Stream<Uint8List> get stdout => _stdout.stream;
@@ -50,7 +51,7 @@ class _PipeChannel implements TransportChannel {
   @override
   Future<void> get done => _done.future;
   @override
-  int? get exitCode => 0;
+  int? get exitCode => code;
 
   void emit(String text) {
     if (!closed && !_stdout.isClosed) {
@@ -170,7 +171,7 @@ Widget _localizedWrap(Widget child) => MaterialApp(
 
 void main() {
   final host = HostProfile(
-    '192.0.2.150',
+    '100.64.0.10',
     22,
     'tester',
     'SHA256:${List.filled(43, 'D').join()}',
@@ -186,11 +187,49 @@ void main() {
           final method = msg['method'];
           if (method == 'initialize') {
             self.emit(
-              '${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'protocolVersion': 1, 'agentCapabilities': {'promptCapabilities': {'image': true}}}})}\n',
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {
+                  'protocolVersion': 1,
+                  'agentCapabilities': {
+                    'promptCapabilities': {'image': true},
+                  },
+                },
+              })}\n',
             );
           } else if (method == 'session/new') {
             self.emit(
-              '${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'sessionId': 'acp-1', 'configOptions': [{'id': 'model', 'category': 'model', 'type': 'select', 'currentValue': 'gemini-pro', 'options': [{'value': 'gemini-pro', 'name': 'Gemini Pro'}, {'value': 'gemini-flash', 'name': 'Gemini Flash'}]}, {'id': 'thought', 'category': 'thought_level', 'type': 'select', 'currentValue': 'medium', 'options': [{'value': 'low', 'name': 'Low'}, {'value': 'medium', 'name': 'Medium'}, {'value': 'high', 'name': 'High'}]}]}})}\n',
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {
+                  'sessionId': 'acp-1',
+                  'configOptions': [
+                    {
+                      'id': 'model',
+                      'category': 'model',
+                      'type': 'select',
+                      'currentValue': 'gemini-pro',
+                      'options': [
+                        {'value': 'gemini-pro', 'name': 'Gemini Pro'},
+                        {'value': 'gemini-flash', 'name': 'Gemini Flash'},
+                      ],
+                    },
+                    {
+                      'id': 'thought',
+                      'category': 'thought_level',
+                      'type': 'select',
+                      'currentValue': 'medium',
+                      'options': [
+                        {'value': 'low', 'name': 'Low'},
+                        {'value': 'medium', 'name': 'Medium'},
+                        {'value': 'high', 'name': 'High'},
+                      ],
+                    },
+                  ],
+                },
+              })}\n',
             );
           } else if (method == 'session/set_config_option') {
             final params = msg['params'] as Map<String, dynamic>;
@@ -198,11 +237,42 @@ void main() {
                 ? params['value']
                 : 'gemini-pro';
             self.emit(
-              '${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'configOptions': [{'id': 'model', 'category': 'model', 'type': 'select', 'currentValue': nextModel, 'options': [{'value': 'gemini-pro', 'name': 'Gemini Pro'}, {'value': 'gemini-flash', 'name': 'Gemini Flash'}]}, {'id': 'thought', 'category': 'thought_level', 'type': 'select', 'currentValue': 'high', 'options': [{'value': 'low', 'name': 'Low'}, {'value': 'high', 'name': 'High'}]}]}})}\n',
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {
+                  'configOptions': [
+                    {
+                      'id': 'model',
+                      'category': 'model',
+                      'type': 'select',
+                      'currentValue': nextModel,
+                      'options': [
+                        {'value': 'gemini-pro', 'name': 'Gemini Pro'},
+                        {'value': 'gemini-flash', 'name': 'Gemini Flash'},
+                      ],
+                    },
+                    {
+                      'id': 'thought',
+                      'category': 'thought_level',
+                      'type': 'select',
+                      'currentValue': 'high',
+                      'options': [
+                        {'value': 'low', 'name': 'Low'},
+                        {'value': 'high', 'name': 'High'},
+                      ],
+                    },
+                  ],
+                },
+              })}\n',
             );
           } else if (method == 'session/prompt') {
             self.emit(
-              '${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'stopReason': 'end_turn'}})}\n',
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {'stopReason': 'end_turn'},
+              })}\n',
             );
           }
         },
@@ -243,7 +313,11 @@ void main() {
       ),
     );
     expect(
-      ch.lines.any((l) => l.contains('"type":"image"') && l.contains('"mimeType":"image/png"')),
+      ch.lines.any(
+        (l) =>
+            l.contains('"type":"image"') &&
+            l.contains('"mimeType":"image/png"'),
+      ),
       isTrue,
     );
     await session.close();
@@ -257,17 +331,61 @@ void main() {
           final msg = jsonDecode(line) as Map<String, dynamic>;
           final m = msg['method'];
           if (m == 'initialize') {
-            self.emit('${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {}})}\n');
+            self.emit(
+              '${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {}})}\n',
+            );
           } else if (m == 'model/list') {
             self.emit(
-              '${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'data': [{'id': 'gpt-5-codex', 'displayName': 'GPT-5 Codex', 'isDefault': true, 'defaultReasoningEffort': 'medium', 'supportedReasoningEfforts': [{'reasoningEffort': 'low'}, {'reasoningEffort': 'medium'}, {'reasoningEffort': 'high'}]}]}})}\n',
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {
+                  'data': [
+                    {
+                      'id': 'gpt-5-codex',
+                      'displayName': 'GPT-5 Codex',
+                      'isDefault': true,
+                      'defaultReasoningEffort': 'medium',
+                      'supportedReasoningEfforts': [
+                        {'reasoningEffort': 'low'},
+                        {'reasoningEffort': 'medium'},
+                        {'reasoningEffort': 'high'},
+                      ],
+                    },
+                  ],
+                },
+              })}\n',
             );
           } else if (m == 'thread/start') {
-            self.emit('${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'threadId': 'thr_app1'}})}\n');
+            self.emit(
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {'threadId': 'thr_app1'},
+              })}\n',
+            );
           } else if (m == 'turn/start') {
-            self.emit('${jsonEncode({'jsonrpc': '2.0', 'id': msg['id'], 'result': {'turnId': 't1'}})}\n');
-            self.emit('${jsonEncode({'jsonrpc': '2.0', 'method': 'item/agentMessage/delta', 'params': {'delta': 'OK'}})}\n');
-            self.emit('${jsonEncode({'jsonrpc': '2.0', 'method': 'turn/completed', 'params': {'status': 'end_turn'}})}\n');
+            self.emit(
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'id': msg['id'],
+                'result': {'turnId': 't1'},
+              })}\n',
+            );
+            self.emit(
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'method': 'item/agentMessage/delta',
+                'params': {'delta': 'OK'},
+              })}\n',
+            );
+            self.emit(
+              '${jsonEncode({
+                'jsonrpc': '2.0',
+                'method': 'turn/completed',
+                'params': {'status': 'end_turn'},
+              })}\n',
+            );
           }
         },
       );
@@ -278,7 +396,13 @@ void main() {
       transport: transport,
       host: host,
       credential: cred,
-      agent: const AgentProfile('Codex', '/bin/codex', '/work', [], BackendProtocol.codexJsonl),
+      agent: const AgentProfile(
+        'Codex',
+        '/bin/codex',
+        '/work',
+        [],
+        BackendProtocol.codexJsonl,
+      ),
     );
     expect(session, isA<CodexAppServerSession>());
     expect(session.capabilities.models.single.id, 'gpt-5-codex');
@@ -320,7 +444,13 @@ void main() {
       transport: fallbackTransport,
       host: host,
       credential: cred,
-      agent: const AgentProfile('Codex', '/bin/codex', '/work', [], BackendProtocol.codexJsonl),
+      agent: const AgentProfile(
+        'Codex',
+        '/bin/codex',
+        '/work',
+        [],
+        BackendProtocol.codexJsonl,
+      ),
     );
     expect(fallback, isA<CodexSession>());
     await fallback.close();
@@ -331,7 +461,9 @@ void main() {
     final transport = _TestTransport((cmd) {
       ch = _PipeChannel(
         onStdinClosed: (self) {
-          self.emit('{"type":"system","session_id":"c-1","model":"claude-sonnet"}\n');
+          self.emit(
+            '{"type":"system","session_id":"c-1","model":"claude-sonnet"}\n',
+          );
           self.emit('{"type":"result","result":"Seen image"}\n');
           unawaited(self.close());
         },
@@ -343,7 +475,13 @@ void main() {
       transport: transport,
       host: host,
       credential: cred,
-      agent: const AgentProfile('Claude', '/bin/claude', '/work', [], BackendProtocol.claudeStreamJson),
+      agent: const AgentProfile(
+        'Claude',
+        '/bin/claude',
+        '/work',
+        [],
+        BackendProtocol.claudeStreamJson,
+      ),
       defaults: const BackendDefaults(modelId: 'claude-opus', effortId: 'high'),
     );
 
@@ -364,7 +502,10 @@ void main() {
       onDelta: out.write,
     );
     expect(out.toString(), 'Seen image');
-    expect(transport.commands.single, contains("'--input-format' 'stream-json'"));
+    expect(
+      transport.commands.single,
+      contains("'--input-format' 'stream-json'"),
+    );
     expect(transport.commands.single, contains("'--model' 'claude-opus'"));
     expect(transport.commands.single, contains("'--effort' 'high'"));
     expect(ch.lines.single, contains('"media_type":"image/jpeg"'));
@@ -394,10 +535,13 @@ void main() {
     expect(prepared.single.bytes.length, lessThanOrEqualTo(256 * 1024));
 
     await expectLater(
-      ImageProcessor.prepareImages(
-        [(name: 'fake.png', bytes: Uint8List.fromList([0, 1, 2]), localPath: null)],
-        const ImageCapabilities(supported: true),
-      ),
+      ImageProcessor.prepareImages([
+        (
+          name: 'fake.png',
+          bytes: Uint8List.fromList([0, 1, 2]),
+          localPath: null,
+        ),
+      ], const ImageCapabilities(supported: true)),
       throwsA(predicate<LinkIssue>((e) => e.stage == 'invalidImage')),
     );
   });
@@ -436,6 +580,69 @@ void main() {
     expect(parsed.paths, ['/work/.agent-chat/uploads/report.txt']);
   });
 
+  test('RemoteFileStaging rejects traversal, nested paths and unconfirmed exit codes', () async {
+    const valid = '/work/.agent-chat/uploads/report.txt';
+    for (final (path, code) in <(String, int?)>[
+      ('/work/.agent-chat/uploads/../report.txt', 0),
+      ('/work/.agent-chat/uploads/folder/report.txt', 0),
+      ('/work/.agent-chat/uploads/', 0),
+      ('/work-sibling/.agent-chat/uploads/report.txt', 0),
+      (valid, 1),
+      (valid, null),
+    ]) {
+      late _PipeChannel channel;
+      final t = _TestTransport(
+        (_) => channel = _PipeChannel(
+          code: code,
+          onStdinClosed: (self) {
+            self.emit('$path\n');
+            unawaited(self.close());
+          },
+        ),
+      );
+      await expectLater(
+        const RemoteFileStaging().stageBytes(
+          transport: t,
+          host: host,
+          credential: cred,
+          cwd: '/work',
+          fileName: 'report.txt',
+          bytes: Uint8List(3),
+        ),
+        throwsA(isA<LinkIssue>().having((e) => e.stage, 'stage', 'fileUpload')),
+      );
+      expect(channel.closed, isTrue);
+    }
+  });
+
+  test('RemoteFileStaging normalizes workspace slash and preserves a chunked payload', () async {
+    late _PipeChannel channel;
+    final t = _TestTransport(
+      (_) => channel = _PipeChannel(
+        onStdinClosed: (self) {
+          self.emit('/work/.agent-chat/uploads/report-2.txt\n');
+          unawaited(self.close());
+        },
+      ),
+    );
+    final bytes = Uint8List.fromList(List.generate(70000, (i) => i % 251));
+    final staged = await const RemoteFileStaging().stageBytes(
+      transport: t,
+      host: host,
+      credential: cred,
+      cwd: '/work/',
+      fileName: 'report.txt',
+      bytes: bytes,
+      isImage: true,
+      localCachePath: '/tmp/fixture',
+    );
+    expect(staged.remotePath, '/work/.agent-chat/uploads/report-2.txt');
+    expect(staged.sizeBytes, bytes.length);
+    expect(staged.isImage, isTrue);
+    expect(staged.localCachePath, '/tmp/fixture');
+    expect(channel.rawWritten.takeBytes(), bytes);
+  });
+
   test('SshConnectionPool active ping evicts connection after 2 consecutive misses', () async {
     late _FailingPingClient client;
     final pool = SshConnectionPool(
@@ -472,85 +679,109 @@ void main() {
     expect(chunks.length, greaterThanOrEqualTo(2));
     // Fenced code block must remain intact in a single chunk.
     expect(
-      chunks.any((c) => c.contains('```dart') && c.contains('final y = 2;\n```')),
+      chunks.any(
+        (c) => c.contains('```dart') && c.contains('final y = 2;\n```'),
+      ),
       isTrue,
     );
   });
 
-  testWidgets('TurnProcessSection folds completed steps, groups 3+ tools, and ApprovalCard/ChangeCard work', (
-    tester,
-  ) async {
-    PermissionDecision? decision;
-    await tester.pumpWidget(
-      _localizedWrap(
-        ListView(
-          children: [
-            const TurnProcessSection(
-              thinking: 'Checking architecture\nSecond line',
-              toolCalls: [
-                ToolCallState(id: '1', verb: 'Read', summary: 'a.dart', status: ToolCallStatus.completed),
-                ToolCallState(id: '2', verb: 'Read', summary: 'b.dart', status: ToolCallStatus.completed),
-                ToolCallState(id: '3', verb: 'Edit', summary: 'c.dart', status: ToolCallStatus.completed),
-              ],
-              streaming: false,
-            ),
-            ApprovalCard(
-              request: const PendingPermission(
-                requestId: 'r1',
-                title: 'Run tests?',
-                commandOrPath: 'flutter test',
+  testWidgets(
+    'TurnProcessSection folds completed steps, groups 3+ tools, and ApprovalCard/ChangeCard work',
+    (tester) async {
+      PermissionDecision? decision;
+      await tester.pumpWidget(
+        _localizedWrap(
+          ListView(
+            children: [
+              const TurnProcessSection(
+                thinking: 'Checking architecture\nSecond line',
+                toolCalls: [
+                  ToolCallState(
+                    id: '1',
+                    verb: 'Read',
+                    summary: 'a.dart',
+                    status: ToolCallStatus.completed,
+                  ),
+                  ToolCallState(
+                    id: '2',
+                    verb: 'Read',
+                    summary: 'b.dart',
+                    status: ToolCallStatus.completed,
+                  ),
+                  ToolCallState(
+                    id: '3',
+                    verb: 'Edit',
+                    summary: 'c.dart',
+                    status: ToolCallStatus.completed,
+                  ),
+                ],
+                streaming: false,
               ),
-              onDecision: (d) => decision = d,
-            ),
-            const ChangeCard(
-              diffs: [
-                FileDiffSummary(
-                  path: 'lib/main.dart',
-                  addedLines: 4,
-                  removedLines: 1,
-                  unifiedDiff: '@@ -1 +1 @@\n-old\n+new',
+              ApprovalCard(
+                request: const PendingPermission(
+                  requestId: 'r1',
+                  title: 'Run tests?',
+                  commandOrPath: 'flutter test',
                 ),
-              ],
-            ),
-          ],
+                onDecision: (d) => decision = d,
+              ),
+              const ChangeCard(
+                diffs: [
+                  FileDiffSummary(
+                    path: 'lib/main.dart',
+                    addedLines: 4,
+                    removedLines: 1,
+                    unifiedDiff: '@@ -1 +1 @@\n-old\n+new',
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('turnProcessToggle')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('turnProcessToggle')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('toolGroupRow')), findsOneWidget);
+      expect(find.byKey(const Key('turnProcessToggle')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('turnProcessToggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('toolGroupRow')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('permAllowOnce')));
-    expect(decision, PermissionDecision.allowOnce);
+      await tester.tap(find.byKey(const Key('permAllowOnce')));
+      expect(decision, PermissionDecision.allowOnce);
 
-    await tester.tap(find.byKey(const Key('changeCard')));
-    await tester.pumpAndSettle();
-    expect(find.text('Changes'), findsOneWidget);
-  });
+      await tester.tap(find.byKey(const Key('changeCard')));
+      await tester.pumpAndSettle();
+      expect(find.text('Changes'), findsOneWidget);
+    },
+  );
 
-  testWidgets('PermissionPolicyPage inside Settings Hub toggles strict read-only and persists', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      AgentChatApp(
-        localeController: LocaleController(initialLocale: const Locale('en')),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'PermissionPolicyPage inside Settings Hub toggles strict read-only and persists',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        AgentChatApp(
+          localeController: LocaleController(initialLocale: const Locale('en')),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settingsHeaderAction')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settingsEntry_permissionPolicy')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chatMore')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settingsHeaderAction')));
+      await tester.pumpAndSettle();
+      final policy = find.byKey(const Key('settingsEntry_securityPermissions'));
+      await tester.ensureVisible(policy);
+      await tester.pumpAndSettle();
+      await tester.tap(policy);
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('permPolicy_strict_deny')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('permPolicy_strict_deny')));
+      await tester.pumpAndSettle();
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('permissionPolicy'), 'strict_deny');
-  });
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('permissionPolicy'), 'strict_deny');
+    },
+  );
 }

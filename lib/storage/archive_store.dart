@@ -9,14 +9,17 @@ Future<List<int>> _encode(Map<String, dynamic> snapshot) =>
 Future<dynamic> _decode(String raw) => Isolate.run(() => jsonDecode(raw));
 
 class ArchiveStore {
-  static const maximumBytes = 8 * 1024 * 1024;
-  static const currentVersion = 4;
+  static const maximumBytes = 64 * 1024 * 1024;
+  static const currentVersion = 5;
 
   final File file;
   Future<void> _queued = Future.value();
   bool _blocked = false;
 
   ArchiveStore(this.file);
+
+  /// Completes after all snapshots submitted before this call have settled.
+  Future<void> get flushed => _queued;
 
   bool get readOnly => _blocked;
 
@@ -26,7 +29,8 @@ class ArchiveStore {
       if (await file.length() > maximumBytes) {
         throw const FormatException('Archive exceeds limit');
       }
-      final value = await _decode(await file.readAsString());
+      final raw = await file.readAsString();
+      final value = await _decode(raw);
       if (value is! Map<String, dynamic>) {
         throw const FormatException('Unsupported local archive');
       }
@@ -36,6 +40,15 @@ class ArchiveStore {
           version > currentVersion ||
           value['chats'] is! Map<String, dynamic>) {
         throw const FormatException('Unsupported local archive');
+      }
+      if (version < 5) {
+        final backup = File('${file.path}.before-v5');
+        if (!await backup.exists()) {
+          await backup.writeAsString(raw, flush: true);
+        }
+        if (await backup.readAsString() != raw) {
+          throw const FormatException('Migration backup mismatch');
+        }
       }
       return value;
     } catch (_) {

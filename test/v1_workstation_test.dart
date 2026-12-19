@@ -56,14 +56,14 @@ void main() {
       final disposed = <String>[];
       final endpoints = const [
         HostEndpoint(host: '192.168.1.9', port: 22, label: 'LAN'),
-        HostEndpoint(host: '192.0.2.69', port: 22, label: 'Tailscale'),
+        HostEndpoint(host: '100.64.0.9', port: 22, label: 'Tailscale'),
       ];
 
       final res = await EndpointRacer.race<String>(
         endpoints: endpoints,
         stagger: const Duration(milliseconds: 10),
         open: (ep, _) async {
-          if (ep == endpoints.first) {
+          if (ep.host.startsWith('192.')) {
             await Future<void>.delayed(const Duration(milliseconds: 120));
             return 'slow-lan';
           }
@@ -74,7 +74,7 @@ void main() {
       );
 
       expect(res.connection, 'fast-tailscale');
-      expect(res.endpoint.host, '192.0.2.69');
+      expect(res.endpoint.host, '100.64.0.9');
       await Future<void>.delayed(const Duration(milliseconds: 140));
       expect(disposed, contains('slow-lan'));
     });
@@ -82,14 +82,14 @@ void main() {
     test('EndpointRacer falls back when first endpoint fails and throws if all fail', () async {
       final endpoints = const [
         HostEndpoint(host: '192.168.1.9', port: 22),
-        HostEndpoint(host: '192.0.2.69', port: 22),
+        HostEndpoint(host: '100.64.0.9', port: 22),
       ];
 
       final res = await EndpointRacer.race<String>(
         endpoints: endpoints,
         stagger: const Duration(milliseconds: 5),
         open: (ep, _) async {
-          if (ep == endpoints.first) throw const SocketException('down');
+          if (ep.host.startsWith('192.')) throw const SocketException('down');
           return 'ok';
         },
         dispose: (_) {},
@@ -154,13 +154,14 @@ void main() {
       );
       expect(chained.action, CommandRuleAction.ask);
 
+      final fixture = 'sk-${List.filled(24, "x").join()}';
       await engine.recordAudit(
-        command: 'curl -H "Authorization: Bearer sk-1234567890abcdef1234567890" https://example.com',
+        command: 'curl -H "Authorization: Bearer $fixture" https://example.com',
         decision: CommandRuleAction.allow,
         source: 'user',
       );
       expect(engine.auditLog, hasLength(1));
-      expect(engine.auditLog.first.commandSummary, isNot(contains('sk-1234567890abcdef1234567890')));
+      expect(engine.auditLog.first.commandSummary, isNot(contains(fixture)));
     });
   });
 
@@ -381,7 +382,7 @@ void main() {}
       final payload = {
         'version': 1,
         'hosts': [
-          {'host': '192.0.2.193', 'user': 'ai', 'port': 22},
+          {'host': '100.64.0.1', 'user': 'demo', 'port': 22},
         ],
         'conversations': [
           {'id': 'c1', 'title': 'Demo'},
@@ -392,13 +393,13 @@ void main() {}
         passphrase: 'correct-horse-battery',
       );
       expect(encrypted, contains('"magic":"ACFBAK"'));
-      expect(encrypted, isNot(contains('192.0.2.193')));
+      expect(encrypted, isNot(contains('100.64.0.1')));
 
       final restored = await EncryptedBackupCodec.decrypt(
         rawArchive: encrypted,
         passphrase: 'correct-horse-battery',
       );
-      expect((restored['hosts'] as List).first['host'], '192.0.2.193');
+      expect((restored['hosts'] as List).first['host'], '100.64.0.1');
       expect((restored['conversations'] as List).first['title'], 'Demo');
 
       await expectLater(

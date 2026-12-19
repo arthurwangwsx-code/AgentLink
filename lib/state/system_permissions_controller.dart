@@ -1,14 +1,22 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-enum OsPermissionStatus { granted, denied, permanentlyDenied, unknown }
+enum OsPermissionStatus {
+  granted,
+  denied,
+  permanentlyDenied,
+  unsupported,
+  unknown,
+}
 
-/// Queries and requests OS-level permissions (Notifications, Microphone) via
-/// `agent_chat/permissions` native bridges, with safe headless fallbacks.
+/// Queries and requests OS-level permissions (Notifications, Live Activities,
+/// Microphone) via `agent_chat/permissions` native bridges, with safe headless
+/// fallbacks.
 class SystemPermissionsController extends ChangeNotifier {
   static const MethodChannel _channel = MethodChannel('agent_chat/permissions');
 
   OsPermissionStatus notifications = OsPermissionStatus.unknown;
+  OsPermissionStatus liveActivities = OsPermissionStatus.unknown;
   OsPermissionStatus microphone = OsPermissionStatus.unknown;
   bool loading = false;
 
@@ -16,6 +24,7 @@ class SystemPermissionsController extends ChangeNotifier {
     'granted' => OsPermissionStatus.granted,
     'denied' => OsPermissionStatus.denied,
     'permanentlyDenied' => OsPermissionStatus.permanentlyDenied,
+    'unsupported' => OsPermissionStatus.unsupported,
     _ => OsPermissionStatus.unknown,
   };
 
@@ -26,6 +35,7 @@ class SystemPermissionsController extends ChangeNotifier {
       final result = await _channel.invokeMapMethod<String, Object?>('checkAll');
       if (result != null) {
         notifications = parseStatus(result['notifications']);
+        liveActivities = parseStatus(result['liveActivities']);
         microphone = parseStatus(result['microphone']);
       }
     } catch (_) {

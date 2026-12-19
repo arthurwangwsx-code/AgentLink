@@ -10,11 +10,13 @@ import '../../../state/connection_controller.dart';
 class AgentInstructionFilePage extends StatefulWidget {
   final ConnectionController connection;
   final String workspaceCwd;
+  final String? hostKey;
 
   const AgentInstructionFilePage({
     super.key,
     required this.connection,
     required this.workspaceCwd,
+    this.hostKey,
   });
 
   @override
@@ -25,6 +27,7 @@ class AgentInstructionFilePage extends StatefulWidget {
 class _AgentInstructionFilePageState extends State<AgentInstructionFilePage> {
   static const _candidates = ['AGENTS.md', 'CLAUDE.md', '.cursorrules'];
   final _editor = TextEditingController();
+  late final String _hostKey;
   String _selectedFile = 'AGENTS.md';
   bool _loading = true;
   bool _saving = false;
@@ -38,6 +41,10 @@ class _AgentInstructionFilePageState extends State<AgentInstructionFilePage> {
   @override
   void initState() {
     super.initState();
+    _hostKey =
+        widget.hostKey ??
+        widget.connection.verifiedHost?.hostKey ??
+        '__unbound__';
     unawaited(_load());
   }
 
@@ -47,7 +54,10 @@ class _AgentInstructionFilePageState extends State<AgentInstructionFilePage> {
       _dirty = false;
     });
     try {
-      final text = await widget.connection.readRemoteTextFile(_fullPath);
+      final text = await widget.connection.readRemoteTextFile(
+        _fullPath,
+        hostKey: _hostKey,
+      );
       if (!mounted) return;
       _editor.text = text ?? '';
       setState(() => _loading = false);
@@ -65,6 +75,7 @@ class _AgentInstructionFilePageState extends State<AgentInstructionFilePage> {
       final ok = await widget.connection.writeRemoteTextFile(
         _fullPath,
         _editor.text,
+        hostKey: _hostKey,
       );
       if (!mounted) return;
       setState(() {

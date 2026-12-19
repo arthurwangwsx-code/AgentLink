@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/agent_profile.dart';
@@ -94,7 +95,7 @@ Future<void> showAgentHandoffSheet(
   required AgentProfile? currentAgent,
   required void Function(AgentProfile target, String handoffPrompt) onHandoff,
 }) {
-  return showModalBottomSheet<void>(
+  return adaptiveSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

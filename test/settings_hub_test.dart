@@ -50,15 +50,40 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('chatMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settingsHeaderAction')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Connections & Agents'), findsOneWidget);
-    expect(find.text('Preferences'), findsOneWidget);
+    expect(find.text('Agents & Hosts'), findsOneWidget);
+    expect(find.text('Security & Alerts'), findsOneWidget);
+    expect(find.byKey(const Key('settingsEntry_agentHub')), findsOneWidget);
+    expect(
+      find.byKey(const Key('settingsEntry_hostConnection')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('settingsEntry_securityPermissions')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('settingsEntry_notificationsLiveActivity')),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(find.text('App & Data'), 150);
+    expect(find.text('App & Data'), findsOneWidget);
+    expect(find.byKey(const Key('settingsEntry_general')), findsOneWidget);
+    expect(find.byKey(const Key('settingsEntry_dataBackup')), findsOneWidget);
+    expect(find.byKey(const Key('settingsEntry_appearance')), findsNothing);
+    expect(
+      find.byKey(const Key('settingsEntry_shortcutsNotifications')),
+      findsNothing,
+    );
     expect(find.byKey(const Key('sshVerify')), findsNothing);
 
     await tester.scrollUntilVisible(find.text('About & Legal'), 200);
     expect(find.text('About & Legal'), findsOneWidget);
+    expect(find.byKey(const Key('settingsEntry_helpAbout')), findsOneWidget);
 
     final extEntry = find.byKey(const Key('settingsEntry_sshKeysPreview'));
     await tester.scrollUntilVisible(extEntry, 200);
@@ -67,6 +92,86 @@ void main() {
     await tester.tap(extEntry);
     await tester.pumpAndSettle();
     expect(find.text('Custom Extension Content'), findsOneWidget);
+  });
+
+  test('SettingsRegistry.standard resolves all legacy secondary routes for deep links', () {
+    final registry = SettingsRegistry.standard();
+    expect(registry.sections.expand((s) => s.entries).length, 7);
+    for (final route in SettingsRouteId.values) {
+      if (route == SettingsRouteId.home) continue;
+      expect(
+        registry.findByRoute(route),
+        isNotNull,
+        reason: 'Missing secondary/primary route resolution for $route',
+      );
+    }
+  });
+
+  testWidgets('AgentHubPage switches between Local and saved hosts inline and links to quota/remote env', (
+    tester,
+  ) async {
+    const hostA = HostProfile(
+      '100.64.0.10',
+      22,
+      'alice',
+      'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      TransportKind.ssh,
+      'Mac mini',
+    );
+    const hostB = HostProfile(
+      '100.64.0.20',
+      22,
+      'bob',
+      'SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+      TransportKind.ssh,
+      'Dev Box',
+    );
+    SharedPreferences.setMockInitialValues({
+      'verifiedHosts': [jsonEncode(hostA.toJson()), jsonEncode(hostB.toJson())],
+    });
+    final connection = ConnectionController();
+    final chat = ChatController(connection: connection);
+    addTearDown(chat.dispose);
+    addTearDown(connection.dispose);
+
+    await tester.pumpWidget(
+      AgentChatApp(
+        connectionController: connection,
+        chatController: chat,
+        localeController: LocaleController(initialLocale: const Locale('en')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('chatMore')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settingsHeaderAction')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settingsEntry_agentHub')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('agentHubHostChip_local')), findsOneWidget);
+    expect(
+      find.byKey(Key('agentHubHostChip_${hostA.hostKey}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(Key('agentHubHostChip_${hostB.hostKey}')),
+      findsOneWidget,
+    );
+
+    // Switch inline to Host B without leaving Agent Hub
+    await tester.tap(find.byKey(Key('agentHubHostChip_${hostB.hostKey}')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('bob@100.64.0.20'), findsOneWidget);
+
+    // Switch inline to Local view
+    await tester.tap(find.byKey(const Key('agentHubHostChip_local')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('agentHub_localAssistants')), findsOneWidget);
+    expect(find.byKey(const Key('agentHub_modelChannels')), findsOneWidget);
+    expect(find.byKey(const Key('agentHub_toolHub')), findsOneWidget);
   });
 
   testWidgets('appearance secondary page switches ThemeMode and persists', (
@@ -82,11 +187,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('chatMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settingsHeaderAction')));
     await tester.pumpAndSettle();
 
-    final appearanceEntry = find.byKey(const Key('settingsEntry_appearance'));
-    await tester.scrollUntilVisible(appearanceEntry, 200);
+    final generalEntry = find.byKey(const Key('settingsEntry_general'));
+    await tester.scrollUntilVisible(generalEntry, 200);
+    await tester.ensureVisible(generalEntry);
+    await tester.pumpAndSettle();
+    await tester.tap(generalEntry);
+    await tester.pumpAndSettle();
+
+    final appearanceEntry = find.byKey(const Key('general_entry_appearance'));
     await tester.ensureVisible(appearanceEntry);
     await tester.pumpAndSettle();
     await tester.tap(appearanceEntry);
@@ -106,7 +219,7 @@ void main() {
     final connection = ConnectionController();
     addTearDown(connection.dispose);
     final host = const HostProfile(
-      '192.0.2.186',
+      '100.64.0.99',
       22,
       'alice',
       'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
@@ -143,7 +256,7 @@ void main() {
     tester,
   ) async {
     const host = HostProfile(
-      '192.0.2.186',
+      '100.64.0.99',
       22,
       'alice',
       'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
@@ -166,11 +279,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('chatMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settingsHeaderAction')));
     await tester.pumpAndSettle();
 
-    final storageEntry = find.byKey(const Key('settingsEntry_dataStorage'));
-    await tester.scrollUntilVisible(storageEntry, 300);
+    final dataBackupEntry = find.byKey(const Key('settingsEntry_dataBackup'));
+    await tester.scrollUntilVisible(dataBackupEntry, 300);
+    await tester.ensureVisible(dataBackupEntry);
+    await tester.pumpAndSettle();
+    await tester.tap(dataBackupEntry);
+    await tester.pumpAndSettle();
+
+    final storageEntry = find.byKey(const Key('dataBackup_entry_storage'));
     await tester.ensureVisible(storageEntry);
     await tester.pumpAndSettle();
     await tester.tap(storageEntry);
@@ -197,18 +318,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('chatMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settingsHeaderAction')));
     await tester.pumpAndSettle();
 
-    final aboutEntry = find.byKey(const Key('settingsEntry_about'));
-    await tester.scrollUntilVisible(aboutEntry, 250);
+    final helpAboutEntry = find.byKey(const Key('settingsEntry_helpAbout'));
+    await tester.scrollUntilVisible(helpAboutEntry, 250);
+    await tester.ensureVisible(helpAboutEntry);
+    await tester.pumpAndSettle();
+    await tester.tap(helpAboutEntry);
+    await tester.pumpAndSettle();
+
+    final aboutEntry = find.byKey(const Key('helpAbout_entry_about'));
     await tester.ensureVisible(aboutEntry);
     await tester.pumpAndSettle();
     await tester.tap(aboutEntry);
     await tester.pumpAndSettle();
 
     expect(find.textContaining(AppMetadata.fullVersion), findsOneWidget);
-    expect(find.text('Support & compliance'), findsNothing);
+    await tester.scrollUntilVisible(find.text(AppMetadata.supportEmail), 200);
+    expect(find.text(AppMetadata.supportEmail), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('aboutChangelog')), -200,
+    );
 
     await tester.tap(find.byKey(const Key('aboutChangelog')));
     await tester.pumpAndSettle();
@@ -229,7 +362,7 @@ void main() {
     addTearDown(connection.dispose);
     connection.setPasswordInMemory('super-secret-password');
     connection.verifiedHost = const HostProfile(
-      '192.0.2.214',
+      '100.64.0.28',
       22,
       'private-user',
       'SHA256:ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ',
@@ -244,7 +377,7 @@ void main() {
     expect(text, contains('transport=ssh'));
     expect(text, contains('phase=online'));
     expect(text, isNot(contains('super-secret-password')));
-    expect(text, isNot(contains('192.0.2.214')));
+    expect(text, isNot(contains('100.64.0.28')));
     expect(text, isNot(contains('private-user')));
     expect(text, isNot(contains('SHA256:')));
   });

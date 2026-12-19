@@ -11,11 +11,13 @@ import '../../../state/connection_controller.dart';
 /// commands, and detected CLI versions) over the active SSH connection.
 class AgentInventoryPage extends StatefulWidget {
   final ConnectionController connection;
+  final String? hostKey;
   final String workspaceCwd;
 
   const AgentInventoryPage({
     super.key,
     required this.connection,
+    this.hostKey,
     required this.workspaceCwd,
   });
 
@@ -24,6 +26,7 @@ class AgentInventoryPage extends StatefulWidget {
 }
 
 class _AgentInventoryPageState extends State<AgentInventoryPage> {
+  late final String _hostKey;
   final _service = const RemoteAgentInventoryService();
   AgentInventorySnapshot? _snap;
   bool _loading = true;
@@ -31,11 +34,15 @@ class _AgentInventoryPageState extends State<AgentInventoryPage> {
   @override
   void initState() {
     super.initState();
+    _hostKey =
+        widget.hostKey ??
+        widget.connection.verifiedHost?.hostKey ??
+        '__unbound__';
     unawaited(_load());
   }
 
   Future<void> _load() async {
-    final host = widget.connection.verifiedHost;
+    final host = widget.connection.resolveHost(_hostKey);
     if (host == null) {
       setState(() => _loading = false);
       return;
@@ -46,7 +53,7 @@ class _AgentInventoryPageState extends State<AgentInventoryPage> {
       final snap = await _service.probe(
         transport,
         host,
-        widget.connection.currentCredential,
+        await widget.connection.credentialForHost(host),
         widget.workspaceCwd,
       );
       if (!mounted) return;
@@ -120,7 +127,8 @@ class _AgentInventoryPageState extends State<AgentInventoryPage> {
                 const SizedBox(height: 14),
                 _section(
                   context,
-                  title: '${l10n.mcpServersSection} (${snap.mcpServers.length})',
+                  title:
+                      '${l10n.mcpServersSection} (${snap.mcpServers.length})',
                   emptyLabel: l10n.noneDetectedLabel,
                   children: [
                     for (final name in snap.mcpServers)
@@ -138,13 +146,17 @@ class _AgentInventoryPageState extends State<AgentInventoryPage> {
                 const SizedBox(height: 14),
                 _section(
                   context,
-                  title: '${l10n.skillsAndCommandsSection} (${snap.skills.length + snap.workflowCommands.length})',
+                  title:
+                      '${l10n.skillsAndCommandsSection} (${snap.skills.length + snap.workflowCommands.length})',
                   emptyLabel: l10n.noneDetectedLabel,
                   children: [
                     for (final s in snap.skills)
                       ListTile(
                         dense: true,
-                        leading: const Icon(Icons.auto_awesome_outlined, size: 18),
+                        leading: const Icon(
+                          Icons.auto_awesome_outlined,
+                          size: 18,
+                        ),
                         title: Text(s),
                       ),
                     for (final c in snap.workflowCommands)
@@ -188,9 +200,8 @@ class _AgentInventoryPageState extends State<AgentInventoryPage> {
                   padding: const EdgeInsets.all(14),
                   child: Text(
                     emptyLabel,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
                   ),
                 )
               : Column(children: children),

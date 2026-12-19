@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -36,6 +37,13 @@ List<String> splitMarkdownChunks(String source, {int targetChars = 2000}) {
   return chunks.isEmpty ? [source] : chunks;
 }
 
+typedef ReplyLinkHandler = Future<void> Function(
+  BuildContext context,
+  String label,
+  String href,
+  bool options,
+);
+
 class ReplyText extends StatefulWidget {
   final String data;
   final bool streaming;
@@ -43,6 +51,8 @@ class ReplyText extends StatefulWidget {
   final TableTint tableTint;
   final LinkOpenMode linkOpenMode;
   final ValueChanged<String>? onAskFixCode;
+  final ReplyLinkHandler? onOpenLink;
+  final int maxChars;
 
   const ReplyText(
     this.data, {
@@ -52,10 +62,13 @@ class ReplyText extends StatefulWidget {
     this.tableTint = TableTint.follow,
     this.linkOpenMode = LinkOpenMode.inAppSheet,
     this.onAskFixCode,
+    this.onOpenLink,
+    this.maxChars = sizeLimit,
   });
 
   static final _markdown = RegExp(
-    r'(^|\n)(#{1,6} |>|[-*] |[\x60~]{3}|\|)|\*\*|\x60|\[[^\]]+\]\(',
+    r'(^|\n)(#{1,6} |>|[-*] |[\x60~]{3}|\|)|\*\*|\x60|\[[^\]]+\]\(|https?://',
+    caseSensitive: false,
   );
   static const sizeLimit = 64 * 1024;
 
@@ -78,7 +91,7 @@ class _ReplyTextState extends State<ReplyText> {
   Widget build(BuildContext context) {
     final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
     final raw = widget.data;
-    if (raw.length > ReplyText.sizeLimit) {
+    if (raw.length > widget.maxChars) {
       final zh =
           View.of(context).platformDispatcher.locale.languageCode == 'zh';
       final suffix =
@@ -86,7 +99,7 @@ class _ReplyTextState extends State<ReplyText> {
           (zh
               ? '\n\n[长回复只显示前 64K 字符]'
               : '\n\n[Preview limited to 64K characters]');
-      return SelectableText(raw.substring(0, ReplyText.sizeLimit) + suffix);
+      return SelectableText(raw.substring(0, widget.maxChars) + suffix);
     }
 
     if (widget.streaming && !widget.renderStreamingMarkdown) {
@@ -139,10 +152,9 @@ class _ReplyTextState extends State<ReplyText> {
       data: chunk,
       selectable: true,
       builders: {
-        'pre': _CodeBlockBuilder(
-          l10n: l10n,
-          onAskFixCode: widget.onAskFixCode,
-        ),
+        if (widget.onOpenLink != null)
+          'a': _ReplyLinkBuilder(onOpen: widget.onOpenLink!),
+        'pre': _CodeBlockBuilder(l10n: l10n, onAskFixCode: widget.onAskFixCode),
       },
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
         p: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
@@ -186,7 +198,7 @@ class _ReplyTextState extends State<ReplyText> {
     String text,
     String href,
   ) {
-    showModalBottomSheet<void>(
+    adaptiveSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -198,9 +210,8 @@ class _ReplyTextState extends State<ReplyText> {
             children: [
               Text(
                 text.isEmpty ? href : text,
-                style: Theme.of(ctx).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(ctx).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               SelectableText(
@@ -224,6 +235,35 @@ class _ReplyTextState extends State<ReplyText> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReplyLinkBuilder extends MarkdownElementBuilder {
+  _ReplyLinkBuilder({required this.onOpen});
+
+  final ReplyLinkHandler onOpen;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final href = element.attributes['href'];
+    if (href == null || href.trim().isEmpty) return null;
+    final label = element.textContent;
+    return Semantics(
+      link: true,
+      child: InkWell(
+        onTap: () => onOpen(context, label, href, false),
+        onLongPress: () => onOpen(context, label, href, true),
+        child: Text(
+          label.isEmpty ? href : label,
+          style: (parentStyle ?? const TextStyle()).merge(preferredStyle),
         ),
       ),
     );

@@ -1,6 +1,10 @@
+import 'package:agent_chat_flutter/ui/chat/composer/composer_bar.dart';
+import 'package:agent_chat_flutter/state/permission_policy_controller.dart';
+
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
 
 import 'package:agent_chat_flutter/backends/agent_adapter.dart';
 import 'package:agent_chat_flutter/backends/discovery_registry.dart';
@@ -10,10 +14,15 @@ import 'package:agent_chat_flutter/domain/agent_profile.dart';
 import 'package:agent_chat_flutter/domain/attachment_models.dart';
 import 'package:agent_chat_flutter/domain/connection_metrics.dart';
 import 'package:agent_chat_flutter/domain/host_profile.dart';
-import 'package:agent_chat_flutter/domain/stream_events.dart';
+import 'package:agent_chat_flutter/domain/chat_models.dart';
 import 'package:agent_chat_flutter/l10n/app_localizations.dart';
 import 'package:agent_chat_flutter/state/chat_controller.dart';
+import 'package:agent_chat_flutter/state/workspace_controller.dart';
+import 'package:agent_chat_flutter/remote/remote_fs_service.dart';
+import 'package:agent_chat_flutter/domain/host_workspace_models.dart';
+import 'package:agent_chat_flutter/ui/workspace/workspace_browser_page.dart';
 import 'package:agent_chat_flutter/state/connection_controller.dart';
+import 'package:agent_chat_flutter/state/interface_prefs_controller.dart';
 import 'package:agent_chat_flutter/storage/archive_store.dart';
 import 'package:agent_chat_flutter/storage/secure_credentials_store.dart';
 import 'package:agent_chat_flutter/transport/chat_transport.dart';
@@ -21,6 +30,7 @@ import 'package:agent_chat_flutter/transport/transport_registry.dart';
 import 'package:agent_chat_flutter/ui/chat/chat_page.dart';
 import 'package:agent_chat_flutter/ui/drawer/chat_drawer.dart';
 import 'package:agent_chat_flutter/ui/settings/pages/host_connection_page.dart';
+import 'package:agent_chat_flutter/ui/settings/pages/hosts_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,7 +77,11 @@ class _FlakyMultiHostTransport extends ChatTransport {
     final queue = scriptedOutcomes[host.hostKey];
     if (queue != null && queue.isNotEmpty) {
       final outcome = queue.removeAt(0);
-      if (outcome is Object) throw outcome;
+      if (outcome is Future<void>) {
+        await outcome;
+      } else if (outcome is Object) {
+        throw outcome;
+      }
     }
     final snap = LatencySnapshot(
       rttMs: 14,
@@ -110,6 +124,58 @@ class _FlakyMultiHostTransport extends ChatTransport {
   }
 }
 
+class _RecordingFs extends RemoteFsService {
+  @override
+  Stream<List<RemoteFileEntry>> pages(
+    ChatTransport transport,
+    HostProfile host,
+    AuthCredential credential,
+    String path, {
+    bool showHidden = false,
+    String query = '',
+  }) async* {
+    yield await listDirectory(
+      transport,
+      host,
+      credential,
+      path,
+      showHidden: showHidden,
+    );
+  }
+
+  final calls = <(String, String?)>[];
+  @override
+  Future<List<RemoteFileEntry>> listDirectory(
+    ChatTransport transport,
+    HostProfile host,
+    AuthCredential credential,
+    String path, {
+    bool showHidden = false,
+  }) async {
+    calls.add((host.hostKey, credential.password));
+    if (path == '/files') {
+      return const [
+        RemoteFileEntry(
+          name: "Sam's notes.md",
+          path: "/files/Sam's notes.md",
+          isDirectory: false,
+        ),
+      ];
+    }
+    if (path == '/demo') {
+      return List.generate(
+        40,
+        (i) => RemoteFileEntry(
+          name: 'folder-$i',
+          path: '/demo/folder-$i',
+          isDirectory: true,
+        ),
+      );
+    }
+    return const [];
+  }
+}
+
 class _PerHostDiscovery extends DiscoveryRegistry {
   final Map<String, List<AgentProfile>> byHost;
   final List<AgentProfile> fallback;
@@ -130,6 +196,8 @@ class _RecordedSession extends AgentSession {
   final _events = StreamController<AgentStreamEvent>.broadcast();
   bool closed = false;
   final List<String> sentPrompts = [];
+  final decisions = <(String, PermissionDecision)>[];
+  Completer<void>? holdTurn;
 
   _RecordedSession({required this.hostKey, this.resumedId});
 
@@ -145,13 +213,23 @@ class _RecordedSession extends AgentSession {
   @override
   Stream<AgentStreamEvent> get events => _events.stream;
 
+  void emit(AgentStreamEvent event) => _events.add(event);
+
+  @override
+  Future<void> respondPermission(
+    String id,
+    PermissionDecision decision,
+  ) async => decisions.add((id, decision));
+
   @override
   Future<String> sendTurn(
     AgentTurnInput input, {
     void Function(String text)? onDelta,
     void Function(String sessionId)? onSessionBound,
   }) async {
-    sentPrompts.add(input.text);
+    sentPrompts.add(input.promptTextWithFileRefs);
+    final pending = holdTurn;
+    if (pending != null) await pending.future;
     onSessionBound?.call(remoteSessionId!);
     onDelta?.call('Reply from $hostKey: ${input.text}');
     return 'end_turn';
@@ -198,18 +276,18 @@ class _RecordingAdapter implements AgentBackendAdapter {
 
 void main() {
   const hostA = HostProfile(
-    '192.0.2.214',
+    '100.64.0.28',
     22,
-    'ai',
+    'demo',
     'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     TransportKind.ssh,
     'Codex Mac',
     SshAuthMethod.password,
     true,
-    '/home/demo/work',
+    '/Users/demo/work',
   );
   const hostB = HostProfile(
-    '192.0.2.126',
+    '100.64.0.99',
     22,
     'ubuntu',
     'SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
@@ -222,7 +300,7 @@ void main() {
   const codex = AgentProfile(
     'Codex',
     '/usr/local/bin/codex',
-    '/home/demo/work',
+    '/Users/demo/work',
     ['exec', '--json'],
     BackendProtocol.codexJsonl,
   );
@@ -299,7 +377,838 @@ void main() {
     },
   );
 
+  group('Explicit host contexts', () {
+    late _FlakyMultiHostTransport transport;
+    late ConnectionController conn;
+    setUp(() {
+      transport = _FlakyMultiHostTransport();
+      conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        discovery: _PerHostDiscovery(
+          byHost: {
+            hostA.hostKey: [codex],
+            hostB.hostKey: [claude],
+          },
+        ),
+        secureCredentials: SecureCredentialsStore(backend: _MemSecureBackend()),
+      );
+    });
+    tearDown(() {
+      conn.dispose();
+      transport.dispose();
+    });
+
+    test(
+      'legacy history with no host remains unassigned instead of using focus',
+      () async {
+        await conn.testAndDiscover(hostA, 'a');
+        final chat = ChatController(connection: conn);
+        addTearDown(chat.dispose);
+        chat.openForAgent(hostA, codex);
+        final data = chat.activeConversation!.toJson()
+          ..remove('hostKey')
+          ..remove('hostLabel');
+        final legacy = ConversationRecord.fromJson('legacy', data);
+        chat.conversations['legacy'] = legacy;
+        chat.selectConversation('legacy');
+        expect(await chat.connectConversation('legacy'), isFalse);
+        await chat.sendMessage(
+          'must stay local',
+          targetConversationId: 'legacy',
+        );
+        expect(legacy.entries, isEmpty);
+        expect(chat.hostLabelFor(legacy), 'Unassigned host');
+      },
+    );
+
+    test('late discovery cannot steal focus from another host', () async {
+      await conn.testAndDiscover(hostA, 'a');
+      final hold = Completer<void>();
+      transport.scriptedOutcomes[hostB.hostKey] = [hold.future];
+      final pending = conn.testAndDiscover(hostB, 'b');
+      conn.focusHost(hostA);
+      hold.complete();
+      expect(await pending, isTrue);
+      expect(conn.verifiedHost?.hostKey, hostA.hostKey);
+      expect(conn.candidates.single.title, codex.title);
+      expect(conn.candidatesForHost(hostB.hostKey).single.title, claude.title);
+      expect((await conn.credentialForHost(hostB)).password, 'b');
+      expect(conn.busy, isFalse);
+    });
+
+    test('disconnecting a pending host allows an explicit retry', () async {
+      final hold = Completer<void>();
+      transport.scriptedOutcomes[hostB.hostKey] = [hold.future];
+      final pending = conn.testAndDiscover(hostB, 'first');
+      await conn.disconnectHost(hostB);
+      expect(conn.busy, isFalse);
+      expect(await conn.testAndDiscover(hostB, 'second'), isTrue);
+      hold.complete();
+      expect(await pending, isFalse);
+      expect((await conn.credentialForHost(hostB)).password, 'second');
+    });
+
+    test('a stale saved secret cannot override an opt-out', () async {
+      final host = hostA.copyWith(rememberCredentials: false);
+      await conn.saveHostProfile(host);
+      await conn.secureCredentials.save(
+        host.hostKey,
+        const AuthCredential.password('stale-fixture'),
+      );
+      await expectLater(conn.credentialForHost(host), throwsStateError);
+    });
+
+    test('forgotten in-flight host is never resurrected', () async {
+      await conn.saveHostProfile(hostB);
+      final hold = Completer<void>();
+      transport.scriptedOutcomes[hostB.hostKey] = [hold.future];
+      final pending = conn.testAndDiscover(hostB, 'b');
+      await conn.forgetHost(hostB);
+      hold.complete();
+      expect(await pending, isFalse);
+      expect(conn.resolveHost(hostB.hostKey), isNull);
+      expect(conn.savedHosts.containsKey(hostB.hostKey), isFalse);
+      expect(conn.busy, isFalse);
+      await expectLater(conn.credentialForHost(hostB), throwsStateError);
+    });
+
+    test(
+      'the most recent explicit connection keeps foreground ownership',
+      () async {
+        final hold = Completer<void>();
+        transport.scriptedOutcomes[hostA.hostKey] = [hold.future];
+        final a = conn.testAndDiscover(hostA, 'a');
+        expect(await conn.testAndDiscover(hostB, 'b'), isTrue);
+        hold.complete();
+        expect(await a, isTrue);
+        expect(conn.verifiedHost?.hostKey, hostB.hostKey);
+        expect(conn.candidates.single.title, claude.title);
+        expect(conn.connectedHostCount, 2);
+      },
+    );
+
+    test(
+      'switching focus does not carry another host reconnect error',
+      () async {
+        await conn.testAndDiscover(hostA, 'a');
+        await conn.testAndDiscover(hostB, 'b');
+        conn.focusHost(hostA);
+        transport.scriptedOutcomes[hostA.hostKey] = [
+          const LinkIssue('authentication'),
+        ];
+        expect(
+          await conn.autoReconnectHost(hostA.hostKey, resumeAgent: false),
+          isFalse,
+        );
+        expect(conn.reconnectExhausted, isTrue);
+        conn.focusHost(hostB);
+        expect(conn.reconnectExhausted, isFalse);
+        expect(conn.isAutoReconnecting, isFalse);
+        expect(conn.errorStage, isNull);
+        conn.focusHost(hostA);
+        expect(conn.reconnectExhausted, isTrue);
+        expect(conn.errorStage, 'authentication');
+      },
+    );
+
+    test(
+      'simultaneous reconnects preserve both hosts and credentials',
+      () async {
+        await conn.testAndDiscover(hostA, 'a');
+        await conn.testAndDiscover(hostB, 'b');
+        final hold = Completer<void>();
+        transport.scriptedOutcomes[hostA.hostKey] = [hold.future];
+        final a = conn.autoReconnectHost(hostA.hostKey, resumeAgent: false);
+        final b = conn.autoReconnectHost(hostB.hostKey, resumeAgent: false);
+        expect(await b, isTrue);
+        hold.complete();
+        expect(await a, isTrue);
+        expect(conn.verifiedHost?.hostKey, hostB.hostKey);
+        expect(conn.connectedHostCount, 2);
+        expect((await conn.credentialForHost(hostA)).password, 'a');
+        expect((await conn.credentialForHost(hostB)).password, 'b');
+      },
+    );
+
+    test(
+      'existing host and workspace format reloads repeatedly without remapping',
+      () async {
+        final remembered = hostA.copyWith(rememberCredentials: true);
+        await conn.saveHostProfile(
+          remembered,
+          credential: const AuthCredential.password('a'),
+        );
+        await conn.saveHostProfile(hostB);
+        final workspaces = WorkspaceController(connection: conn);
+        addTearDown(workspaces.dispose);
+        await workspaces.addOrSelectWorkspace(
+          hostKey: hostA.hostKey,
+          remotePath: '/same',
+        );
+        await workspaces.addOrSelectWorkspace(
+          hostKey: hostB.hostKey,
+          remotePath: '/same',
+        );
+        await conn.loadHosts();
+        await conn.loadHosts();
+        final restored = WorkspaceController(connection: conn);
+        addTearDown(restored.dispose);
+        await restored.load();
+        await restored.load();
+        expect(conn.savedHosts.length, 2);
+        expect(
+          restored.workspacesForHost(hostA.hostKey).single.remotePath,
+          '/same',
+        );
+        expect(
+          restored.workspacesForHost(hostB.hostKey).single.remotePath,
+          '/same',
+        );
+        expect(
+          restored.workspacesForHost(hostA.hostKey).single.id,
+          isNot(restored.workspacesForHost(hostB.hostKey).single.id),
+        );
+      },
+    );
+
+    for (final language in ['zh', 'en']) {
+      testWidgets(
+        'host overview supports small screens and large text in $language',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(390, 844));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await conn.saveHostProfile(
+            hostA.withLabel('Long host name for development workstation'),
+          );
+          final chat = ChatController(connection: conn);
+          addTearDown(chat.dispose);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(language),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.7)),
+                child: child!,
+              ),
+              home: HostsPage(
+                connection: conn,
+                chat: chat,
+                onOpenAgent: (_) {},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(ValueKey('hostDetail_${hostA.hostKey}')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'long press copies the absolute folder path without opening it',
+      (tester) async {
+        await conn.testAndDiscover(hostA, 'a');
+        conn.focusHost(hostA);
+        final workspaces = WorkspaceController(
+          connection: conn,
+          fs: _RecordingFs(),
+        );
+        addTearDown(workspaces.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: WorkspaceBrowserPage(
+              workspaces: workspaces,
+              rootPath: '/demo',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final first = find.text('folder-0');
+        String? copied;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'];
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.longPress(first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Copy path'));
+        await tester.pumpAndSettle();
+        expect(copied, '/demo/folder-0');
+        expect(first, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'long press copies the exact file path including spaces and apostrophes without opening it',
+      (tester) async {
+        await conn.testAndDiscover(hostA, 'a');
+        conn.focusHost(hostA);
+        final workspaces = WorkspaceController(
+          connection: conn,
+          fs: _RecordingFs(),
+        );
+        addTearDown(workspaces.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: WorkspaceBrowserPage(
+              workspaces: workspaces,
+              rootPath: '/files',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final first = find.text("Sam's notes.md");
+        String? copied;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'];
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.longPress(first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Copy path'));
+        await tester.pumpAndSettle();
+        expect(copied, "/files/Sam's notes.md");
+        expect(first, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'composer picks remote paths and isolates the attachment draft',
+      (tester) async {
+        await conn.testAndDiscover(hostA, 'a');
+        conn.focusHost(hostA);
+        final ws = WorkspaceController(connection: conn, fs: _RecordingFs());
+        final chat = ChatController(connection: conn);
+        final input = TextEditingController();
+        addTearDown(ws.dispose);
+        addTearDown(chat.dispose);
+        addTearDown(input.dispose);
+        chat.openForAgent(hostA, codex.copyWith(cwd: '/files'));
+        final origin = chat.activeId;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ListenableBuilder(
+                  listenable: chat,
+                  builder: (c, _) => ComposerBar(
+                    workspaces: ws,
+                    chat: chat,
+                    connection: conn,
+                    controller: input,
+                    onSend: () {},
+                    onStop: () {},
+                    onInterruptAndSend: () {},
+                    onOpenModelSheet: () {},
+                    onNewChat: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('attachPlus')));
+        await tester.pumpAndSettle();
+        expect(find.text('Folders'), findsOneWidget);
+        await tester.tap(find.text('Remote files'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Sam's notes.md"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text("Sam's notes.md"), findsOneWidget);
+        expect(chat.pendingAttachments.single.remote!.body, isNull);
+        expect(
+          chat.pendingAttachments.single.remote!.path,
+          "/files/Sam's notes.md",
+        );
+        expect(input.text, isEmpty);
+        chat.newConversation(hostA, codex);
+        expect(chat.pendingAttachments, isEmpty);
+        chat.selectConversation(origin);
+        expect(chat.pendingAttachments.single.remote!.pool, hostA.poolKey);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+    for (final mode in [PickMode.files, PickMode.directories]) {
+      testWidgets(
+        'remote picker returns typed ${mode.name} without changing directory',
+        (tester) async {
+          await conn.testAndDiscover(hostA, 'a');
+          conn.focusHost(hostA);
+          final ws = WorkspaceController(connection: conn, fs: _RecordingFs());
+          addTearDown(ws.dispose);
+          List<RemoteFileEntry>? selected;
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Builder(
+                builder: (c) => TextButton(
+                  onPressed: () async {
+                    selected = await Navigator.push<List<RemoteFileEntry>>(
+                      c,
+                      MaterialPageRoute(
+                        builder: (_) => WorkspaceBrowserPage(
+                          workspaces: ws,
+                          rootPath: '/files',
+                          mode: mode,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('pick'),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text('pick'));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.text(
+              mode == PickMode.files
+                  ? "Sam's notes.md"
+                  : 'Select current folder',
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Add (1)'));
+          await tester.pumpAndSettle();
+          expect(
+            selected!.single.path,
+            mode == PickMode.files ? "/files/Sam's notes.md" : '/files',
+          );
+          expect(selected!.single.isDirectory, mode == PickMode.directories);
+        },
+      );
+    }
+    testWidgets('file manager preserves folder stack and favorites', (
+      tester,
+    ) async {
+      await conn.testAndDiscover(hostA, 'a');
+      conn.focusHost(hostA);
+      final workspaces = WorkspaceController(
+        connection: conn,
+        fs: _RecordingFs(),
+      );
+      addTearDown(workspaces.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: WorkspaceBrowserPage(workspaces: workspaces, rootPath: '/demo'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = find.text('folder-0');
+      await tester.longPress(first);
+      await tester.pumpAndSettle();
+      expect(find.text('Copy path'), findsOneWidget);
+      await tester.tap(find.text('More copy options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy name'), findsOneWidget);
+      await tester.tap(find.byType(BackButton).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Favorite'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+      expect(first, findsOneWidget);
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(find.text('No items'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(first, findsOneWidget);
+      await tester.tap(find.text('Browse'));
+      await tester.pumpAndSettle();
+      await tester.drag(first, const Offset(0, -240));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byType(NavigationBar), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets(
+      'file browser refresh stays on its original host after focus changes',
+      (tester) async {
+        await conn.testAndDiscover(hostA, 'a');
+        await conn.testAndDiscover(hostB, 'b');
+        conn.focusHost(hostA);
+        final fs = _RecordingFs();
+        final workspaces = WorkspaceController(connection: conn, fs: fs);
+        addTearDown(workspaces.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: WorkspaceBrowserPage(
+              workspaces: workspaces,
+              rootPath: '/same',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        conn.focusHost(hostB);
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pumpAndSettle();
+        expect(fs.calls.length, 2);
+        expect(
+          fs.calls.every((c) => c.$1 == hostA.hostKey && c.$2 == 'a'),
+          isTrue,
+        );
+        await conn.forgetHost(hostA);
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pumpAndSettle();
+        expect(fs.calls.length, 2);
+      },
+    );
+
+    testWidgets('host navigation separates detail and add form', (
+      tester,
+    ) async {
+      await conn.saveHostProfile(hostA);
+      final chat = ChatController(connection: conn);
+      addTearDown(chat.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: HostsPage(connection: conn, chat: chat, onOpenAgent: (_) {}),
+        ),
+      );
+      expect(find.byKey(const Key('host')), findsNothing);
+      await tester.tap(find.byKey(ValueKey('hostDetail_${hostA.hostKey}')));
+      await tester.pumpAndSettle();
+      expect(find.text('工作区'), findsOneWidget);
+      expect(find.byKey(const Key('host')), findsNothing);
+      Navigator.of(tester.element(find.text('工作区'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('新增主机'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('host')), findsOneWidget);
+      expect(find.text('已保存主机 (1)'), findsNothing);
+    });
+  });
+
   group('Multi-Host Management & Cross-Host Conversations', () {
+    test('background agent stream state stays in its conversation after switching hosts', () async {
+      final transport = _FlakyMultiHostTransport();
+      addTearDown(transport.dispose);
+      final adapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+      final conn = ConnectionController(
+        transports: TransportRegistry(
+          transports: {TransportKind.ssh: transport},
+        ),
+        adapters: BackendAdapterRegistry(
+          adapters: {BackendProtocol.codexJsonl: adapter},
+        ),
+        discovery: _PerHostDiscovery(fallback: const [codex]),
+        secureCredentials: SecureCredentialsStore(backend: _MemSecureBackend()),
+      );
+      addTearDown(conn.dispose);
+      final chat = ChatController(connection: conn);
+      addTearDown(chat.dispose);
+      expect(await conn.testAndDiscover(hostA, 'fixture-a'), isTrue);
+      chat.openForAgent(hostA, codex);
+      final owner = chat.activeId;
+      expect(await chat.connectConversation(owner), isTrue);
+      final session = adapter.sessions.single;
+      final hold = Completer<void>();
+      session.holdTurn = hold;
+      final completed = <String>[];
+      final requested = <String>[];
+      chat.onTurnCompleted = (conversation, _) =>
+          completed.add(conversation.id);
+      chat.onPermissionRequested = (conversation, _) =>
+          requested.add(conversation.id);
+      final inProgress = chat.sendMessage('Inspect test fixture');
+      expect(chat.isConversationRunning(owner), isTrue);
+      const tool = ToolCallState(
+        id: 'step',
+        verb: 'Inspect',
+        summary: 'fixture',
+      );
+      session.emit(const ToolCallUpdateEvent(tool));
+      session.emit(
+        ToolCallUpdateEvent(
+          tool.copyWith(status: ToolCallStatus.completed, exitCode: 0),
+        ),
+      );
+      session.emit(const ThinkingDeltaEvent('synthetic thought'));
+      session.emit(const SessionBoundEvent('fixture-remote-id'));
+      session.emit(
+        const UsageUpdateEvent(
+          TokenUsageSnapshot(
+            inputTokens: 10,
+            outputTokens: 6,
+            contextWindow: 100,
+          ),
+        ),
+      );
+      session.emit(
+        const TurnDiffSummaryEvent([
+          FileDiffSummary(
+            path: 'fixture.txt',
+            addedLines: 1,
+            removedLines: 0,
+            unifiedDiff: '+fixture',
+          ),
+        ]),
+      );
+      session.emit(
+        const PermissionRequestEvent(
+          PendingPermission(
+            requestId: 'approval',
+            title: 'Review',
+            commandOrPath: 'synthetic-command',
+          ),
+        ),
+      );
+      session.emit(
+        const QuestionPromptEvent(
+          PendingQuestion(requestId: 'question', prompt: 'Choose'),
+        ),
+      );
+      session.emit(
+        const PlanReviewEvent(
+          PendingPlanReview(
+            requestId: 'plan',
+            title: 'Review',
+            planMarkdown: '# Steps',
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(chat.pendingPermission?.requestId, 'approval');
+      expect(chat.pendingQuestion?.requestId, 'question');
+      expect(chat.pendingPlanReview?.requestId, 'plan');
+      expect(requested, [owner]);
+      chat.newConversation(hostB, claude);
+      final foreground = chat.activeId;
+      expect(foreground, isNot(owner));
+      expect(chat.pendingPermission, isNull);
+      expect(chat.pendingQuestion, isNull);
+      expect(chat.pendingPlanReview, isNull);
+      hold.complete();
+      await inProgress;
+      final background = chat.conversations[owner]!;
+      expect(background.latestUsage?.totalTokens, 16);
+      expect(
+        background.entries.last.toolCalls.single.status,
+        ToolCallStatus.completed,
+      );
+      expect(background.entries.last.diffs.single.path, 'fixture.txt');
+      expect(background.entries.last.thinking, 'synthetic thought');
+      expect(completed, [owner]);
+      expect(chat.hasUnreadReply(owner), isTrue);
+      expect(chat.conversations[foreground]?.entries, isEmpty);
+    });
+
+    test(
+      'automatic denial and allow-once decisions target only the event session',
+      () async {
+        final transport = _FlakyMultiHostTransport();
+        addTearDown(transport.dispose);
+        final adapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+        final conn = ConnectionController(
+          transports: TransportRegistry(
+            transports: {TransportKind.ssh: transport},
+          ),
+          adapters: BackendAdapterRegistry(
+            adapters: {BackendProtocol.codexJsonl: adapter},
+          ),
+          discovery: _PerHostDiscovery(fallback: const [codex]),
+          secureCredentials: SecureCredentialsStore(
+            backend: _MemSecureBackend(),
+          ),
+        );
+        addTearDown(conn.dispose);
+        final chat = ChatController(connection: conn);
+        addTearDown(chat.dispose);
+        expect(await conn.testAndDiscover(hostA, 'fixture-a'), isTrue);
+        chat.openForAgent(hostA, codex);
+        expect(await chat.connectActiveAgent(), isTrue);
+        final session = adapter.sessions.single;
+        chat.setPermissionPreset(ChatPermissionPreset.readOnly);
+        session.emit(
+          const PermissionRequestEvent(
+            PendingPermission(
+              requestId: 'deny',
+              title: 'Confirm',
+              commandOrPath: 'synthetic-command',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(session.decisions, [('deny', PermissionDecision.deny)]);
+        expect(chat.pendingPermission, isNull);
+        chat.setPermissionPreset(ChatPermissionPreset.fullAccess);
+        session.emit(
+          const PermissionRequestEvent(
+            PendingPermission(
+              requestId: 'allow',
+              title: 'Confirm',
+              commandOrPath: 'pwd',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(session.decisions.last, ('allow', PermissionDecision.allowOnce));
+        chat.setPermissionPreset(ChatPermissionPreset.workspaceEdit);
+        await conn.permissionPolicy.setPolicy(
+          GlobalPermissionPolicy.autoApprove,
+        );
+        final restored = PermissionPolicyController();
+        await restored.load();
+        expect(restored.isAutoApprove, isTrue);
+        restored.dispose();
+        session.emit(
+          const PermissionRequestEvent(
+            PendingPermission(
+              requestId: 'global',
+              title: 'Confirm',
+              commandOrPath: 'pwd',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(session.decisions.last, (
+          'global',
+          PermissionDecision.allowOnce,
+        ));
+        session.emit(
+          const PermissionRequestEvent(
+            PendingPermission(
+              requestId: 'unknown',
+              title: 'review',
+              commandOrPath: 'synthetic-command',
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(chat.pendingPermission?.requestId, 'unknown');
+        await chat.respondPermission(PermissionDecision.deny);
+        await conn.permissionPolicy.setPolicy(GlobalPermissionPolicy.ask);
+        expect(chat.pendingPermission, isNull);
+      },
+    );
+
+    test(
+      'credentials stay with the verified host during a failed switch',
+      () async {
+        final transport = _FlakyMultiHostTransport();
+        addTearDown(transport.dispose);
+        final conn = ConnectionController(
+          transports: TransportRegistry(
+            transports: {TransportKind.ssh: transport},
+          ),
+          discovery: _PerHostDiscovery(fallback: const [codex]),
+          secureCredentials: SecureCredentialsStore(
+            backend: _MemSecureBackend(),
+          ),
+        );
+        addTearDown(conn.dispose);
+        final established = await conn.testAndDiscoverWithCredential(
+          hostA,
+          const AuthCredential.password('fixture-a'),
+        );
+        expect(established, isTrue);
+        final hold = Completer<void>();
+        transport.scriptedOutcomes[hostB.hostKey] = [hold.future];
+        final pending = conn.testAndDiscoverWithCredential(
+          hostB,
+          const AuthCredential.password('fixture-b'),
+        );
+        expect(conn.verifiedHost?.hostKey, hostA.hostKey);
+        expect(conn.currentPassword, 'fixture-a');
+        expect(conn.cachedCredentialFor(hostB.hostKey), isNull);
+        hold.completeError(const LinkIssue('authentication'));
+        expect(await pending, isFalse);
+        expect(conn.verifiedHost?.hostKey, hostA.hostKey);
+        expect(conn.currentPassword, 'fixture-a');
+        expect(conn.cachedCredentialFor(hostB.hostKey), isNull);
+      },
+    );
+
+    test(
+      'duplicate reconnect shares one attempt; unknown host does not cancel it',
+      () async {
+        final transport = _FlakyMultiHostTransport();
+        addTearDown(transport.dispose);
+        final conn = ConnectionController(
+          transports: TransportRegistry(
+            transports: {TransportKind.ssh: transport},
+          ),
+          discovery: _PerHostDiscovery(fallback: const [codex]),
+          secureCredentials: SecureCredentialsStore(
+            backend: _MemSecureBackend(),
+          ),
+          reconnectDelays: const [Duration.zero, Duration.zero],
+        );
+        addTearDown(conn.dispose);
+        expect(await conn.testAndDiscover(hostA, 'fixture-a'), isTrue);
+        var resumes = 0;
+        conn.onReconnectResumeAgent = (hostKey) async {
+          expect(hostKey, hostA.hostKey);
+          resumes++;
+          return true;
+        };
+        final hold = Completer<void>();
+        transport.scriptedOutcomes[hostA.hostKey] = [hold.future];
+        final first = conn.autoReconnectHost(hostA.hostKey);
+        final second = conn.autoReconnectHost(hostA.hostKey);
+        expect(await conn.autoReconnectHost('missing.example.test'), isFalse);
+        expect(transport.connectCalls, hasLength(2));
+        hold.complete();
+        expect(await Future.wait([first, second]), everyElement(isTrue));
+        expect(resumes, 1);
+        expect(conn.hostLinkState(hostA.hostKey), HostLinkState.connected);
+        expect(conn.isAutoReconnecting, isFalse);
+      },
+    );
+
     test('HostProfile.cloneAsNew coexists alongside original host even on same IP/user/port', () async {
       final secure = SecureCredentialsStore(backend: _MemSecureBackend());
       final conn = ConnectionController(secureCredentials: secure);
@@ -332,6 +1241,98 @@ void main() {
       expect(conn2.hasSavedCredentialFor(sibling.hostKey), isTrue);
     });
 
+    test(
+      'Workspace execution, organization and remote references are independent',
+      () async {
+        final transport = _FlakyMultiHostTransport();
+        addTearDown(transport.dispose);
+        final codexAdapter = _RecordingAdapter(BackendProtocol.codexJsonl);
+        final claudeAdapter = _RecordingAdapter(
+          BackendProtocol.claudeStreamJson,
+        );
+        final secure = SecureCredentialsStore(backend: _MemSecureBackend());
+
+        final conn = ConnectionController(
+          transports: TransportRegistry(
+            transports: {TransportKind.ssh: transport},
+          ),
+          adapters: BackendAdapterRegistry(
+            adapters: {
+              BackendProtocol.codexJsonl: codexAdapter,
+              BackendProtocol.claudeStreamJson: claudeAdapter,
+            },
+          ),
+          discovery: _PerHostDiscovery(
+            byHost: {
+              hostA.hostKey: [codex],
+              hostB.hostKey: [claude],
+            },
+          ),
+          secureCredentials: secure,
+          reconnectDelays: const [Duration.zero, Duration.zero],
+        );
+        addTearDown(conn.dispose);
+        final chat = ChatController(connection: conn);
+        addTearDown(chat.dispose);
+        conn.onReconnectResumeAgent = chat.reconnectActiveConversationForHost;
+
+        expect(
+          await conn.testAndDiscoverWithCredential(
+            hostA,
+            const AuthCredential.password('pw-a'),
+          ),
+          isTrue,
+        );
+
+        chat.openForAgent(hostA, codex);
+        final ws = WorkspaceRecord(
+          id: 'test',
+          hostKey: hostA.hostKey,
+          remotePath: '/tmp/My App',
+          lastUsedAtMs: 0,
+        );
+        expect(chat.startWorkspace(ws, 'draft'), 'draft');
+        final id = chat.activeId;
+        expect(chat.activeConversation!.cwd, ws.remotePath);
+        expect(chat.activeConversation!.workspaceId, ws.id);
+        chat.addAttachment(
+          ComposerAttachment(
+            id: 'ref',
+            kind: AttachmentKind.file,
+            name: 'My App',
+            mimeType: 'inode/directory',
+            sizeBytes: 0,
+            remote: RemoteContext(
+              hostA.poolKey,
+              ws.remotePath,
+              directory: true,
+            ),
+          ),
+        );
+        await chat.sendMessage('inspect');
+        expect(codexAdapter.opens.last.agent.cwd, ws.remotePath);
+        expect(
+          codexAdapter.sessions.last.sentPrompts.single,
+          contains('"type":"directory"'),
+        );
+        expect(
+          codexAdapter.sessions.last.sentPrompts.single,
+          contains(ws.remotePath),
+        );
+        chat.classify(id, null);
+        expect(chat.activeConversation!.workspaceId, isNull);
+        expect(chat.activeConversation!.cwd, ws.remotePath);
+        expect(chat.startWorkspace(null, ''), '');
+        expect(chat.activeId, isNot(id));
+        expect(chat.activeConversation!.cwd, codex.cwd);
+        expect(chat.conversations[id]!.cwd, ws.remotePath);
+        expect(
+          chat.conversations[id]!.entries.first.attachments.single.remotePath,
+          ws.remotePath,
+        );
+        expect(chat.conversations[id]!.entries.first.body, 'inspect');
+      },
+    );
     test('Maintains concurrent connections across multiple hosts and routes chats to their bound host', () async {
       final transport = _FlakyMultiHostTransport();
       addTearDown(transport.dispose);
@@ -562,14 +1563,14 @@ void main() {
       const customCwdAgent = AgentProfile(
         'Codex',
         '/usr/local/bin/codex',
-        '/home/demo/custom-repo',
+        '/Users/demo/custom-repo',
         ['exec', '--json'],
         BackendProtocol.codexJsonl,
       );
       chat1.openForAgent(hostA, customCwdAgent);
       chat1.activeConversation!.remoteSessionId = 'remote_custom_99';
       chat1.persistNow();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await chat1.archiveFlushed;
 
       // Simulate full app close & cold restart.
       final transport2 = _FlakyMultiHostTransport();
@@ -596,7 +1597,7 @@ void main() {
 
       await conn2.loadHosts();
       await chat2.loadArchive();
-      expect(chat2.activeConversation?.cwd, '/home/demo/custom-repo');
+      expect(chat2.activeConversation?.cwd, '/Users/demo/custom-repo');
 
       final launchKey = await conn2.resolveLaunchAutoReconnectHostKey(
         preferredHostKey: chat2.activeConversation?.hostKey,
@@ -610,7 +1611,7 @@ void main() {
       expect(restored, isTrue);
       expect(chat2.isActiveConversationOnline, isTrue);
       expect(adapter2.opens, hasLength(1));
-      expect(adapter2.opens.first.agent.cwd, '/home/demo/custom-repo');
+      expect(adapter2.opens.first.agent.cwd, '/Users/demo/custom-repo');
       expect(adapter2.opens.first.resumeSessionId, 'remote_custom_99');
     });
 
@@ -644,13 +1645,35 @@ void main() {
       await chat.connectActiveAgent();
       expect(chat.isActiveConversationOnline, isTrue);
 
+      final live = conn.activeSession;
+      final session = adapter.sessions.single;
+      final hold = Completer<void>();
+      session.holdTurn = hold;
+      final sending = chat.sendMessage('resume once');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      chat.pendingPermission = const PendingPermission(
+        requestId: 'keep',
+        title: 'Review',
+        commandOrPath: 'synthetic',
+      );
+      chat.handleAppPaused(currentDraft: 'draft');
       chat.handleAppPaused();
-      expect(conn.isAgentOnline, isFalse);
+      expect(chat.activeConversation!.draft, 'draft');
+      expect(chat.pendingPermission?.requestId, 'keep');
+      expect(chat.running, isTrue);
+      expect(conn.isAgentOnline, isTrue);
+      expect(conn.activeSession, same(live));
 
       await conn.handleAppResumed(preferredHostKey: hostA.hostKey);
       await Future<void>.delayed(const Duration(milliseconds: 30));
       expect(conn.isHostConnected(hostA.hostKey), isTrue);
       expect(chat.isActiveConversationOnline, isTrue);
+      expect(conn.activeSession, same(live));
+      expect(chat.pendingPermission?.requestId, 'keep');
+      expect(session.sentPrompts, ['resume once']);
+      hold.complete();
+      await sending;
+      expect(chat.running, isFalse);
     });
   });
 
@@ -707,7 +1730,7 @@ void main() {
         expect(conn.savedHosts.length, 2);
         // Active host remained connected!
         expect(conn.verifiedHost?.hostKey, hostA.hostKey);
-        await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+        await tester.drag(find.byType(ListView).first, const Offset(0, 800));
         await tester.pumpAndSettle();
         expect(find.text('已保存主机 (2)'), findsOneWidget);
         expect(find.text('Claude Mac'), findsWidgets);
@@ -761,6 +1784,8 @@ void main() {
         expect(find.text('GPU Training Task'), findsOneWidget);
 
         // Filter to GPU Linux only.
+        await tester.tap(find.byKey(const Key("drawerHostFilterBar")));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('drawerHostFilter_${hostB.hostKey}')));
         await tester.pumpAndSettle();
 
@@ -770,8 +1795,9 @@ void main() {
     );
 
     testWidgets(
-      'ChatPage shows calm auto-reconnecting status and only shows error banner after retries fail',
+      'ChatPage keeps reconnect in navigation and prevents concurrent retries',
       (tester) async {
+        var taps = 0;
         final conn = ConnectionController(
           reconnectDelays: const [Duration.zero, Duration.zero, Duration.zero],
         );
@@ -801,17 +1827,16 @@ void main() {
                 onOpenDrawer: () {},
                 onOpenSettings: () {},
                 onNewChat: () {},
-                onConnectOrSetup: () {},
+                onConnectOrSetup: () => taps++,
               ),
             ),
           ),
         );
         await tester.pump();
 
-        expect(find.byKey(const Key('autoReconnectingBanner')), findsOneWidget);
-        expect(find.textContaining('正在自动重连 Codex Mac'), findsOneWidget);
-        expect(find.byKey(const Key('connect')), findsNothing);
-
+        final retry = find.byKey(const Key('retryReconnectButton'));
+        expect(tester.widget<InkWell>(retry).onTap, isNull);
+        expect(find.textContaining('自动重连中'), findsOneWidget);
         // Transition to exhausted failure state.
         conn.isAutoReconnecting = false;
         conn.reconnectExhausted = true;
@@ -822,10 +1847,12 @@ void main() {
         expect(find.byKey(const Key('autoReconnectingBanner')), findsNothing);
         expect(
           find.byKey(const Key('autoReconnectFailedBanner')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(find.textContaining('自动重连失败'), findsOneWidget);
-        expect(find.byKey(const Key('retryReconnectButton')), findsOneWidget);
+        expect(find.textContaining('重连失败'), findsOneWidget);
+        expect(tester.widget<InkWell>(retry).onTap, isNotNull);
+        await tester.tap(retry);
+        expect(taps, 1);
       },
     );
   });

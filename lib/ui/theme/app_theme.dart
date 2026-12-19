@@ -1,115 +1,12 @@
+import 'package:adaptive_ui/adaptive_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/agent_profile.dart';
 import '../../l10n/app_localizations.dart';
 
 class AppTheme {
-  static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2B59FF),
-      brightness: Brightness.light,
-      surface: const Color(0xFFFAFAFC),
-    );
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: const Color(0xFFFAFAFC),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFFFAFAFC),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: scheme.outlineVariant),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.7),
-          ),
-        ),
-      ),
-      dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withValues(alpha: 0.45),
-        thickness: 1,
-      ),
-    );
-  }
-
-  static ThemeData dark() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF8B9BFF),
-      brightness: Brightness.dark,
-      surface: const Color(0xFF11131B),
-    );
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: const Color(0xFF11131B),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF11131B),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: const Color(0xFF1A1D28),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 0.7),
-        ),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Color(0xFF1C1F2B),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xFF1A1D28),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
-          ),
-        ),
-      ),
-      dividerTheme: DividerThemeData(
-        color: Colors.white.withValues(alpha: 0.08),
-        thickness: 0.8,
-      ),
-    );
-  }
+  static ThemeData light() => const UiTokens().theme(Brightness.light);
+  static ThemeData dark() => const UiTokens().theme(Brightness.dark);
 }
 
 String explainStage(AppLocalizations l10n, String stage) => switch (stage) {
@@ -126,6 +23,9 @@ String explainStage(AppLocalizations l10n, String stage) => switch (stage) {
   'discovery' => l10n.stageDiscovery,
   'agentConnecting' => l10n.stageAgentConnecting,
   'agent' => l10n.stageAgent,
+  'persistentConfig' => l10n.persistentConfigError,
+  'persistentScope' => l10n.persistentScopeError,
+  'persistentUnavailable' => l10n.persistentUnavailable,
   'invalidAgent' => l10n.stageInvalidAgent,
   'online' => l10n.stageOnline,
   'reconnecting' => l10n.stageReconnecting,

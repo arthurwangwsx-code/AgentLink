@@ -36,23 +36,23 @@ void main() {
   group('Wave 1: SSH Auth Keys, Secure Credentials & Remote Env Prefix', () {
     test('HostProfile preserves authMethod, rememberCredentials, defaultCwd, extraPath & envVars', () {
       const host = HostProfile(
-        '192.0.2.214',
+        '100.64.0.28',
         22,
-        'ai',
+        'demo',
         'SHA256:abc',
         TransportKind.ssh,
         'MacBook',
         SshAuthMethod.privateKey,
         true,
-        '/home/demo/work',
-        '/opt/homebrew/bin:/home/demo/.local/bin',
+        '/Users/demo/work',
+        '/opt/homebrew/bin:/Users/demo/.local/bin',
         {'NODE_ENV': 'development', 'OPENAI_BASE_URL': 'https://api.example'},
       );
       final restored = HostProfile.fromJson(host.toJson());
       expect(restored, host);
       expect(restored.authMethod, SshAuthMethod.privateKey);
       expect(restored.rememberCredentials, isTrue);
-      expect(restored.defaultCwd, '/home/demo/work');
+      expect(restored.defaultCwd, '/Users/demo/work');
       expect(restored.envVars['NODE_ENV'], 'development');
     });
 
@@ -203,12 +203,12 @@ void main() {
     test('ChatController handoffToAgent opens target agent conversation in same CWD', () {
       final conn = ConnectionController();
       final chat = ChatController(connection: conn);
-      const host = HostProfile('10.0.0.2', 22, 'ai', 'SHA256:aaa');
+      const host = HostProfile('10.0.0.2', 22, 'demo', 'SHA256:aaa');
       const codex = AgentProfile('Codex', '/usr/bin/codex', '/srv/project');
       const claude = AgentProfile(
         'Claude Code',
         '/usr/bin/claude',
-        '/home/ai',
+        '/home/demo',
         [],
         BackendProtocol.claudeStreamJson,
       );
@@ -240,10 +240,10 @@ void main() {
       expect((span.children!.first as TextSpan).style?.fontWeight, FontWeight.w700);
     });
 
-    test('ChatController answerQuestion records read-only AnsweredQuestionRecord receipt', () async {
+    test('ChatController never records an answer when no bound session can receive it', () async {
       final conn = ConnectionController();
       final chat = ChatController(connection: conn);
-      const host = HostProfile('10.0.0.2', 22, 'ai', 'SHA256:aaa');
+      const host = HostProfile('10.0.0.2', 22, 'demo', 'SHA256:aaa');
       const agent = AgentProfile('Codex', '/usr/bin/codex', '/srv/project');
 
       chat.newConversation(host, agent);
@@ -261,9 +261,8 @@ void main() {
       );
 
       await chat.answerQuestion(['Staging']);
-      expect(chat.pendingQuestion, isNull);
-      expect(chat.entries.last.answeredQuestions.length, 1);
-      expect(chat.entries.last.answeredQuestions.first.answers, ['Staging']);
+      expect(chat.pendingQuestion?.requestId, 'q1');
+      expect(chat.entries.last.answeredQuestions, isEmpty);
 
       chat.dispose();
       conn.dispose();

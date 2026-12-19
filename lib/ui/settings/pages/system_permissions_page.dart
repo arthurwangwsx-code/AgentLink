@@ -40,8 +40,12 @@ class _SystemPermissionsPageState extends State<SystemPermissionsPage>
   }
 
   Future<void> _handleTap(String kind, OsPermissionStatus status) async {
-    if (status == OsPermissionStatus.granted) return;
-    if (status == OsPermissionStatus.permanentlyDenied) {
+    if (status == OsPermissionStatus.granted ||
+        status == OsPermissionStatus.unsupported) {
+      return;
+    }
+    if (kind == 'liveActivities' ||
+        status == OsPermissionStatus.permanentlyDenied) {
       await widget.controller.openAppSettings();
       return;
     }
@@ -85,6 +89,7 @@ class _SystemPermissionsPageState extends State<SystemPermissionsPage>
         listenable: widget.controller,
         builder: (context, _) {
           final notif = widget.controller.notifications;
+          final live = widget.controller.liveActivities;
           final mic = widget.controller.microphone;
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 32),
@@ -105,12 +110,31 @@ class _SystemPermissionsPageState extends State<SystemPermissionsPage>
               const SizedBox(height: 22),
               _PermissionSection(
                 title: l10n.permGroupAlerts,
-                child: _PermissionRow(
-                  key: const Key('sysPerm_notifications'),
-                  icon: Icons.notifications_none_rounded,
-                  label: l10n.permAllowNotifications,
-                  status: notif,
-                  onTap: () => unawaited(_handleTap('notifications', notif)),
+                child: Column(
+                  children: [
+                    _PermissionRow(
+                      key: const Key('sysPerm_notifications'),
+                      icon: Icons.notifications_none_rounded,
+                      label: l10n.permAllowNotifications,
+                      status: notif,
+                      onTap: () =>
+                          unawaited(_handleTap('notifications', notif)),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: colors.outlineVariant.withValues(alpha: 0.25),
+                    ),
+                    _PermissionRow(
+                      key: const Key('sysPerm_liveActivities'),
+                      icon: Icons.dynamic_feed_rounded,
+                      label: l10n.permAllowLiveActivities,
+                      status: live,
+                      onTap: () =>
+                          unawaited(_handleTap('liveActivities', live)),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 18),
@@ -193,8 +217,9 @@ class _PermissionRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final granted = status == OsPermissionStatus.granted;
+    final unsupported = status == OsPermissionStatus.unsupported;
     return InkWell(
-      onTap: granted ? null : onTap,
+      onTap: granted || unsupported ? null : onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         child: Row(
@@ -210,15 +235,23 @@ class _PermissionRow extends StatelessWidget {
               ),
             ),
             Text(
-              granted ? l10n.permStatusEnabled : l10n.permStatusDisabled,
+              granted
+                  ? l10n.permStatusEnabled
+                  : unsupported
+                  ? l10n.permStatusUnsupported
+                  : l10n.permStatusDisabled,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: granted
                     ? colors.onSurfaceVariant
+                    : unsupported
+                    ? colors.outline
                     : Colors.amber.shade400,
-                fontWeight: granted ? FontWeight.w400 : FontWeight.w600,
+                fontWeight: granted || unsupported
+                    ? FontWeight.w400
+                    : FontWeight.w600,
               ),
             ),
-            if (!granted) ...[
+            if (!granted && !unsupported) ...[
               const SizedBox(width: 4),
               Icon(
                 Icons.chevron_right_rounded,

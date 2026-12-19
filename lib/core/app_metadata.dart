@@ -12,17 +12,22 @@ class ReleaseNoteItem {
 
 class AppMetadata {
   static const String appName = 'AgentLink';
-  static const String version = '0.3.4';
-  static const String buildNumber = '8';
+  static const String version = '0.3.9';
+  static const String buildNumber = '53';
   static const String fullVersion = 'v$version ($buildNumber)';
 
   // Optional release-time compliance and support slots.
   // When null or empty, the About page hides them cleanly.
   static const String? homepageUrl = null;
-  static const String? supportEmail = null;
+  static const String supportEmail = 'arthur.wang.wsx@gmail.com';
   static const String? icpOrLegalNotice = null;
 
   static const List<ReleaseNoteItem> changelog = [
+    ReleaseNoteItem(
+      version: 'v0.3.4 (8)',
+      date: '2026-12',
+      summaryKey: 'changelogV034',
+    ),
     ReleaseNoteItem(
       version: 'v0.3.0 (3)',
       date: '2026-12',
@@ -42,6 +47,6 @@ class AppMetadata {
 
   static bool get hasReleaseSlots =>
       (homepageUrl != null && homepageUrl!.isNotEmpty) ||
-      (supportEmail != null && supportEmail!.isNotEmpty) ||
+      supportEmail.isNotEmpty ||
       (icpOrLegalNotice != null && icpOrLegalNotice!.isNotEmpty);
 }

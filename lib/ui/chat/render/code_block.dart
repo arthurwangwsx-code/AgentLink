@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:re_highlight/languages/all.dart';
@@ -107,7 +108,7 @@ class _SyntaxCodeBlockCardState extends State<SyntaxCodeBlockCard> {
   }
 
   void _openOfflinePreview() {
-    showModalBottomSheet<void>(
+    adaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

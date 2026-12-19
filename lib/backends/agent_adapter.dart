@@ -5,6 +5,7 @@ import '../domain/agent_profile.dart';
 import '../domain/attachment_models.dart';
 import '../domain/host_profile.dart';
 import '../domain/stream_events.dart';
+import '../domain/quota_models.dart';
 import '../transport/chat_transport.dart';
 import 'acp_adapter.dart';
 import 'claude_code_adapter.dart';
@@ -44,9 +45,21 @@ abstract class AgentSession {
 
   Future<void> answerQuestion(String requestId, List<String> answers) async {}
 
+  Future<AgentQuotaSnapshot?> refreshQuota() async => null;
+
   Future<bool> cancel();
 
   Future<void> close();
+}
+
+/// Selected-profile availability check. May deploy the bundled runtime, but never submit a turn.
+abstract interface class RuntimeDiscovery {
+  Future<bool> hasRunningService(
+    ChatTransport transport,
+    HostProfile host,
+    AuthCredential credential,
+    AgentProfile agent,
+  );
 }
 
 abstract class AgentBackendAdapter {

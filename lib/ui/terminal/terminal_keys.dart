@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
 import 'package:xterm/xterm.dart' show Terminal, TerminalKey;
 
 /// Applies Ctrl / Alt modifiers to a single character using xterm C0 / ESC
 /// conventions (adapted from dsh-Go's terminal_keys.dart).
-String withTerminalModifiers(String text, {bool ctrl = false, bool alt = false}) {
+String withTerminalModifiers(
+  String text, {
+  bool ctrl = false,
+  bool alt = false,
+}) {
   if (text.isEmpty || text.runes.length != 1) return text;
   var out = text;
   if (ctrl) {
@@ -49,9 +55,7 @@ class TerminalModifiers extends ChangeNotifier {
             ? ModifierMode.armed
             : ModifierMode.off;
       case TerminalExtraKey.alt:
-        _alt = _alt == ModifierMode.off
-            ? ModifierMode.armed
-            : ModifierMode.off;
+        _alt = _alt == ModifierMode.off ? ModifierMode.armed : ModifierMode.off;
     }
     notifyListeners();
   }
@@ -96,27 +100,35 @@ class TerminalModifiers extends ChangeNotifier {
 /// screen (Esc, Tab, sticky Ctrl/Alt, arrows, common POSIX symbols, ^C).
 class TerminalExtraKeysBar extends StatelessWidget {
   final Terminal terminal;
+  final bool repeatDelete;
+  final bool Function()? canSend;
+  final VoidCallback? feedback;
   final TerminalModifiers modifiers;
   final ValueChanged<String> onSendRaw;
 
   const TerminalExtraKeysBar({
     super.key,
     required this.terminal,
+    this.repeatDelete = true,
+    this.canSend,
+    this.feedback,
     required this.modifiers,
     required this.onSendRaw,
   });
 
   void _sendKey(TerminalKey key) {
+    if (canSend?.call() == false) return;
     final mods = modifiers.consume();
     terminal.keyInput(key, ctrl: mods.ctrl, alt: mods.alt);
-    HapticFeedback.selectionClick();
+    feedback?.call();
   }
 
   void _sendChar(String ch) {
+    if (canSend?.call() == false) return;
     final mods = modifiers.consume();
     final mapped = withTerminalModifiers(ch, ctrl: mods.ctrl, alt: mods.alt);
     onSendRaw(mapped);
-    HapticFeedback.selectionClick();
+    feedback?.call();
   }
 
   @override
@@ -140,19 +152,32 @@ class TerminalExtraKeysBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
             child: Row(
               children: [
-                _KeyCap(label: 'ESC', onTap: () => _sendKey(TerminalKey.escape)),
+                _DeleteKey(
+                  repeat: repeatDelete,
+                  send: () => _sendKey(TerminalKey.backspace),
+                ),
+                _KeyCap(
+                  label: 'ESC',
+                  onTap: () => _sendKey(TerminalKey.escape),
+                ),
+                _KeyCap(
+                  label: 'Enter',
+                  onTap: () => _sendKey(TerminalKey.enter),
+                ),
                 _KeyCap(label: 'TAB', onTap: () => _sendKey(TerminalKey.tab)),
                 _KeyCap(
-                  label: modifiers.ctrl == ModifierMode.locked ? 'CTRL*' : 'CTRL',
+                  label: modifiers.ctrl == ModifierMode.locked
+                      ? 'CTRL*'
+                      : 'CTRL',
                   active: modifiers.ctrl != ModifierMode.off,
                   locked: modifiers.ctrl == ModifierMode.locked,
                   onTap: () {
                     modifiers.tap(TerminalExtraKey.ctrl);
-                    HapticFeedback.selectionClick();
+                    feedback?.call();
                   },
                   onLongPress: () {
                     modifiers.lock(TerminalExtraKey.ctrl);
-                    HapticFeedback.mediumImpact();
+                    feedback?.call();
                   },
                 ),
                 _KeyCap(
@@ -161,11 +186,11 @@ class TerminalExtraKeysBar extends StatelessWidget {
                   locked: modifiers.alt == ModifierMode.locked,
                   onTap: () {
                     modifiers.tap(TerminalExtraKey.alt);
-                    HapticFeedback.selectionClick();
+                    feedback?.call();
                   },
                   onLongPress: () {
                     modifiers.lock(TerminalExtraKey.alt);
-                    HapticFeedback.mediumImpact();
+                    feedback?.call();
                   },
                 ),
                 _KeyCap(
@@ -173,13 +198,22 @@ class TerminalExtraKeysBar extends StatelessWidget {
                   onTap: () {
                     modifiers.clear();
                     onSendRaw('\x03');
-                    HapticFeedback.lightImpact();
+                    feedback?.call();
                   },
                 ),
-                _KeyCap(label: '←', onTap: () => _sendKey(TerminalKey.arrowLeft)),
+                _KeyCap(
+                  label: '←',
+                  onTap: () => _sendKey(TerminalKey.arrowLeft),
+                ),
                 _KeyCap(label: '↑', onTap: () => _sendKey(TerminalKey.arrowUp)),
-                _KeyCap(label: '↓', onTap: () => _sendKey(TerminalKey.arrowDown)),
-                _KeyCap(label: '→', onTap: () => _sendKey(TerminalKey.arrowRight)),
+                _KeyCap(
+                  label: '↓',
+                  onTap: () => _sendKey(TerminalKey.arrowDown),
+                ),
+                _KeyCap(
+                  label: '→',
+                  onTap: () => _sendKey(TerminalKey.arrowRight),
+                ),
                 _KeyCap(label: '|', onTap: () => _sendChar('|')),
                 _KeyCap(label: '~', onTap: () => _sendChar('~')),
                 _KeyCap(label: '/', onTap: () => _sendChar('/')),
@@ -249,4 +283,64 @@ class _KeyCap extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DeleteKey extends StatefulWidget {
+  final bool repeat;
+  final VoidCallback send;
+  const _DeleteKey({required this.repeat, required this.send});
+  @override
+  State<_DeleteKey> createState() => _DeleteState();
+}
+
+class _DeleteState extends State<_DeleteKey> with WidgetsBindingObserver {
+  Timer? timer;
+  void stop() {
+    timer?.cancel();
+    timer = null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    stop();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => stop();
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onLongPressStart: widget.repeat
+        ? (_) {
+            stop();
+            widget.send();
+            timer = Timer.periodic(
+              const Duration(milliseconds: 95),
+              (_) => widget.send(),
+            );
+          }
+        : null,
+    onLongPressEnd: (_) => stop(),
+    onLongPressCancel: stop,
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.send,
+    child: Tooltip(
+      triggerMode: TooltipTriggerMode.manual,
+      message: Localizations.localeOf(context).languageCode == 'zh'
+          ? '退格'
+          : 'Backspace',
+      child: const SizedBox(
+        width: 46,
+        height: 40,
+        child: Icon(Icons.backspace_outlined, size: 19),
+      ),
+    ),
+  );
 }

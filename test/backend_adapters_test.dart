@@ -132,7 +132,7 @@ class _MockTransport implements ChatTransport {
 
 void main() {
   final host = HostProfile(
-    '192.0.2.150',
+    '100.64.0.10',
     22,
     'tester',
     'SHA256:${List.filled(43, 'C').join()}',

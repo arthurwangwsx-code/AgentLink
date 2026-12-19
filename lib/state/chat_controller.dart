@@ -1,17 +1,43 @@
+import '../runtime/phone_bridge.dart';
+import '../transport/ssh/ssh_connection_pool.dart';
+import '../transport/ssh/ssh_transport.dart';
+import '../domain/run_protocol.dart';
+import '../runtime/hub_store.dart';
+import '../runtime/recall.dart';
+import '../runtime/permission_broker.dart';
+
+import '../runtime/model_provider.dart';
+import '../remote/remote_environment.dart';
+import '../storage/redactor.dart';
+
+import 'package:http/http.dart' as http;
+
+import '../domain/extension_entry.dart';
+import '../runtime/local_agent_session.dart';
+import '../runtime/local_catalog.dart';
+import '../runtime/tool_registry.dart';
+import '../transport/http_ws/gateway_transport.dart';
+import 'quota_controller.dart';
+import '../domain/persistent_session.dart';
+import 'remote_history_projection.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../attachments/image_processor.dart';
 import '../backends/agent_adapter.dart';
+import '../demo/demo_sandbox.dart';
 import '../domain/agent_capabilities.dart';
 import '../domain/agent_profile.dart';
 import '../domain/attachment_models.dart';
 import '../domain/chat_models.dart';
 import '../domain/host_profile.dart';
+import '../domain/host_workspace_models.dart';
 import '../feel/feel_service.dart';
 import '../storage/archive_store.dart';
 import 'command_policy_engine.dart';
@@ -20,6 +46,12 @@ import 'interface_prefs_controller.dart';
 import 'session_runtime_manager.dart';
 
 export 'session_runtime_manager.dart' show QueuedTurn;
+part 'chat_turns.dart';
+part 'chat_workspaces.dart';
+part 'local_chat.dart';
+part 'hub_actions.dart';
+part 'session_controls.dart';
+part 'phone_access.dart';
 
 class ArchiveStats {
   final int conversationCount;
@@ -37,7 +69,7 @@ class ArchiveStats {
   });
 }
 
-enum ConversationFilter { all, running, needsApproval, pinned }
+enum ConversationFilter { all, running, needsApproval, pinned, localAI, remote }
 
 class ChatController extends ChangeNotifier {
   static const int maxAttachmentsPerMessage = 9;
@@ -49,11 +81,25 @@ class ChatController extends ChangeNotifier {
   final SessionRuntimeManager runtimes = SessionRuntimeManager();
   final Map<String, ConversationRecord> conversations = {};
   final List<ChatFolder> folders = [];
+  final Set<String> _demoConversationIds = {};
 
   void Function(ConversationRecord conversation, String summary)?
   onTurnCompleted;
+  void Function(ConversationRecord conversation)? onTurnStarted;
+  void Function(ConversationRecord conversation, String summary, int elapsedMs)?
+  onTurnFinished;
+  void Function(ConversationRecord conversation, String reason)? onTurnFailed;
+  void Function(ConversationRecord conversation, ToolCallState toolCall)?
+  onToolCallUpdated;
   void Function(ConversationRecord conversation, PendingPermission request)?
   onPermissionRequested;
+  void Function(ConversationRecord conversation, PendingQuestion question)?
+  onQuestionRequested;
+  void Function(ConversationRecord conversation, PendingPlanReview plan)?
+  onPlanReviewRequested;
+  void Function(ConversationRecord conversation, String requestId)?
+  onInteractionResolved;
+  void Function(String conversationId)? onConversationActivated;
 
   final ValueNotifier<String> _idleStreamingText = ValueNotifier<String>('');
   final ValueNotifier<String> _idleStreamingThinking = ValueNotifier<String>(
@@ -62,16 +108,93 @@ class ChatController extends ChangeNotifier {
 
   final List<ComposerAttachment> pendingAttachments = [];
 
+  (String, int)? searchTarget;
+  final _levels = <String, AccessLevel>{};
+  late final hub = HubStore(connection.secureCredentials);
+  late final catalog = LocalCatalog(connection.secureCredentials);
+  final _scopes = <String, ToolScope>{};
+  bool get local => activeConversation?.isLocal == true;
+  ToolScope? get toolScope => _scopes[activeId];
+  PhoneBridge? phoneBridge;
+  String? _phoneChat;
+  bool _openingPhone = false;
   String activeId = '';
   String? quotedText;
   bool uploadingAttachments = false;
+  String? localError;
   bool archiveIssue = false;
 
   ArchiveStore? _archive;
   Timer? _draftTimer;
   bool _disposed = false;
 
+  final Future<bool> Function(String target, bool remote)? requestSharing;
+  final _asking = <String>{};
+
+  Future<bool> _allowSharing(ConversationRecord conv) async {
+    final ask = requestSharing;
+    if (ask == null ||
+        (isDemoMode && DemoSandbox.isDemoHostKey(conv.hostKey))) {
+      return true;
+    }
+    if (!_asking.add(conv.id)) return false;
+    try {
+      final model = conv.modelId;
+      final channelId = conv.channelId;
+      final scope = _scopes[conv.id];
+      final host = conv.isLocal
+          ? _scopes[conv.id]?.host
+          : connection.resolveHost(conv.hostKey);
+      final session = runtimes.existing(conv.id)?.session;
+      final agent = conv.agentTitle ?? conv.executable ?? 'Agent';
+      String target;
+      ModelChannelProfile? bound;
+      if (conv.isLocal) {
+        bound = (await catalog.channels())
+            .where((c) => c.id == channelId)
+            .firstOrNull;
+        if (bound == null) return false;
+        final uri = Uri.tryParse(bound.normalizedBaseUrl);
+        if (uri == null || !uri.hasAuthority || uri.userInfo.isNotEmpty) {
+          return false;
+        }
+        target = [
+          uri.origin,
+          ?model,
+          for (final s in [?scope, ...?scope?.additional])
+            'SSH · ${s.host.endpointKey} ${s.cwd}',
+        ].join(' · ');
+      } else {
+        if (host == null) return false;
+        target = ['SSH', host.endpointKey, agent, ?model].join(' · ');
+      }
+      if (_disposed || !await ask(target, !conv.isLocal)) return false;
+      if (_disposed ||
+          !identical(conversations[conv.id], conv) ||
+          !identical(scope, _scopes[conv.id]) ||
+          conv.channelId != channelId ||
+          conv.modelId != model ||
+          !identical(runtimes.existing(conv.id)?.session, session) ||
+          (conv.isLocal
+                      ? _scopes[conv.id]?.host
+                      : connection.resolveHost(conv.hostKey))
+                  ?.poolKey !=
+              host?.poolKey) {
+        return false;
+      }
+      if (bound != null) {
+        final local = _resolveSessionFor(conv, runtimes.runtimeFor(conv.id));
+        if (local is! LocalAgentSession) return false;
+        local.authorizedChannel = bound;
+      }
+      return true;
+    } finally {
+      _asking.remove(conv.id);
+    }
+  }
+
   ChatController({
+    this.requestSharing,
     required this.connection,
     ArchiveStore? archiveStore,
     CommandPolicyEngine? commandPolicy,
@@ -87,7 +210,62 @@ class ChatController extends ChangeNotifier {
       activeId.isEmpty ? null : runtimes.runtimeFor(activeId);
 
   /// Whether the currently viewed conversation is actively generating a turn.
+  RemoteSessionSnapshot? persistentSnapshotFor(String id) =>
+      runtimes.existing(id)?.remoteSnapshot;
+
+  RemoteExecutionState persistentStateFor(String id) {
+    final runtime = runtimes.existing(id);
+    if (runtime == null ||
+        !runtime.hasLiveSession ||
+        runtime.remoteSnapshot?.stale == true) {
+      return RemoteExecutionState.unknown;
+    }
+    if (runtime.pendingPermission != null) {
+      return RemoteExecutionState.waitingApproval;
+    }
+    if (runtime.pendingQuestion != null) {
+      return RemoteExecutionState.waitingInput;
+    }
+    if (runtime.running) {
+      return runtime.remoteSnapshot?.state ==
+              RemoteExecutionState.waitingApproval
+          ? RemoteExecutionState.waitingApproval
+          : runtime.remoteSnapshot?.state == RemoteExecutionState.waitingInput
+          ? RemoteExecutionState.waitingInput
+          : RemoteExecutionState.running;
+    }
+    return RemoteExecutionState.idle;
+  }
+
   bool get running => isConversationRunning(activeId);
+
+  bool get readOnlyRemote {
+    final s = _activeRuntime?.session;
+    return s is ControlledSession && !(s as ControlledSession).canControl;
+  }
+
+  Future<bool> takeControl() async {
+    final s = _activeRuntime?.session;
+    if (s is! ControlledSession) return false;
+    try {
+      final ok = await (s as ControlledSession).takeControl();
+      _notify();
+      return ok && identical(_activeRuntime?.session, s);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool get observingOnly {
+    if (readOnlyRemote) return true;
+    final rt = _activeRuntime;
+    final session = rt?.session;
+    return rt != null &&
+        rt.running &&
+        rt.activeAnswer == null &&
+        session is PersistentAgentSession &&
+        !(session as PersistentAgentSession).persistence.attachRunning;
+  }
 
   /// Whether ANY conversation (foreground or background) is running.
   bool get anyRunning => runtimes.anyRunning;
@@ -111,10 +289,11 @@ class ChatController extends ChangeNotifier {
       interfacePrefs?.defaultChatPermission ??
       ChatPermissionPreset.workspaceEdit;
 
-  ChatCollabMode get activeChatMode =>
-      _activeRuntime?.chatMode ??
-      interfacePrefs?.defaultChatMode ??
-      ChatCollabMode.standard;
+  ChatCollabMode get activeChatMode => controlsSnapshot.plan
+      ? ChatCollabMode.plan
+      : _activeRuntime?.chatMode ??
+            interfacePrefs?.defaultChatMode ??
+            ChatCollabMode.standard;
 
   PendingPermission? get pendingPermission => _activeRuntime?.pendingPermission;
   set pendingPermission(PendingPermission? value) {
@@ -138,6 +317,8 @@ class ChatController extends ChangeNotifier {
     ChatPermissionPreset preset, {
     bool saveAsDefault = false,
   }) {
+    if (local) return;
+    _levels.remove(activeId);
     final rt = _ensureActiveRuntime;
     if (rt != null) {
       rt.permissionPreset = preset;
@@ -150,9 +331,16 @@ class ChatController extends ChangeNotifier {
   }
 
   void setChatMode(ChatCollabMode mode, {bool saveAsDefault = false}) {
+    if (running || readOnlyRemote) return;
+    if (mode == ChatCollabMode.plan || controlsSnapshot.plan) {
+      if (!controlsSnapshot.canPlan) return;
+      unawaited(planMode(mode == ChatCollabMode.plan));
+    }
     final rt = _ensureActiveRuntime;
     if (rt != null) {
-      rt.chatMode = mode;
+      rt.chatMode = mode == ChatCollabMode.plan
+          ? ChatCollabMode.standard
+          : mode;
     }
     if (saveAsDefault) {
       unawaited(interfacePrefs?.setDefaultChatMode(mode));
@@ -175,6 +363,7 @@ class ChatController extends ChangeNotifier {
   /// (either its own live session or the shared connection's active session
   /// on the same host).
   bool get isActiveConversationOnline {
+    if (local) return true;
     final rt = _activeRuntime;
     if (rt != null && rt.hasLiveSession) return true;
     final conv = activeConversation;
@@ -190,15 +379,18 @@ class ChatController extends ChangeNotifier {
   /// Resolves a human-readable host label for [conv], preferring the latest
   /// saved/connected host display label, falling back to the archived snapshot.
   String? hostLabelFor(ConversationRecord? conv) {
+    if (conv?.isLocal == true) return conv!.hostLabel;
     if (conv == null) return connection.verifiedHost?.displayLabel;
     if (conv.hostKey != null && conv.hostKey!.isNotEmpty) {
-      final live = connection.resolveHost(conv.hostKey);
+      final live = connection.resolveHost(conv.hostKey ?? '__unbound__');
       if (live != null) return live.displayLabel;
     }
     if (conv.hostLabel != null && conv.hostLabel!.isNotEmpty) {
       return conv.hostLabel;
     }
-    return connection.hostDisplayLabel(conv.hostKey);
+    return (conv.hostKey?.isNotEmpty ?? false)
+        ? connection.hostDisplayLabel(conv.hostKey)
+        : 'Unassigned host';
   }
 
   void clearInterruptedFlag() {
@@ -213,6 +405,10 @@ class ChatController extends ChangeNotifier {
   ConversationRecord? get activeConversation => conversations[activeId];
 
   List<ChatMessage> get entries => activeConversation?.entries ?? const [];
+
+  List<ConversationRecord> get searchableConversations =>
+      conversations.values.toList()
+        ..sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
 
   List<ConversationRecord> get sortedConversations {
     final list = conversations.values.where((c) => !c.isArchived).toList();
@@ -250,6 +446,10 @@ class ChatController extends ChangeNotifier {
         return false;
       }
       switch (filter) {
+        case ConversationFilter.localAI:
+          if (!c.isLocal) return false;
+        case ConversationFilter.remote:
+          if (c.isLocal) return false;
         case ConversationFilter.all:
           break;
         case ConversationFilter.running:
@@ -260,12 +460,14 @@ class ChatController extends ChangeNotifier {
           if (!c.isPinned) return false;
       }
       if (lower.isEmpty) return true;
-      if ('${c.title} ${c.agentTitle ?? ''} ${c.hostLabel ?? ''} ${c.hostKey ?? ''} ${c.cwd ?? ''}'
+      if ('${c.title} ${c.modelId ?? ''} ${c.agentTitle ?? ''} ${c.hostLabel ?? ''} ${c.hostKey ?? ''} ${c.cwd ?? ''}'
           .toLowerCase()
           .contains(lower)) {
         return true;
       }
-      return c.entries.any((m) => m.body.toLowerCase().contains(lower));
+      return c.entries.any(
+        (m) => Recall.messageText(m).toLowerCase().contains(lower),
+      );
     }).toList();
     list.sort((a, b) {
       if (a.isArchived != b.isArchived) return a.isArchived ? 1 : -1;
@@ -351,7 +553,9 @@ class ChatController extends ChangeNotifier {
     if (activeId == id) {
       activeId = '';
       _resetComposerDraftUi();
-      connection.clearSelectedAgent(closeSession: !anyRunning);
+      if (!conv.isLocal) {
+        connection.clearSelectedAgent(closeSession: !anyRunning);
+      }
     }
     persistNow();
     notifyListeners();
@@ -411,15 +615,23 @@ class ChatController extends ChangeNotifier {
       id: newId,
       title: '${conv.title} (fork)',
       route: conv.route,
+      channelId: conv.channelId,
+      assistantId: conv.assistantId,
+      sourceId: conv.id,
       hostKey: conv.hostKey,
       hostLabel: hostLabelFor(conv),
       workspaceId: conv.workspaceId,
+      executionWorkspaceId: conv.executionWorkspaceId,
+      defaultCwd: conv.defaultCwd,
       folderId: conv.folderId,
       agentTitle: conv.agentTitle,
       protocol: conv.protocol,
       executable: conv.executable,
       cwd: conv.cwd,
       args: List.of(conv.args),
+      agentEnvVars: Map<String, String>.from(conv.agentEnvVars),
+      agentConfigId: conv.agentConfigId,
+      requiresAgentEnvironment: conv.requiresAgentEnvironment,
       modelId: conv.modelId,
       effortId: conv.effortId,
       modeId: conv.modeId,
@@ -451,6 +663,21 @@ class ChatController extends ChangeNotifier {
     final target = conv.entries[assistantIndex];
     final promptMsg = conv.entries[assistantIndex - 1];
     if (target.isUser || !promptMsg.isUser) return;
+    if (requestSharing != null &&
+        (!await _allowSharing(conv) ||
+            rt.running ||
+            activeConversation != conv ||
+            assistantIndex >= conv.entries.length ||
+            conv.entries[assistantIndex] != target)) {
+      return;
+    }
+    if (conv.isLocal &&
+        (assistantIndex != conv.entries.length - 1 ||
+            promptMsg.attachments.isNotEmpty)) {
+      localError = '请从最新文本消息重试 · Retry the latest text turn';
+      _notify();
+      return;
+    }
 
     target.ensureVersionsInitialized();
     final sw = Stopwatch()..start();
@@ -498,6 +725,7 @@ class ChatController extends ChangeNotifier {
       target.elapsedMs = sw.elapsedMilliseconds;
       target.versions.add(target.snapshotCurrentVersion());
       target.activeVersionIndex = target.versions.length - 1;
+      rt.pendingPermission = null;
       rt.activeAnswer = null;
       rt.activeStreamTick = null;
       rt.pendingPermission = null;
@@ -525,7 +753,19 @@ class ChatController extends ChangeNotifier {
     }
     final rt = runtimes.runtimeFor(conv.id);
     if (rt.running) return;
+    final session = _resolveSessionFor(conv, rt);
+    // An edit-and-resend is not a local edit. Leave history untouched if
+    // there is no session to receive the new prompt.
+    if (session == null || session.isClosed) return;
     final userMsg = conv.entries[userIndex];
+    if (requestSharing != null &&
+        (!await _allowSharing(conv) ||
+            rt.running ||
+            activeConversation != conv ||
+            userIndex >= conv.entries.length ||
+            conv.entries[userIndex] != userMsg)) {
+      return;
+    }
     userMsg.ensureVersionsInitialized();
     userMsg.body = trimmed;
     userMsg.versions.add(userMsg.snapshotCurrentVersion());
@@ -533,17 +773,13 @@ class ChatController extends ChangeNotifier {
     if (userIndex + 1 < conv.entries.length) {
       conv.entries.removeRange(userIndex + 1, conv.entries.length);
     }
-    final session = _resolveSessionFor(conv, rt);
-    if (session == null || session.isClosed) {
-      persistNow();
-      notifyListeners();
-      return;
-    }
     final sw = Stopwatch()..start();
     final answer = ChatMessage(
       false,
       '',
-      modelId: connection.currentCapabilities.currentModelId ?? conv.modelId,
+      modelId: conv.isLocal
+          ? conv.modelId
+          : connection.currentCapabilities.currentModelId ?? conv.modelId,
       effortId: connection.currentCapabilities.currentEffortId ?? conv.effortId,
     );
     conv.entries.add(answer);
@@ -582,6 +818,7 @@ class ChatController extends ChangeNotifier {
       rt.flushTimer = null;
       _flushRuntime(conv, rt);
       answer.elapsedMs = sw.elapsedMilliseconds;
+      rt.pendingPermission = null;
       rt.activeAnswer = null;
       rt.activeStreamTick = null;
       rt.running = false;
@@ -604,6 +841,9 @@ class ChatController extends ChangeNotifier {
           entry.key,
           entry.value as Map<String, dynamic>,
         );
+        for (final m in record.entries) {
+          if (m.delivery == 'pending') m.delivery = 'unknown';
+        }
         conversations.putIfAbsent(entry.key, () => record);
       }
       final selected = raw['selected'];
@@ -625,14 +865,26 @@ class ChatController extends ChangeNotifier {
     return ArchiveStore(File('${folder.path}/agent-chat/history.json'));
   }
 
-  String routeKey(HostProfile host, AgentProfile agent) => jsonEncode([
-    host.hostKey,
-    host.fingerprint,
-    agent.protocol.wireName,
-    agent.executable,
-    agent.cwd,
-    agent.args,
-  ]);
+  String routeKey(HostProfile host, AgentProfile agent) {
+    final parts = <Object?>[
+      host.hostKey,
+      host.fingerprint,
+      agent.protocol.wireName,
+      agent.executable,
+      agent.cwd,
+      agent.args,
+    ];
+    if (agent.configId.isNotEmpty) {
+      parts.add(agent.configId);
+    } else if (agent.envVars.isNotEmpty) {
+      final sortedEnv = <String, String>{
+        for (final k in (agent.envVars.keys.toList()..sort()))
+          k: agent.envVars[k] ?? '',
+      };
+      parts.add(sha256.convert(utf8.encode(jsonEncode(sortedEnv))).toString());
+    }
+    return jsonEncode(parts);
+  }
 
   String openForAgent(
     HostProfile host,
@@ -642,10 +894,18 @@ class ChatController extends ChangeNotifier {
     if (currentDraft != null && activeConversation != null) {
       activeConversation!.draft = currentDraft;
     }
-    _resetComposerDraftUi();
+    _parkDraft();
+    final current = activeConversation;
+    final binding =
+        current?.hostKey == host.hostKey &&
+            current?.executionWorkspaceId != null
+        ? resolveWorkspace?.call(host.hostKey, current?.executionWorkspaceId)
+        : rememberedWorkspace?.call(host.hostKey, agent);
+    final original = agent.cwd;
+    if (binding != null) agent = agent.copyWith(cwd: binding.remotePath);
     final route = routeKey(host, agent);
     final matching = conversations.values
-        .where((c) => c.route == route)
+        .where((c) => c.route == route && c.executionWorkspaceId == binding?.id)
         .fold<ConversationRecord?>(
           null,
           (best, item) => best == null || item.updatedAtMs >= best.updatedAtMs
@@ -655,27 +915,47 @@ class ChatController extends ChangeNotifier {
     if (matching != null) {
       activeId = matching.id;
     } else {
-      activeId = _createConversation(host, agent, route);
+      activeId = _createConversation(
+        host,
+        agent,
+        route,
+        workspace: binding,
+        defaultCwd: binding == null ? null : original,
+      );
     }
+    _restoreFiles();
     runtimes.markRead(activeId);
     _initRuntimeDefaults(activeId);
     _syncConnectionViewFor(activeId, fallbackAgent: agent);
     persistNow();
+    onConversationActivated?.call(activeId);
     notifyListeners();
     return activeConversation!.draft;
   }
 
+  WorkspaceRecord? Function(String?, String?)? resolveWorkspace;
+  WorkspaceRecord? Function(String, AgentProfile)? rememberedWorkspace;
+  Future<void> Function(String, AgentProfile, WorkspaceRecord?)?
+  rememberWorkspace;
   String newConversation(
     HostProfile host,
     AgentProfile agent, {
+    WorkspaceRecord? workspace,
+    String? defaultCwd,
     String? currentDraft,
   }) {
     if (currentDraft != null && activeConversation != null) {
       activeConversation!.draft = currentDraft;
     }
-    _resetComposerDraftUi();
+    _parkDraft();
     final route = routeKey(host, agent);
-    activeId = _createConversation(host, agent, route);
+    activeId = _createConversation(
+      host,
+      agent,
+      route,
+      workspace: workspace,
+      defaultCwd: defaultCwd,
+    );
     _initRuntimeDefaults(activeId);
     // Keep any background running conversations alive; only switch foreground agent view.
     if (anyRunning) {
@@ -697,11 +977,18 @@ class ChatController extends ChangeNotifier {
     if (currentDraft != null && activeConversation != null) {
       activeConversation!.draft = currentDraft;
     }
-    _resetComposerDraftUi();
+    _parkDraft();
     activeId = id;
+    _restoreFiles();
     runtimes.markRead(id);
-    _syncConnectionViewFor(id, autoConnectIfOffline: autoConnectIfOffline);
+    _syncConnectionViewFor(
+      id,
+      autoConnectIfOffline:
+          autoConnectIfOffline ||
+          activeConversation?.persistentSessions == true,
+    );
     persistNow();
+    onConversationActivated?.call(id);
     notifyListeners();
     return activeConversation!.draft;
   }
@@ -709,7 +996,11 @@ class ChatController extends ChangeNotifier {
   void _initRuntimeDefaults(String conversationId) {
     final rt = runtimes.runtimeFor(conversationId);
     if (interfacePrefs != null) {
-      rt.permissionPreset = interfacePrefs!.defaultChatPermission;
+      rt.permissionPreset =
+          interfacePrefs!.defaultChatPermission ==
+              ChatPermissionPreset.fullAccess
+          ? ChatPermissionPreset.workspaceEdit
+          : interfacePrefs!.defaultChatPermission;
       rt.autoApproveForChat =
           rt.permissionPreset == ChatPermissionPreset.fullAccess;
       rt.chatMode = interfacePrefs!.defaultChatMode;
@@ -723,10 +1014,12 @@ class ChatController extends ChangeNotifier {
   }) {
     final conv = conversations[id];
     final rt = runtimes.existing(id);
+    if (conv?.isLocal == true) {
+      if (rt == null) configureLocal(mode: conv!.modeId ?? 'standard');
+      return;
+    }
     final agent = _agentProfileForConversation(conv) ?? fallbackAgent;
-    final convHost = conv?.hostKey != null
-        ? connection.resolveHost(conv!.hostKey)
-        : connection.verifiedHost;
+    final convHost = connection.resolveHost(conv?.hostKey ?? '__unbound__');
 
     if (rt != null && rt.hasLiveSession) {
       if (convHost != null &&
@@ -734,6 +1027,11 @@ class ChatController extends ChangeNotifier {
         connection.focusHost(convHost, agent: agent, session: rt.session);
       } else {
         connection.focusSessionView(agent: agent, session: rt.session);
+      }
+      if (conv?.persistentSessions == true &&
+          !rt.running &&
+          conv!.entries.isNotEmpty) {
+        unawaited(pullRemoteHistory(id));
       }
       return;
     }
@@ -752,23 +1050,15 @@ class ChatController extends ChangeNotifier {
       return;
     }
 
-    if (anyRunning) {
-      // Never tear down a background conversation's live session!
-      connection.focusSessionView(agent: agent, session: null);
-      return;
-    }
-
-    if (autoConnectIfOffline &&
-        convHost != null &&
-        convHost.fingerprint.isNotEmpty &&
-        connection.autoReconnectLastHost &&
-        connection.hasAnyCredentialFor(convHost.hostKey)) {
-      if (agent != null) {
-        connection.focusSessionView(agent: agent, session: null);
+    if (convHost != null && agent != null && fallbackAgent == null) {
+      // Keep the previous SSH pool alive without exposing its Agent to this draft.
+      connection.clearSelectedAgent(closeSession: false);
+      warmActiveProfile();
+      if (autoConnectIfOffline &&
+          connection.autoReconnectLastHost &&
+          connection.hasAnyCredentialFor(convHost.hostKey)) {
+        unawaited(_restoreTarget(id, convHost));
       }
-      unawaited(
-        connection.autoReconnectHost(convHost.hostKey, resumeAgent: true),
-      );
       return;
     }
 
@@ -779,16 +1069,89 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<void> _restoreTarget(String id, HostProfile host) async {
+    try {
+      final ok = await connection.ensureHostConnected(
+        host.hostKey,
+        focus: false,
+      );
+      if (_disposed ||
+          !ok ||
+          activeId != id ||
+          connection.resolveHost(host.hostKey)?.poolKey != host.poolKey) {
+        return;
+      }
+      _syncConnectionViewFor(id, autoConnectIfOffline: true);
+    } catch (_) {
+      // The offline conversation remains readable and can be retried.
+    }
+  }
+
+  final quota = QuotaController();
+
+  AgentQuotaTarget? quotaTargetFor(ConversationRecord? conversation) {
+    final host = connection.resolveHost(conversation?.hostKey);
+    final agent = _agentProfileForConversation(conversation);
+    if (host == null || agent == null) return null;
+    return AgentQuotaTarget(host, connection.configuredAgent(host, agent));
+  }
+
+  List<AgentQuotaTarget> get quotaTargets {
+    final targets = <String, AgentQuotaTarget>{};
+    for (final host in connection.savedHosts.values) {
+      for (final agent in connection.candidatesForHost(host.hostKey)) {
+        final target = AgentQuotaTarget(
+          host,
+          connection.configuredAgent(host, agent),
+        );
+        targets[target.key] = target;
+      }
+    }
+    for (final conversation in sortedConversations) {
+      final target = quotaTargetFor(conversation);
+      if (target != null) targets.putIfAbsent(target.key, () => target);
+    }
+    return targets.values.toList();
+  }
+
+  AgentProfile? get historyAgent => activeConversation?.executable == null
+      ? connection.selectedAgent
+      : _agentProfileForConversation(activeConversation);
+
   AgentProfile? _agentProfileForConversation(ConversationRecord? conv) {
     if (conv == null || conv.executable == null || conv.cwd == null) {
       return null;
     }
+    final configId = conv.agentConfigId ?? '';
+    var env = conv.agentEnvVars;
+    if (configId.isNotEmpty) {
+      final hostKey = conv.hostKey;
+      if (hostKey == null) return null;
+      final matches = connection
+          .customAgentsForHost(hostKey)
+          .where((config) => config.id == configId);
+      if (matches.length != 1) return null;
+      final saved = matches.single.toAgentProfile(fallbackCwd: conv.cwd!);
+      if (saved.executable != conv.executable ||
+          saved.protocol != conv.protocol ||
+          saved.cwd != (conv.defaultCwd ?? conv.cwd) ||
+          !listEquals(saved.args, conv.args)) {
+        return null;
+      }
+      env = saved.envVars;
+    }
+    if (conv.requiresAgentEnvironment && env.isEmpty) return null;
     return AgentProfile(
       conv.agentTitle ?? 'Agent',
       conv.executable!,
       conv.cwd!,
       conv.args,
       conv.protocol,
+      env,
+      configId,
+      conv.persistentSessions,
+      conv.persistentScope,
+      conv.foregroundOnly,
     );
   }
 
@@ -797,14 +1160,43 @@ class ChatController extends ChangeNotifier {
       unawaited(stopConversation(id));
     }
     runtimes.remove(id);
-    conversations.remove(id);
+    _levels.remove(id);
+    _scopes.remove(id);
+    _attachmentDrafts.remove(id);
+    final deleted = conversations.remove(id);
     if (activeId == id) {
       activeId = '';
       _resetComposerDraftUi();
-      connection.clearSelectedAgent(closeSession: !anyRunning);
+      if (deleted?.isLocal != true) {
+        connection.clearSelectedAgent(closeSession: !anyRunning);
+      }
     }
     persistNow();
     notifyListeners();
+  }
+
+  final _attachmentDrafts = <String, List<ComposerAttachment>>{};
+  void _parkDraft() {
+    if (activeId.isNotEmpty && pendingAttachments.isNotEmpty) {
+      _attachmentDrafts[activeId] = List.of(pendingAttachments);
+    }
+    _resetComposerDraftUi();
+  }
+
+  void _restoreFiles() {
+    pendingAttachments.addAll(_attachmentDrafts.remove(activeId) ?? const []);
+  }
+
+  void warmActiveProfile() {
+    final conv = activeConversation;
+    final host = connection.resolveHost(conv?.hostKey ?? '');
+    final agent = _agentProfileForConversation(conv);
+    if (host != null &&
+        agent != null &&
+        routeKey(host, agent) == conv?.route &&
+        connection.activeSession == null) {
+      connection.prepareCapabilities(host, agent);
+    }
   }
 
   void _resetComposerDraftUi() {
@@ -836,10 +1228,12 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void enqueueMessage(String text) {
+  bool enqueueMessage(String text) {
     final trimmed = text.trim();
     final rt = _ensureActiveRuntime;
-    if (rt == null || (trimmed.isEmpty && pendingAttachments.isEmpty)) return;
+    if (rt == null || (trimmed.isEmpty && pendingAttachments.isEmpty)) {
+      return false;
+    }
     rt.queuedTurns.add(
       QueuedTurn(
         id: '${DateTime.now().microsecondsSinceEpoch}',
@@ -849,6 +1243,7 @@ class ChatController extends ChangeNotifier {
     );
     pendingAttachments.clear();
     notifyListeners();
+    return true;
   }
 
   void removeQueuedTurn(String id) {
@@ -871,15 +1266,39 @@ class ChatController extends ChangeNotifier {
   Future<void> respondPermission(PermissionDecision decision) async {
     final rt = _activeRuntime;
     final req = rt?.pendingPermission;
-    if (rt == null || req == null) return;
+    final conv = activeConversation;
+    if (rt == null || req == null || conv == null) return;
+    final session = _resolveSessionFor(conv, rt);
+    if (session == null) return;
     rt.pendingPermission = null;
+    // A backend-wide grant would bypass subsequent local checks.
     if (decision == PermissionDecision.allowForChat) {
-      rt.autoApproveForChat = true;
-      rt.permissionPreset = ChatPermissionPreset.fullAccess;
+      decision = conv.isLocal
+          ? PermissionDecision.deny
+          : PermissionDecision.allowOnce;
+    }
+    if (connection.permissionPolicy.isStrictDeny ||
+        !conv.isLocal &&
+            PermissionBroker(commandPolicy)
+                    .scan(
+                      req.commandOrPath.isEmpty ? req.title : req.commandOrPath,
+                      level:
+                          rt.permissionPreset == ChatPermissionPreset.readOnly
+                          ? AccessLevel.read
+                          : AccessLevel.ask,
+                      strict: false,
+                    )
+                    .action ==
+                CommandRuleAction.deny) {
+      decision = PermissionDecision.deny;
     }
     unawaited(
       commandPolicy.recordAudit(
-        command: req.commandOrPath.isNotEmpty ? req.commandOrPath : req.title,
+        command: conv.isLocal
+            ? 'Local tool · ${req.requestId}'
+            : req.commandOrPath.isNotEmpty
+            ? req.commandOrPath
+            : req.title,
         decision: decision == PermissionDecision.deny
             ? CommandRuleAction.deny
             : CommandRuleAction.allow,
@@ -889,26 +1308,44 @@ class ChatController extends ChangeNotifier {
     feel?.moment(
       decision == PermissionDecision.deny ? HapticKind.off : HapticKind.on,
     );
+    onInteractionResolved?.call(conv, req.requestId);
     notifyListeners();
-    final session = rt.session ?? connection.activeSession;
-    await session?.respondPermission(req.requestId, decision);
+    await session.respondPermission(req.requestId, decision);
   }
 
-  Future<void> answerQuestion(List<String> answers) async {
+  final _answeringQuestions = <PendingQuestion>{};
+
+  Future<bool> answerQuestion(List<String> answers) async {
     final rt = _activeRuntime;
     final q = rt?.pendingQuestion;
-    if (rt == null || q == null) return;
-    rt.pendingQuestion = null;
-    final list = entries;
+    final conv = activeConversation;
+    if (rt == null || q == null || conv == null) return false;
+    final session = _resolveSessionFor(conv, rt);
+    if (session == null || !_answeringQuestions.add(q)) return false;
+    try {
+      if (requestSharing != null &&
+          (!await _allowSharing(conv) ||
+              rt.pendingQuestion != q ||
+              activeConversation != conv)) {
+        return false;
+      }
+      await session.answerQuestion(q.requestId, answers);
+    } catch (_) {
+      return false;
+    } finally {
+      _answeringQuestions.remove(q);
+    }
+    if (identical(rt.pendingQuestion, q)) rt.pendingQuestion = null;
+    final list = conv.entries;
     if (list.isNotEmpty && !list.last.isUser) {
       list.last.answeredQuestions.add(
         AnsweredQuestionRecord(prompt: q.prompt, answers: List.of(answers)),
       );
     }
     persistNow();
+    onInteractionResolved?.call(conv, q.requestId);
     notifyListeners();
-    final session = rt.session ?? connection.activeSession;
-    await session?.answerQuestion(q.requestId, answers);
+    return true;
   }
 
   /// Hands off the current conversation to [targetAgent] in the same workspace
@@ -918,15 +1355,20 @@ class ChatController extends ChangeNotifier {
     AgentProfile targetAgent,
     String handoffPrompt,
   ) {
-    final currentCwd = activeConversation?.cwd ?? targetAgent.cwd;
-    final scopedTarget = AgentProfile(
-      targetAgent.title,
-      targetAgent.executable,
-      currentCwd,
-      targetAgent.args,
-      targetAgent.protocol,
+    final prior = activeConversation;
+    final same = prior != null && prior.hostKey == host.hostKey;
+    final binding = same
+        ? resolveWorkspace?.call(host.hostKey, prior.executionWorkspaceId)
+        : null;
+    final scopedTarget = targetAgent.copyWith(
+      cwd: same ? prior.cwd : targetAgent.cwd,
     );
-    newConversation(host, scopedTarget);
+    newConversation(
+      host,
+      scopedTarget,
+      workspace: binding,
+      defaultCwd: targetAgent.cwd,
+    );
     if (activeConversation != null) {
       activeConversation!.draft = handoffPrompt;
       persistNow();
@@ -937,8 +1379,13 @@ class ChatController extends ChangeNotifier {
 
   void dismissPlanReview() {
     final rt = _activeRuntime;
-    if (rt == null || rt.pendingPlanReview == null) return;
+    final conv = activeConversation;
+    final plan = rt?.pendingPlanReview;
+    if (rt == null || plan == null) return;
     rt.pendingPlanReview = null;
+    if (conv != null) {
+      onInteractionResolved?.call(conv, plan.requestId);
+    }
     notifyListeners();
   }
 
@@ -970,6 +1417,9 @@ class ChatController extends ChangeNotifier {
     final store = _archive;
     if (store != null && store.readOnly) return false;
     runtimes.disposeAll();
+    _attachmentDrafts.clear();
+    _levels.clear();
+    _scopes.clear();
     conversations.clear();
     activeId = '';
     _idleStreamingText.value = '';
@@ -1001,16 +1451,169 @@ class ChatController extends ChangeNotifier {
     _draftTimer = Timer(const Duration(milliseconds: 550), persistNow);
   }
 
+  bool get isDemoMode => connection.isDemoMode;
+
+  /// Enters offline Interactive Demo Mode and seeds two sample conversations
+  /// across `Demo Mac Studio` and `Demo GPU Server` without touching history.
+  void enterDemoMode({Duration stepDelay = const Duration(milliseconds: 35)}) {
+    connection.enterDemoMode(stepDelay: stepDelay);
+    // Clean any stale demo chats first.
+    for (final id in _demoConversationIds.toList()) {
+      runtimes.remove(id);
+      _attachmentDrafts.remove(id);
+      conversations.remove(id);
+    }
+    _demoConversationIds.clear();
+
+    const macHost = DemoSandbox.demoHostMac;
+    const gpuHost = DemoSandbox.demoHostGpu;
+    const macAgent = DemoSandbox.codexDemo;
+    const gpuAgent = DemoSandbox.hermesDemo;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final gpuConvId = 'demo_conv_gpu';
+    conversations[gpuConvId] = ConversationRecord(
+      id: gpuConvId,
+      title: 'GPU Server · Model Benchmark',
+      route: routeKey(gpuHost, gpuAgent),
+      hostKey: gpuHost.hostKey,
+      hostLabel: gpuHost.displayLabel,
+      agentTitle: gpuAgent.title,
+      protocol: gpuAgent.protocol,
+      executable: gpuAgent.executable,
+      cwd: gpuAgent.cwd,
+      args: gpuAgent.args,
+      modelId: 'claude-4-5-sonnet',
+      effortId: 'high',
+      modeId: 'auto',
+      updatedAtMs: now - 60000,
+      entries: [
+        ChatMessage(
+          true,
+          'Check GPU utilization and latency on Demo GPU Server.',
+        ),
+        ChatMessage(
+          false,
+          '**[Demo · Demo GPU Server · Hermes]**\n\n'
+          'GPU memory is healthy (`14.2 / 24.0 GB`), median token latency is `18 ms`.\n'
+          '- Switch between `Demo Mac Studio` and `Demo GPU Server` anytime in the left drawer.\n'
+          '- You can also send a message right here to test live streaming replies.',
+          thinking: 'Querying simulated GPU telemetry and service health…',
+          modelId: 'claude-4-5-sonnet',
+          effortId: 'high',
+          elapsedMs: 640,
+        ),
+      ],
+    );
+    _demoConversationIds.add(gpuConvId);
+
+    final macConvId = 'demo_conv_mac';
+    conversations[macConvId] = ConversationRecord(
+      id: macConvId,
+      title: 'AgentLink Sandbox · Quick Tour',
+      route: routeKey(macHost, macAgent),
+      hostKey: macHost.hostKey,
+      hostLabel: macHost.displayLabel,
+      agentTitle: macAgent.title,
+      protocol: macAgent.protocol,
+      executable: macAgent.executable,
+      cwd: macAgent.cwd,
+      args: macAgent.args,
+      modelId: 'gpt-6-luna',
+      effortId: 'medium',
+      modeId: 'auto',
+      updatedAtMs: now,
+      entries: [
+        ChatMessage(true, 'Show me what AgentLink can do on my Mac.'),
+        ChatMessage(
+          false,
+          'Welcome to **AgentLink Interactive Demo Mode**!\n\n'
+          'Try these features right now (100% offline, no SSH server needed):\n'
+          '1. **Send any prompt below** to watch live streaming Markdown, thinking steps, tool calls, and diff previews.\n'
+          '2. **Swipe from the left edge** to filter conversations across `Demo Mac Studio` and `Demo GPU Server`.\n'
+          '3. **Tap the model pill** in the top bar to switch models and reasoning effort.\n'
+          '4. Tap **Exit Demo** anytime to connect your own Mac/Linux SSH host.',
+          thinking: 'Preparing interactive sandbox tour on Demo Mac Studio…',
+          toolCalls: const [
+            ToolCallState(
+              id: 'demo_intro_tool',
+              verb: 'Run',
+              summary: 'Inspect workspace & check git status',
+              status: ToolCallStatus.completed,
+              argsJson: 'git status --short',
+              output: 'On branch main — working tree clean',
+            ),
+          ],
+          diffs: const [
+            FileDiffSummary(
+              path: 'lib/app_demo.dart',
+              addedLines: 8,
+              removedLines: 2,
+              unifiedDiff:
+                  '@@ -1,4 +1,10 @@\n'
+                  '-// Setup pending\n'
+                  '+// Connected to private SSH host via AgentLink\n'
+                  '+const ready = true;\n',
+            ),
+          ],
+          modelId: 'gpt-6-luna',
+          effortId: 'medium',
+          elapsedMs: 520,
+        ),
+      ],
+    );
+    _demoConversationIds.add(macConvId);
+
+    activeId = macConvId;
+    final macSession = connection.activeSession;
+    if (macSession != null) {
+      final rt = runtimes.runtimeFor(macConvId);
+      rt.bindSession(
+        macSession,
+        _sessionEventsFor(conversations[macConvId]!, rt, macSession),
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Exits Demo Mode and cleans up all temporary sandbox conversations.
+  void exitDemoMode() {
+    for (final id in _demoConversationIds.toList()) {
+      runtimes.remove(id);
+      _attachmentDrafts.remove(id);
+      conversations.remove(id);
+    }
+    _demoConversationIds.clear();
+    if (!conversations.containsKey(activeId)) {
+      activeId = sortedConversations.isNotEmpty
+          ? sortedConversations.first.id
+          : '';
+    }
+    connection.exitDemoMode();
+    notifyListeners();
+  }
+
   void persistNow({String? overrideDraft}) {
     final store = _archive;
     if (overrideDraft != null && activeConversation != null) {
       activeConversation!.draft = overrideDraft;
     }
     if (store == null || store.readOnly) return;
+    final persistedChats = <String, dynamic>{};
+    for (final entry in conversations.entries) {
+      if (_demoConversationIds.contains(entry.key) ||
+          DemoSandbox.isDemoHostKey(entry.value.hostKey)) {
+        continue;
+      }
+      persistedChats[entry.key] = entry.value.toJson();
+    }
+    final persistedSelected = _demoConversationIds.contains(activeId)
+        ? ''
+        : activeId;
     final snapshot = <String, dynamic>{
       'version': ArchiveStore.currentVersion,
-      'selected': activeId,
-      'chats': conversations.map((id, c) => MapEntry(id, c.toJson())),
+      'selected': persistedSelected,
+      'chats': persistedChats,
     };
     unawaited(
       store
@@ -1043,7 +1646,7 @@ class ChatController extends ChangeNotifier {
       effortId: conv.effortId,
       modeId: conv.modeId,
     );
-    final convHost = connection.resolveHost(conv.hostKey);
+    final convHost = connection.resolveHost(conv.hostKey ?? '__unbound__');
     if (convHost == null) return false;
     if (!connection.isHostConnected(convHost.hostKey)) {
       final hostOk = await connection.ensureHostConnected(
@@ -1058,7 +1661,8 @@ class ChatController extends ChangeNotifier {
         ((conv.hostKey?.isNotEmpty ?? false) ? null : connection.selectedAgent);
     if (agent == null) return false;
 
-    if (anyRunning ||
+    if (activeId != conversationId ||
+        anyRunning ||
         (connection.verifiedHost != null &&
             connection.verifiedHost!.hostKey != convHost.hostKey)) {
       final session = await connection.openIndependentSession(
@@ -1070,17 +1674,22 @@ class ChatController extends ChangeNotifier {
       );
       if (session == null) return false;
       final rt = runtimes.runtimeFor(conv.id);
-      rt.bindSession(
-        session,
-        (ev) => _handleSessionEventFor(conv, rt, session, ev),
-      );
+      rt.bindSession(session, _sessionEventsFor(conv, rt, session));
+      _restorePersistentSession(conv, rt, session);
       notifyListeners();
       return true;
     }
 
-    if (connection.selectedAgent?.executable != agent.executable ||
+    if (connection.selectedAgent?.foregroundOnly != agent.foregroundOnly ||
+        connection.selectedAgent?.persistentScope != agent.persistentScope ||
+        connection.selectedAgent?.persistentSessions !=
+            agent.persistentSessions ||
+        connection.selectedAgent?.executable != agent.executable ||
         connection.selectedAgent?.cwd != agent.cwd ||
-        connection.selectedAgent?.protocol != agent.protocol) {
+        connection.selectedAgent?.protocol != agent.protocol ||
+        connection.selectedAgent?.configId != agent.configId ||
+        !listEquals(connection.selectedAgent?.args, agent.args) ||
+        !mapEquals(connection.selectedAgent?.envVars, agent.envVars)) {
       connection.focusHost(convHost, agent: agent, session: null);
     }
     final ok = await connection.connectAgent(
@@ -1091,10 +1700,78 @@ class ChatController extends ChangeNotifier {
     if (ok && connection.activeSession != null) {
       final rt = runtimes.runtimeFor(conv.id);
       final s = connection.activeSession!;
-      rt.bindSession(s, (ev) => _handleSessionEventFor(conv, rt, s, ev));
+      rt.bindSession(s, _sessionEventsFor(conv, rt, s));
+      _restorePersistentSession(conv, rt, s);
       notifyListeners();
     }
     return ok;
+  }
+
+  final _pulls = <String, Future<bool>>{};
+
+  Future<bool> pullRemoteHistory(String id) => _pulls.putIfAbsent(
+    id,
+    () => _pull(id).whenComplete(() {
+      _pulls.remove(id);
+    }),
+  );
+
+  Future<bool> _pull(String id) async {
+    final conv = conversations[id];
+    final sid = conv?.remoteSessionId;
+    if (conv == null ||
+        conv.isLocal ||
+        id != activeId ||
+        sid == null ||
+        sid.isEmpty ||
+        !conv.persistentSessions) {
+      return false;
+    }
+    final rt = runtimes.runtimeFor(id);
+    bool valid() =>
+        !_disposed &&
+        identical(conversations[id], conv) &&
+        conv.remoteSessionId == sid &&
+        rt.remoteSnapshot?.sessionId == sid &&
+        rt.remoteSnapshot?.stale == false;
+    try {
+      final session = rt.session;
+      if (rt.activeAnswer != null) return false;
+      if (!rt.hasLiveSession) return await connectConversation(id) && valid();
+      if (session is! PersistentAgentSession) return false;
+      final source = session as PersistentAgentSession;
+      if (!source.persistence.readableHistory) return false;
+      try {
+        await source.syncAfterResume();
+      } catch (_) {
+        if (!identical(rt.session, session) ||
+            rt.activeAnswer != null ||
+            activeId != id ||
+            _disposed) {
+          return false;
+        }
+        await source.detach();
+        if (!identical(rt.session, session) || activeId != id || _disposed) {
+          return false;
+        }
+        return await connectConversation(id) && valid();
+      }
+      final latest = source.remoteSnapshot;
+      if (!identical(rt.session, session) ||
+          latest == null ||
+          latest.stale ||
+          latest.sessionId != sid ||
+          _disposed ||
+          rt.activeAnswer != null) {
+        return false;
+      }
+      if (!identical(rt.remoteSnapshot, latest)) {
+        _applyRemoteSnapshot(conv, rt, latest);
+      }
+      return valid();
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Automatically resumes the active conversation's Agent session once
@@ -1106,16 +1783,51 @@ class ChatController extends ChangeNotifier {
 
     if (conv != null && conv.hostKey == hostKey) {
       final rt = runtimes.existing(conv.id);
-      if (rt != null && rt.hasLiveSession) return true;
+      if (rt != null && rt.hasLiveSession) {
+        final current = rt.session!;
+        if (current is! PersistentAgentSession || conv.entries.isEmpty) {
+          return true;
+        }
+        final persistent = current as PersistentAgentSession;
+        if (!persistent.persistence.survivesDisconnect) return true;
+        try {
+          await persistent.syncAfterResume();
+          if (!identical(rt.session, current)) return false;
+        } catch (_) {
+          if (!identical(rt.session, current)) return false;
+          final sending = rt.activeAnswer != null;
+          await persistent.detach();
+          // The original send owns its failure/reattach path until it settles.
+          if (sending ||
+              activeId != conv.id ||
+              !identical(rt.session, current)) {
+            return false;
+          }
+          if (!connection.autoReconnectLastHost) return false;
+          return connectConversation(conv.id);
+        }
+        return true;
+      }
       if (conv.executable == null) return false;
       final matched = connection.resolveBestAutoConnectAgent(
         preferredProtocolWire: conv.protocol.wireName,
         preferredExecutable: conv.executable,
-        preferredCwd: conv.cwd,
+        // Discovered CLI paths are rooted at HOME. A bound thread can
+        // belong to a different project on the same verified account.
+        preferredCwd:
+            conv.persistentScope.isNotEmpty &&
+                (conv.agentConfigId ?? '').isEmpty
+            ? null
+            : conv.defaultCwd ?? conv.cwd,
         preferredArgs: conv.args,
+        preferredConfigId: conv.agentConfigId ?? '',
       );
       if (matched == null) return true;
-      connection.focusHost(host, agent: matched, session: null);
+      connection.focusHost(
+        host,
+        agent: matched.copyWith(cwd: conv.cwd),
+        session: null,
+      );
       return connectConversation(conv.id);
     }
 
@@ -1132,6 +1844,11 @@ class ChatController extends ChangeNotifier {
     ConversationRecord conv,
     ConversationRuntime rt,
   ) {
+    if (conv.isLocal) return _localSession(conv, rt);
+    if (!(conv.hostKey?.isNotEmpty ?? false) ||
+        connection.resolveHost(conv.hostKey) == null) {
+      return null;
+    }
     if (rt.hasLiveSession) return rt.session;
     if (conv.hostKey?.isNotEmpty ?? false) return null;
     final shared = connection.activeSession;
@@ -1142,14 +1859,83 @@ class ChatController extends ChangeNotifier {
             other.conversationId != conv.id && identical(other.session, shared),
       );
       if (!claimedByOther) {
-        rt.bindSession(
-          shared,
-          (ev) => _handleSessionEventFor(conv, rt, shared, ev),
-        );
+        rt.bindSession(shared, _sessionEventsFor(conv, rt, shared));
         return shared;
       }
     }
     return null;
+  }
+
+  void _restorePersistentSession(
+    ConversationRecord conv,
+    ConversationRuntime rt,
+    AgentSession session,
+  ) {
+    if (session is ImportedTranscript && conv.entries.isEmpty) {
+      final history = (session as ImportedTranscript).importedHistory;
+      if (history != null) {
+        _applyRemoteSnapshot(conv, rt, history);
+        persistNow();
+      }
+    }
+    if (session is! PersistentAgentSession) return;
+    final persistent = session as PersistentAgentSession;
+    if (!persistent.persistence.survivesDisconnect) return;
+    persistent.attachObserver();
+    conv.persistentSessions = true;
+    conv.persistentScope = persistent.runtimeScope;
+    conv.remoteSessionId = session.remoteSessionId;
+    final snapshot = persistent.remoteSnapshot;
+    if (snapshot != null) _applyRemoteSnapshot(conv, rt, snapshot);
+    persistNow();
+  }
+
+  void _applyRemoteSnapshot(
+    ConversationRecord conv,
+    ConversationRuntime rt,
+    RemoteSessionSnapshot snapshot,
+  ) {
+    if (snapshot.sessionId != conv.remoteSessionId) return;
+    if (snapshot.stale) {
+      rt.pendingPermission = null;
+      rt.pendingQuestion = null;
+    }
+    rt.remoteSnapshot = snapshot;
+    rt.running =
+        !snapshot.stale &&
+        (snapshot.state == RemoteExecutionState.running ||
+            snapshot.state == RemoteExecutionState.waitingApproval ||
+            snapshot.state == RemoteExecutionState.waitingInput);
+    rt.interruptedByDisconnect = snapshot.stale;
+    if (!snapshot.stale && snapshot.turns.isNotEmpty) {
+      final projected = mergeRemoteHistory(conv.entries, snapshot);
+      // Preserve the local archive if the server returned no readable items.
+      if (projected.isNotEmpty) {
+        if (conv.recoveryBackup.isEmpty &&
+            conv.entries.any(
+              (m) => m.remoteTurnId == null && m.delivery == null,
+            )) {
+          conv.recoveryBackup.addAll(conv.entries.map((m) => m.clone()));
+        }
+        conv.entries
+          ..clear()
+          ..addAll(projected);
+      }
+      rt.streamingText.value = '';
+      rt.streamingThinking.value = '';
+    }
+    _notify();
+    persistNow();
+  }
+
+  void Function(AgentStreamEvent) _sessionEventsFor(
+    ConversationRecord conv,
+    ConversationRuntime runtime,
+    AgentSession session,
+  ) {
+    final target = quotaTargetFor(conv);
+    return (event) =>
+        _handleSessionEventFor(conv, runtime, session, event, target);
   }
 
   void _handleSessionEventFor(
@@ -1157,10 +1943,42 @@ class ChatController extends ChangeNotifier {
     ConversationRuntime rt,
     AgentSession session,
     AgentStreamEvent event,
+    AgentQuotaTarget? quotaTarget,
   ) {
-    if (_disposed) return;
+    if (_disposed || !identical(rt.session, session)) return;
     switch (event) {
+      case InteractionResolvedEvent(:final requestId):
+        if (rt.pendingPermission?.requestId == requestId) {
+          rt.pendingPermission = null;
+        }
+        if (rt.pendingQuestion?.requestId == requestId) {
+          rt.pendingQuestion = null;
+        }
+        if (rt.pendingPlanReview?.requestId == requestId) {
+          rt.pendingPlanReview = null;
+        }
+        onInteractionResolved?.call(conv, requestId);
+        _notify();
+      case RemoteTurnAcceptedEvent(:final turnId):
+        final pending = conv.entries.where(
+          (m) => m.isUser && m.delivery == 'pending',
+        );
+        if (pending.isNotEmpty) {
+          final accepted = pending.last;
+          accepted.remoteTurnId = turnId;
+          accepted.delivery = 'accepted';
+          rt.activeAnswer?.remoteTurnId = turnId;
+          persistNow();
+        }
+      case RemoteSnapshotEvent(:final snapshot):
+        _applyRemoteSnapshot(conv, rt, snapshot);
       case CapabilitiesChangedEvent(:final capabilities):
+        if (session is ControlledSession &&
+            !(session as ControlledSession).canControl) {
+          rt.pendingPermission = null;
+          rt.pendingQuestion = null;
+        }
+        _notify();
         if (conv.id == activeId) {
           connection.onCapabilitiesUpdated(capabilities);
         }
@@ -1177,9 +1995,9 @@ class ChatController extends ChangeNotifier {
           final idx = calls.indexWhere((c) => c.id == toolCall.id);
           final prevStatus = idx >= 0 ? calls[idx].status : null;
           if (idx >= 0) {
-            calls[idx] = toolCall;
+            calls[idx] = RunProtocol.merge(calls[idx], toolCall);
           } else {
-            calls.add(toolCall);
+            calls.add(RunProtocol.merge(null, toolCall));
           }
           if (conv.id == activeId && prevStatus != toolCall.status) {
             switch (toolCall.status) {
@@ -1193,21 +2011,47 @@ class ChatController extends ChangeNotifier {
                 break;
             }
           }
+          onToolCallUpdated?.call(conv, toolCall);
           _notify();
         }
       case PermissionRequestEvent(:final request):
+        if (conv.isLocal) {
+          if (connection.permissionPolicy.isStrictDeny ||
+              conv.modeId == 'plain' ||
+              session is! LocalAgentSession) {
+            unawaited(
+              session.respondPermission(
+                request.requestId,
+                PermissionDecision.deny,
+              ),
+            );
+          } else {
+            rt.pendingPermission = request;
+            feel?.moment(HapticKind.approval, SoundCue.approval);
+            onPermissionRequested?.call(conv, request);
+            _notify();
+          }
+          break;
+        }
         final cmd = request.commandOrPath.isNotEmpty
             ? request.commandOrPath
             : request.title;
         final isReadOnlyChat =
             rt.permissionPreset == ChatPermissionPreset.readOnly;
-        final eval = commandPolicy.evaluate(
+        final level = isReadOnlyChat
+            ? AccessLevel.read
+            : _levels[conv.id] ??
+                  (connection.permissionPolicy.isAutoApprove ||
+                          rt.autoApproveForChat
+                      ? AccessLevel.smart
+                      : AccessLevel.ask);
+        final eval = PermissionBroker(commandPolicy).scan(
           cmd,
-          strictDeny:
-              connection.permissionPolicy.isStrictDeny || isReadOnlyChat,
-          chatAutoApprove:
-              rt.autoApproveForChat ||
-              rt.permissionPreset == ChatPermissionPreset.fullAccess,
+          level: level,
+          strict: connection.permissionPolicy.isStrictDeny,
+          human:
+              request.requiresHumanDecision ||
+              request.commandOrPath.trim().isEmpty,
         );
         if (eval.action == CommandRuleAction.deny) {
           unawaited(
@@ -1246,9 +2090,12 @@ class ChatController extends ChangeNotifier {
       case QuestionPromptEvent(:final question):
         rt.pendingQuestion = question;
         feel?.moment(HapticKind.question, SoundCue.question);
+        onQuestionRequested?.call(conv, question);
         _notify();
       case PlanReviewEvent(:final plan):
         rt.pendingPlanReview = plan;
+        feel?.moment(HapticKind.question, SoundCue.question);
+        onPlanReviewRequested?.call(conv, plan);
         _notify();
       case TurnDiffSummaryEvent(:final diffs):
         final list = conv.entries;
@@ -1263,8 +2110,11 @@ class ChatController extends ChangeNotifier {
           conv.remoteSessionId = remoteSessionId;
           persistNow();
         }
-      case UsageUpdateEvent(:final usage):
+      case AgentQuotaEvent(:final snapshot):
+        if (quotaTarget != null) quota.observe(quotaTarget, snapshot);
+      case UsageUpdateEvent(:final usage, :final turnTotals):
         conv.latestUsage = usage;
+        if (turnTotals) rt.activeAnswer?.turnUsage = usage;
         _notify();
       case TextDeltaEvent():
       case CompletedEvent():
@@ -1309,341 +2159,45 @@ class ChatController extends ChangeNotifier {
   Future<void> interruptAndSend(
     String rawText, {
     VoidCallback? onStreamTick,
+    VoidCallback? onAccepted,
   }) async {
-    if (running) {
-      await stopGeneration();
-    }
-    await sendMessage(rawText, onStreamTick: onStreamTick);
+    final origin = activeId;
+    if (running) await stopGeneration();
+    if (activeId != origin) return;
+    await sendMessage(
+      rawText,
+      onStreamTick: onStreamTick,
+      onAccepted: onAccepted,
+    );
   }
+
+  final _submitting = <String>{};
 
   Future<void> sendMessage(
     String rawText, {
     List<ComposerAttachment>? overrideAttachments,
     VoidCallback? onStreamTick,
+    VoidCallback? onAccepted,
     String? targetConversationId,
   }) async {
     final convId = targetConversationId ?? activeId;
-    final conversation = conversations[convId];
-    if (conversation == null) return;
-    final convHost = connection.resolveHost(conversation.hostKey);
-    if (convHost == null) return;
-    final rt = runtimes.runtimeFor(conversation.id);
-
-    final attachments = overrideAttachments ?? List.of(pendingAttachments);
-    var written = rawText.trim();
-    if (quotedText != null &&
-        quotedText!.isNotEmpty &&
-        targetConversationId == null) {
-      written = '> ${quotedText!.replaceAll('\n', '\n> ')}\n\n$written';
-      quotedText = null;
-    }
-    if ((written.isEmpty && attachments.isEmpty) || rt.running) {
-      return;
-    }
-
-    // Resolve or lazily open an independent session for this conversation on
-    // its bound host so multiple conversations & hosts can run concurrently.
-    var session = _resolveSessionFor(conversation, rt);
-    if (session == null) {
-      if (!connection.isHostConnected(convHost.hostKey)) {
-        await connection.ensureHostConnected(
-          convHost.hostKey,
-          focus: conversation.id == activeId,
-        );
-      }
-      if (connection.isHostConnected(convHost.hostKey) ||
-          connection.verifiedHost?.hostKey == convHost.hostKey) {
-        final agent =
-            _agentProfileForConversation(conversation) ??
-            ((conversation.hostKey?.isNotEmpty ?? false)
-                ? null
-                : connection.selectedAgent);
-        if (agent != null) {
-          session = await connection.openIndependentSession(
-            hostOverride: convHost,
-            agentOverride: agent,
-            resumeSessionId: conversation.remoteSessionId,
-            conversationOverrides: BackendDefaults(
-              modelId: conversation.modelId,
-              effortId: conversation.effortId,
-              modeId: conversation.modeId,
-            ),
-            updateForeground: conversation.id == activeId,
-          );
-          if (session != null) {
-            rt.bindSession(
-              session,
-              (ev) => _handleSessionEventFor(conversation, rt, session!, ev),
-            );
-          }
-        }
-      }
-    }
-    if (session == null || session.isClosed) {
-      return;
-    }
-
-    if (overrideAttachments == null) {
-      pendingAttachments.clear();
-    }
-
-    final inlineImages = <PreparedImage>[];
-    final stagedFiles = <StagedRemoteFile>[];
-    final attachmentRefs = <MessageAttachmentRef>[];
-    final maxParallel = (interfacePrefs?.maxConcurrentUploads ?? 2).clamp(1, 5);
-
-    if (attachments.isNotEmpty) {
-      uploadingAttachments = true;
-      notifyListeners();
-      try {
-        final imageInputs =
-            <({String name, Uint8List bytes, String? localPath})>[];
-        final fileInputs = <ComposerAttachment>[];
-        for (final item in attachments) {
-          final bytes =
-              item.bytes ??
-              (item.localPath != null
-                  ? await File(item.localPath!).readAsBytes()
-                  : null);
-          if (bytes == null) continue;
-          if (item.isImage) {
-            imageInputs.add((
-              name: item.name,
-              bytes: bytes,
-              localPath: item.localPath,
-            ));
-          } else {
-            fileInputs.add(
-              ComposerAttachment(
-                id: item.id,
-                kind: item.kind,
-                name: item.name,
-                mimeType: item.mimeType,
-                sizeBytes: bytes.length,
-                localPath: item.localPath,
-                bytes: bytes,
-              ),
-            );
-          }
-        }
-
-        final imgCaps = session.capabilities.images;
-        if (imageInputs.isNotEmpty) {
-          final limits = imgCaps.supported
-              ? imgCaps
-              : const ImageCapabilities(
-                  supported: true,
-                  maxImageBytes: 5 * 1024 * 1024,
-                  maxMessageImageBytes: 20 * 1024 * 1024,
-                  maxImagesPerMessage: 9,
-                  maxDimension: 2048,
-                );
-          final processed = await ImageProcessor.prepareImages(
-            imageInputs,
-            limits,
-          );
-          if (imgCaps.supported) {
-            inlineImages.addAll(processed);
-            for (final img in processed) {
-              attachmentRefs.add(
-                MessageAttachmentRef(
-                  kind: AttachmentKind.image,
-                  name: img.name,
-                  mimeType: img.mimeType,
-                  sizeBytes: img.bytes.length,
-                  localPath: img.localCachePath,
-                ),
-              );
-            }
-          } else {
-            for (var i = 0; i < processed.length; i += maxParallel) {
-              final batch = processed.skip(i).take(maxParallel).toList();
-              final results = await Future.wait([
-                for (final img in batch)
-                  connection.stageFile(
-                    fileName: img.name,
-                    bytes: img.bytes,
-                    isImage: true,
-                    localCachePath: img.localCachePath,
-                    hostOverride: convHost,
-                    cwdOverride: conversation.cwd,
-                  ),
-              ]);
-              for (var j = 0; j < results.length; j++) {
-                final staged = results[j];
-                final img = batch[j];
-                stagedFiles.add(staged);
-                attachmentRefs.add(
-                  MessageAttachmentRef(
-                    kind: AttachmentKind.image,
-                    name: staged.name,
-                    mimeType: img.mimeType,
-                    sizeBytes: staged.sizeBytes,
-                    localPath: img.localCachePath,
-                    remotePath: staged.remotePath,
-                  ),
-                );
-              }
-            }
-          }
-        }
-
-        for (var i = 0; i < fileInputs.length; i += maxParallel) {
-          final batch = fileInputs.skip(i).take(maxParallel).toList();
-          final results = await Future.wait([
-            for (final file in batch)
-              connection.stageFile(
-                fileName: file.name,
-                bytes: file.bytes!,
-                isImage: false,
-                localCachePath: file.localPath,
-                hostOverride: convHost,
-                cwdOverride: conversation.cwd,
-              ),
-          ]);
-          for (var j = 0; j < results.length; j++) {
-            final staged = results[j];
-            final file = batch[j];
-            stagedFiles.add(staged);
-            attachmentRefs.add(
-              MessageAttachmentRef(
-                kind: AttachmentKind.file,
-                name: staged.name,
-                mimeType: file.mimeType,
-                sizeBytes: staged.sizeBytes,
-                localPath: file.localPath,
-                remotePath: staged.remotePath,
-              ),
-            );
-          }
-        }
-      } catch (error) {
-        uploadingAttachments = false;
-        connection.errorStage = 'fileUpload';
-        notifyListeners();
-        return;
-      } finally {
-        uploadingAttachments = false;
-      }
-    }
-
-    final sw = Stopwatch()..start();
-    final answer = ChatMessage(
-      false,
-      '',
-      modelId:
-          connection.currentCapabilities.currentModelId ?? conversation.modelId,
-      effortId:
-          connection.currentCapabilities.currentEffortId ??
-          conversation.effortId,
-    );
-    rt.activeAnswer = answer;
-    rt.activeStreamTick = onStreamTick;
-    rt.running = true;
-    rt.interruptedByDisconnect = false;
-    connection.clearError();
-    conversation.draft = '';
-    conversation.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
-    conversation.modelId =
-        connection.currentCapabilities.currentModelId ?? conversation.modelId;
-    conversation.effortId =
-        connection.currentCapabilities.currentEffortId ?? conversation.effortId;
-    conversation.modeId =
-        connection.currentCapabilities.currentModeId ?? conversation.modeId;
-    if (conversation.entries.isEmpty) {
-      final titleSource = written.isNotEmpty
-          ? written
-          : (attachmentRefs.isNotEmpty ? attachmentRefs.first.name : 'Chat');
-      conversation.title = String.fromCharCodes(titleSource.runes.take(40));
-    }
-    conversation.entries.addAll([
-      ChatMessage(true, written, attachments: attachmentRefs),
-      answer,
-    ]);
-    rt.streamingText.value = '';
-    rt.streamingThinking.value = '';
-    rt.pendingDelta = '';
-    rt.pendingThinking = '';
-    rt.deltaRateBytes = 0;
-    if (conversation.id == activeId) {
-      feel?.resetStreamTexture();
-      feel?.moment(HapticKind.send, SoundCue.send);
-    }
-    notifyListeners();
-    persistNow();
-
-    var failed = false;
+    if (!_submitting.add(convId)) return;
+    var reserved = true;
     try {
-      await session.sendTurn(
-        AgentTurnInput(
-          text: written,
-          inlineImages: inlineImages,
-          stagedFiles: stagedFiles,
-        ),
-        onDelta: (chunk) {
-          rt.pendingDelta += chunk;
-          rt.deltaRateBytes += chunk.length;
-          _scheduleFlush(conversation, rt);
+      await _sendMessage(
+        rawText,
+        convId: convId,
+        overrideAttachments: overrideAttachments,
+        onStreamTick: onStreamTick,
+        onAccepted: () {
+          _submitting.remove(convId);
+          reserved = false;
+          onAccepted?.call();
         },
-        onSessionBound: (remoteId) {
-          if (conversation.remoteSessionId != remoteId) {
-            conversation.remoteSessionId = remoteId;
-            persistNow();
-          }
-        },
+        useQuote: targetConversationId == null,
       );
-    } catch (_) {
-      failed = true;
-      answer.failed = true;
-      rt.interruptedByDisconnect = true;
-      feel?.moment(HapticKind.error, SoundCue.error);
-      if (!_disposed && !runtimes.all.any((r) => r != rt && r.running)) {
-        connection.markUnconfirmedDisconnect(hostKey: conversation.hostKey);
-      }
     } finally {
-      sw.stop();
-      rt.flushTimer?.cancel();
-      rt.flushTimer = null;
-      _flushRuntime(conversation, rt);
-      answer.elapsedMs = sw.elapsedMilliseconds;
-      rt.activeAnswer = null;
-      rt.activeStreamTick = null;
-      rt.pendingPermission = null;
-      rt.pendingQuestion = null;
-      rt.running = false;
-      if (!failed && activeId != conversation.id) {
-        rt.hasUnreadReply = true;
-      }
-      conversation.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
-      _notify();
-      if (!_disposed) {
-        persistNow();
-        if (!failed && answer.body.isNotEmpty) {
-          feel?.moment(
-            sw.elapsedMilliseconds >= 8000
-                ? HapticKind.success
-                : HapticKind.settle,
-            SoundCue.done,
-          );
-          onTurnCompleted?.call(conversation, answer.body);
-        }
-      }
-    }
-
-    if (!failed &&
-        !_disposed &&
-        rt.queuedTurns.isNotEmpty &&
-        !session.isClosed) {
-      final next = rt.queuedTurns.removeAt(0);
-      notifyListeners();
-      unawaited(
-        sendMessage(
-          next.text,
-          overrideAttachments: next.attachments,
-          onStreamTick: onStreamTick,
-          targetConversationId: conversation.id,
-        ),
-      );
+      if (reserved) _submitting.remove(convId);
     }
   }
 
@@ -1651,31 +2205,39 @@ class ChatController extends ChangeNotifier {
 
   Future<void> stopConversation(String conversationId) async {
     final rt = runtimes.existing(conversationId);
+    final conv = conversations[conversationId];
     final session =
         rt?.session ??
-        (conversationId == activeId ? connection.activeSession : null);
+        (rt != null && conv != null && conversationId == activeId
+            ? _resolveSessionFor(conv, rt)
+            : null);
     final confirmed = await session?.cancel() ?? false;
     feel?.moment(HapticKind.stopped, SoundCue.stopped);
-    if (conversationId == activeId && !anyRunning) {
+    if (conv?.isLocal != true && conversationId == activeId && !anyRunning) {
       connection.markStopped(confirmed);
     }
   }
 
+  Future<void> get archiveFlushed => _archive?.flushed ?? Future<void>.value();
+
   void handleAppPaused({String? currentDraft}) {
     persistNow(overrideDraft: currentDraft);
-    for (final rt in runtimes.all) {
-      rt.pendingPermission = null;
-      rt.pendingQuestion = null;
-    }
     connection.handleAppPaused();
   }
 
   String _createConversation(
     HostProfile host,
     AgentProfile agent,
-    String route,
-  ) {
+    String route, {
+    WorkspaceRecord? workspace,
+    String? defaultCwd,
+  }) {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final defaults =
+        connection.verifiedHost?.hostKey == host.hostKey &&
+            connection.selectedAgent == agent
+        ? connection.currentDefaults
+        : const BackendDefaults();
     conversations[id] = ConversationRecord(
       id: id,
       title: agent.title,
@@ -1686,15 +2248,36 @@ class ChatController extends ChangeNotifier {
       protocol: agent.protocol,
       executable: agent.executable,
       cwd: agent.cwd,
+      workspaceId: workspace?.id,
+      executionWorkspaceId: workspace?.id,
+      defaultCwd: defaultCwd,
       args: agent.args,
-      modelId: connection.currentDefaults.modelId,
-      effortId: connection.currentDefaults.effortId,
-      modeId: connection.currentDefaults.modeId,
+      agentEnvVars: Map<String, String>.from(agent.envVars),
+      agentConfigId: agent.configId.isEmpty ? null : agent.configId,
+      foregroundOnly: agent.foregroundOnly,
+      persistentSessions:
+          !agent.foregroundOnly &&
+          (agent.persistentSessions ||
+              connection
+                  .backendConfigFor(
+                    host.hostKey,
+                    ConnectionController.backendIdFor(agent),
+                  )
+                  .persistentSessions),
+      modelId: defaults.modelId,
+      effortId: defaults.effortId,
+      modeId: defaults.modeId,
     );
+    if (connection.isDemoMode && DemoSandbox.isDemoHostKey(host.hostKey)) {
+      _demoConversationIds.add(id);
+    }
     return id;
   }
 
   void _notify() {
+    if (_phoneChat != null && activeId != _phoneChat) {
+      unawaited(phoneBridge?.close());
+    }
     if (!_disposed) super.notifyListeners();
   }
 
@@ -1706,6 +2289,9 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(phoneBridge?.close());
+    hub.dispose();
+    quota.dispose();
     runtimes.disposeAll();
     _draftTimer?.cancel();
     _idleStreamingText.dispose();

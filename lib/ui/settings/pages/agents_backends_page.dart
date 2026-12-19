@@ -28,6 +28,13 @@ class AgentsBackendsPage extends StatefulWidget {
 }
 
 class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
+  late final String _hostKey;
+  @override
+  void initState() {
+    super.initState();
+    _hostKey = widget.connection.verifiedHost?.hostKey ?? '__unbound__';
+  }
+
   final _exe = TextEditingController();
   final _cwd = TextEditingController();
   BackendProtocol _manualProtocol = BackendProtocol.acp;
@@ -44,9 +51,8 @@ class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
     try {
       agent.validatePaths();
     } catch (_) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.stageInvalidAgent)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.stageInvalidAgent)));
       return;
     }
     widget.onOpenAgent(agent);
@@ -68,9 +74,25 @@ class _AgentsBackendsPageState extends State<AgentsBackendsPage> {
       listenable: widget.connection,
       builder: (context, _) {
         final conn = widget.connection;
-        final verified = conn.verifiedHost != null;
+        final host = conn.resolveHost(_hostKey);
+        if (host != null && conn.verifiedHost?.hostKey != _hostKey) {
+          return Scaffold(
+            appBar: AppBar(title: Text(host.displayLabel)),
+            body: Center(
+              child: FilledButton(
+                onPressed: () => conn.switchHost(host),
+                child: Text(l10n.switchHostTitle),
+              ),
+            ),
+          );
+        }
+        final verified = host != null;
         return Scaffold(
-          appBar: AppBar(title: Text(l10n.settingsEntryAgentsBackends)),
+          appBar: AppBar(
+            title: Text(
+              '${host?.displayLabel ?? '—'} · ${l10n.settingsEntryAgentsBackends}',
+            ),
+          ),
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -306,9 +328,8 @@ class AgentCandidateRow extends StatelessWidget {
             ),
             child: Text(
               protocolDisplayName(l10n, agent.protocol),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.onSecondaryContainer,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: colors.onSecondaryContainer),
             ),
           ),
         ],
@@ -368,10 +389,8 @@ class _ProtocolGuideTile extends StatelessWidget {
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
         description,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: colors.onSurfaceVariant,
-          height: 1.4,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: colors.onSurfaceVariant, height: 1.4),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:adaptive_ui/surfaces.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/stream_events.dart';
@@ -10,7 +11,7 @@ Future<void> showUsageSheet(
   required String? modelId,
   VoidCallback? onCompact,
 }) {
-  return showModalBottomSheet<void>(
+  return adaptiveSheet<void>(
     context: context,
     useSafeArea: true,
     showDragHandle: true,
@@ -36,9 +37,8 @@ Future<void> showUsageSheet(
                 Expanded(
                   child: Text(
                     l10n.usageSheetTitle,
-                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(ctx).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
                 if (modelId != null && modelId.isNotEmpty)
@@ -57,9 +57,8 @@ Future<void> showUsageSheet(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
                   l10n.usageUnavailableHint,
-                  style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                  style: Theme.of(ctx).textTheme.bodyMedium
+                      ?.copyWith(color: colors.onSurfaceVariant),
                 ),
               )
             else ...[
@@ -68,14 +67,13 @@ Future<void> showUsageSheet(
                   children: [
                     Text(
                       l10n.contextWindowLabel,
-                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                      style: Theme.of(ctx).textTheme.bodySmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
                     ),
                     const Spacer(),
                     Text(
                       '${(fraction * 100).round()}% · '
-                      '${TokenUsageSnapshot.formatCount(snap.contextUsed ?? snap.inputTokens)}'
+                      '${TokenUsageSnapshot.formatCount(snap.contextUsed!)}'
                       ' / ${TokenUsageSnapshot.formatCount(snap.contextWindow!)}',
                       style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w700,
@@ -102,21 +100,27 @@ Future<void> showUsageSheet(
                   Expanded(
                     child: _UsageTile(
                       label: l10n.inputTokensLabel,
-                      value: TokenUsageSnapshot.formatCount(snap.inputTokens),
+                      value: snap.totalTokens == 0
+                          ? "—"
+                          : TokenUsageSnapshot.formatCount(snap.inputTokens),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _UsageTile(
                       label: l10n.outputTokensLabel,
-                      value: TokenUsageSnapshot.formatCount(snap.outputTokens),
+                      value: snap.totalTokens == 0
+                          ? "—"
+                          : TokenUsageSnapshot.formatCount(snap.outputTokens),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _UsageTile(
                       label: l10n.cachedTokensLabel,
-                      value: TokenUsageSnapshot.formatCount(snap.cachedTokens),
+                      value: snap.hasCache
+                          ? TokenUsageSnapshot.formatCount(snap.cachedTokens)
+                          : '—',
                     ),
                   ),
                 ],
@@ -168,9 +172,8 @@ class _UsageTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: colors.onSurfaceVariant),
           ),
         ],
       ),

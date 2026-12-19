@@ -91,9 +91,9 @@ void main() {
       addTearDown(chat.dispose);
 
       const host = HostProfile(
-        '192.0.2.150',
+        '100.64.0.10',
         22,
-        'ai',
+        'demo',
         'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
       );
       const agent = AgentProfile('Codex', '/usr/local/bin/codex', '/work');
@@ -162,9 +162,9 @@ void main() {
       addTearDown(chat.dispose);
 
       const host = HostProfile(
-        '192.0.2.150',
+        '100.64.0.10',
         22,
-        'ai',
+        'demo',
         'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
       );
       const agent = AgentProfile('Codex', '/usr/local/bin/codex', '/work');
@@ -199,6 +199,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. New Chat button works while A is running!
+      await tester.tap(find.byKey(const Key('chatMore')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('newChatAction')));
       await tester.pumpAndSettle();
       expect(chat.activeId, isNot(convA));
@@ -321,7 +323,13 @@ void main() {
       expect(find.text('允许通知'), findsOneWidget);
       expect(find.text('允许使用麦克风'), findsOneWidget);
       expect(find.text('已开启'), findsOneWidget);
-      expect(find.text('未开启'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('sysPerm_microphone')),
+          matching: find.text('未开启'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('QuickPanelScaffold opens on right-edge swipe and dispatches item', (

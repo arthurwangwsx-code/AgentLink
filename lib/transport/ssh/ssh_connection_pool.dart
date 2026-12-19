@@ -24,13 +24,12 @@ abstract interface class PtyCapableSshClient {
   Future<PtyChannel> openShell(int cols, int rows, Duration timeout);
 }
 
-typedef SshClientConnector =
-    Future<ManagedSshClient> Function(
-      HostProfile host,
-      AuthCredential credential,
-      Duration timeout,
-      Duration keepAliveInterval,
-    );
+typedef SshClientConnector = Future<ManagedSshClient> Function(
+  HostProfile host,
+  AuthCredential credential,
+  Duration timeout,
+  Duration keepAliveInterval,
+);
 
 class DartSshChannel implements TransportChannel {
   final SSHSession _session;
@@ -88,7 +87,14 @@ class DartSshPtyChannel extends DartSshChannel implements PtyChannel {
   }
 }
 
-class _DartSshManagedClient implements ManagedSshClient, PtyCapableSshClient {
+abstract interface class SshServiceProvider {
+  SSHClient get services;
+}
+
+class _DartSshManagedClient
+    implements SshServiceProvider, ManagedSshClient, PtyCapableSshClient {
+  @override
+  SSHClient get services => _client;
   final SSHClient _client;
   _DartSshManagedClient(this._client);
 
@@ -144,6 +150,15 @@ Future<ManagedSshClient> defaultDartSshConnector(
   } catch (_) {
     throw const LinkIssue('network');
   }
+  return authenticateSocket(socket, target, credential, timeout);
+}
+
+Future<ManagedSshClient> authenticateSocket(
+  SSHSocket socket,
+  HostProfile target,
+  AuthCredential credential,
+  Duration timeout,
+) async {
   String? offered;
   var verified = false;
   final password = credential.password;
@@ -257,8 +272,54 @@ class SshConnectionPool {
   LatencySnapshot? latestLatency(HostProfile host) =>
       _entries[host.hostKey]?.latency;
 
+  HostProfile? Function(String)? resolveJump;
+  Future<AuthCredential> Function(HostProfile)? jumpCredential;
+
+  List<HostProfile> route(HostProfile target) {
+    final seen = {target.hostKey};
+    final hops = <HostProfile>[];
+    var key = target.jumpHostKey;
+    while (key != null) {
+      if (!seen.add(key) || hops.length >= 5) {
+        throw StateError('Invalid jump chain');
+      }
+      final next = resolveJump?.call(key);
+      if (next == null ||
+          next.fingerprint.isEmpty ||
+          next.transport != TransportKind.ssh) {
+        throw StateError('Verified jump host required');
+      }
+      hops.add(next);
+      key = next.jumpHostKey;
+    }
+    return hops;
+  }
+
+  Future<ManagedSshClient> _connect(
+    HostProfile target,
+    AuthCredential credential,
+    Duration timeout,
+    Duration keepAlive,
+  ) async {
+    final hops = route(target);
+    if (hops.isEmpty) return _connector(target, credential, timeout, keepAlive);
+    final jump = hops.first;
+    final auth = await jumpCredential!(jump);
+    if (resolveJump?.call(jump.hostKey) != jump) {
+      throw StateError('Jump host changed');
+    }
+    final (client, _) = await acquire(jump, auth);
+    if (client is! SshServiceProvider) {
+      throw StateError('SSH forwarding unavailable');
+    }
+    final socket = await (client as SshServiceProvider).services
+        .forwardLocal(target.host, target.port)
+        .timeout(timeout);
+    return authenticateSocket(socket, target, credential, timeout);
+  }
+
   Future<void> verifyOnly(HostProfile host) async {
-    final client = await _connector(
+    final client = await _connect(
       host,
       const AuthCredential.none(),
       timeout,
@@ -271,7 +332,10 @@ class SshConnectionPool {
     HostProfile host,
     AuthCredential credential,
   ) async {
-    final stamp = _credentialStamp(credential);
+    final stamp = Object.hash(
+      _credentialStamp(credential),
+      Object.hashAll(route(host)),
+    );
     final existing = _entries[host.hostKey];
     if (existing != null &&
         existing.host == host &&
@@ -469,7 +533,7 @@ class SshConnectionPool {
     for (var attempt = 0; attempt <= backoffs.length; attempt++) {
       final sw = Stopwatch()..start();
       try {
-        final client = await _connector(
+        final client = await _connect(
           host,
           credential,
           timeout,
@@ -508,7 +572,9 @@ class SshConnectionPool {
         await Future<void>.delayed(backoffs[attempt]);
       }
     }
-    if (lastError != null) Error.throwWithStackTrace(lastError, StackTrace.current);
+    if (lastError != null) {
+      Error.throwWithStackTrace(lastError, StackTrace.current);
+    }
     throw const LinkIssue('network');
   }
 

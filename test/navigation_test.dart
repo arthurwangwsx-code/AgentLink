@@ -18,7 +18,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('historyOpen')));
       await tester.pumpAndSettle();
-      expect(find.text('Hosts & chats'), findsOneWidget);
+      expect(find.text('Chats'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
 
       await tester.tap(find.byKey(const Key('openSettings')));
@@ -26,6 +26,9 @@ void main() {
       expect(find.text('Settings'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('settingsEntry_hostConnection')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hosts'), findsOneWidget);
+      await tester.tap(find.byTooltip('New host'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sshVerify')), findsOneWidget);
       expect(
@@ -51,34 +54,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('drawerSearch')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('drawerScrim')));
+    final scrim = tester.getRect(find.byKey(const Key('drawerScrim')));
+    await tester.tapAt(scrim.centerRight - const Offset(8, 0));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('drawerSearch')), findsNothing);
   });
 
-  testWidgets('language secondary page toggles between English and Chinese and persists', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final localeController = LocaleController(initialLocale: const Locale('en'));
-    await tester.pumpWidget(AgentChatApp(localeController: localeController));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'language secondary page toggles between English and Chinese and persists',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final localeController = LocaleController(
+        initialLocale: const Locale('en'),
+      );
+      await tester.pumpWidget(AgentChatApp(localeController: localeController));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settingsHeaderAction')));
-    await tester.pumpAndSettle();
-    expect(find.text('Settings'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('chatMore')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settingsHeaderAction')));
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
 
-    final langEntry = find.byKey(const Key('settingsEntry_language'));
-    await tester.scrollUntilVisible(langEntry, 200);
-    await tester.ensureVisible(langEntry);
-    await tester.pumpAndSettle();
-    await tester.tap(langEntry);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('langOption_zh')));
-    await tester.pumpAndSettle();
+      final generalEntry = find.byKey(const Key('settingsEntry_general'));
+      await tester.scrollUntilVisible(generalEntry, 200);
+      await tester.ensureVisible(generalEntry);
+      await tester.pumpAndSettle();
+      await tester.tap(generalEntry);
+      await tester.pumpAndSettle();
 
-    expect(find.text('语言设置'), findsWidgets);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('appLocale'), 'zh');
-  });
+      final langEntry = find.byKey(const Key('general_entry_language'));
+      await tester.ensureVisible(langEntry);
+      await tester.pumpAndSettle();
+      await tester.tap(langEntry);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('langOption_zh')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('语言设置'), findsWidgets);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('appLocale'), 'zh');
+    },
+  );
 }

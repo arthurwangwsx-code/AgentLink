@@ -726,6 +726,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsEntryPermissionPolicy => 'Tool permissions';
 
   @override
+  String get permissionPolicyAuto => 'Auto-approve by default';
+
+  @override
+  String get permissionPolicyAutoDesc =>
+      'Allow routine tool requests in all chats, including edits and commands. Read-only restrictions, custom rules, destructive safeguards and mandatory human confirmations still apply.';
+
+  @override
   String get permissionPolicyAsk => 'Ask every time';
 
   @override
@@ -1421,14 +1428,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to decrypt or verify backup. Check passphrase and file.';
 
   @override
-  String get modelChannelsTitle => 'Model channels & gateways';
+  String get modelChannelsTitle => 'Model channels';
 
   @override
   String get addModelChannelAction => 'Add channel';
 
   @override
   String get noModelChannelsYet =>
-      'No direct HTTP/WS model channels configured yet.';
+      'Add a cloud or LAN model for your assistants.';
 
   @override
   String get channelNameLabel => 'Channel name';
@@ -1877,10 +1884,860 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostSettingsAction => 'Host setup';
 
   @override
-  String get channelHttpsRequired =>
-      'Use an HTTPS API URL without credentials, a query, or a fragment.';
+  String get onboardingSkipAction => 'Skip';
 
   @override
-  String get channelSecureStorageError =>
-      'The API key could not be saved securely. The channel was not added.';
+  String get onboardingNextAction => 'Next';
+
+  @override
+  String get onboardingStep1Title => 'Your private AI Agents, in your pocket';
+
+  @override
+  String get onboardingStep1Body =>
+      'Connect directly over SSH or Tailscale to Codex, Claude Code, OpenClaw, Hermes, and AGY running on your own Mac or Linux machines. No cloud relay — credentials stay in your device Keychain.';
+
+  @override
+  String get onboardingStep2Title =>
+      'Multi-host, concurrent chats & fast gestures';
+
+  @override
+  String get onboardingStep2Body =>
+      'Manage multiple computers side by side, run concurrent chats without blocking, swipe from the left edge for hosts & history, and swipe from the right edge for Git, Files, and Terminal.';
+
+  @override
+  String get onboardingStep3Title => 'How would you like to start?';
+
+  @override
+  String get onboardingStep3Body =>
+      'Connect your own host right away, read the 2-minute computer setup guide, or explore everything immediately in Offline Demo Mode.';
+
+  @override
+  String get onboardingConnectHostAction => 'Connect my first host';
+
+  @override
+  String get onboardingTryDemoAction => 'Try Interactive Demo (Offline)';
+
+  @override
+  String get onboardingOpenGuideAction => 'Computer setup & SSH guide';
+
+  @override
+  String get onboardingLegalNotice =>
+      'By continuing, you acknowledge our Privacy Policy and Terms of Service. All chats and SSH credentials remain local on your device.';
+
+  @override
+  String get demoModeBannerTitle => 'Interactive Demo Mode (Offline Sandbox)';
+
+  @override
+  String get demoModeBannerSubtitle =>
+      'Simulated multi-host & streaming workspace — no SSH server required.';
+
+  @override
+  String get exitDemoAction => 'Exit demo';
+
+  @override
+  String get exitDemoAndConnectAction => 'Connect my host';
+
+  @override
+  String get settingsEntryOnboardingHelp => 'New user guide & demo';
+
+  @override
+  String get settingsOnboardingHelpSubtitle =>
+      'Welcome tour, SSH setup commands, troubleshooting & demo mode';
+
+  @override
+  String get replayOnboardingTitle => 'Replay welcome tour';
+
+  @override
+  String get replayOnboardingSubtitle =>
+      'Walk through AgentLink\'s core workflow and gestures again';
+
+  @override
+  String get quickStartGuideTitle => 'Setup guide & troubleshooting';
+
+  @override
+  String get quickStartGuideSubtitle =>
+      'Mac/Linux SSH, Tailscale, Agent CLI commands & Connection Doctor';
+
+  @override
+  String get demoModeToggleTitle => 'Interactive Demo Mode';
+
+  @override
+  String get demoModeToggleSubtitleOn =>
+      'Currently running offline sandbox — tap to exit';
+
+  @override
+  String get demoModeToggleSubtitleOff =>
+      'Try multi-host chats, model switching & diffs without an SSH server';
+
+  @override
+  String get guideTabSsh => 'SSH & Network';
+
+  @override
+  String get guideTabAgents => 'Agent CLIs';
+
+  @override
+  String get guideTabTips => 'Gestures & Multi-Host';
+
+  @override
+  String get guideTabDoctor => 'Troubleshoot';
+
+  @override
+  String get guideMacSshTitle => '1. Enable SSH on macOS';
+
+  @override
+  String get guideMacSshBody =>
+      'Open System Settings → General → Sharing → enable Remote Login, then allow your user account.';
+
+  @override
+  String get guideLinuxSshTitle => '2. Enable SSH on Ubuntu / Linux';
+
+  @override
+  String get guideLinuxSshBody =>
+      'Install and start OpenSSH Server so AgentLink can reach your host on LAN or Tailscale.';
+
+  @override
+  String get guideTailscaleTitle =>
+      '3. Connect securely anywhere with Tailscale';
+
+  @override
+  String get guideTailscaleBody =>
+      'Install Tailscale on both your phone and computer, then run this command on your computer to copy its private 100.x IP address:';
+
+  @override
+  String get guideKeyAuthTitle => '4. Recommended: One-tap Ed25519 SSH Key';
+
+  @override
+  String get guideKeyAuthBody =>
+      'In SSH Host & Connection → Private Key, tap Generate Ed25519 Key and paste the copied command on your computer for passwordless auto-reconnect.';
+
+  @override
+  String get guideAgentsCheckTitle =>
+      'Verify installed Agent CLIs on your computer';
+
+  @override
+  String get guideAgentsCheckBody =>
+      'AgentLink automatically discovers Codex, Claude Code, OpenClaw, Hermes, and AGY in your PATH. Run this command to check which binaries are available:';
+
+  @override
+  String get guidePathTipTitle =>
+      'Agent installed via nvm / Homebrew / uv not found?';
+
+  @override
+  String get guidePathTipBody =>
+      'Non-interactive SSH shells may omit user PATH entries. Open SSH Host → Advanced Environment and add your bin folder (for example `/opt/homebrew/bin:~/.local/bin`).';
+
+  @override
+  String get guideGesturesTitle => 'Core gestures & productivity shortcuts';
+
+  @override
+  String get guideGesturesBody =>
+      '• Swipe from the left edge: open multi-host filter & conversation drawer.\n• Swipe from the right edge: open quick tools (Git, Files, Terminal, Inspector).\n• Type `@` in the composer: mention files from your remote workspace.\n• Clone host / Clone Agent: duplicate an existing server or backend in one tap.';
+
+  @override
+  String get doctorHeaderTitle => 'Connection Doctor';
+
+  @override
+  String get doctorHeaderSubtitle =>
+      'Match your connection status below to see the exact cause and fix command.';
+
+  @override
+  String get doctorCurrentIssueTag => 'Current issue';
+
+  @override
+  String get doctorNetworkTitle => 'Network unreachable / timeout';
+
+  @override
+  String get doctorNetworkFix =>
+      'Verify Tailscale or Wi-Fi is active on both devices, confirm port 22 is listening, and test reachability:';
+
+  @override
+  String get doctorAuthTitle => 'Authentication or private key rejected';
+
+  @override
+  String get doctorAuthFix =>
+      'Check username, password, or `~/.ssh/authorized_keys` permissions on the remote host:';
+
+  @override
+  String get doctorFingerprintTitle => 'Host key unverified or mismatch';
+
+  @override
+  String get doctorFingerprintFix =>
+      'Compare the SHA256 fingerprint shown in AgentLink against your computer\'s host key before trusting:';
+
+  @override
+  String get doctorDiscoveryTitle => 'SSH connected, but no Agents discovered';
+
+  @override
+  String get doctorDiscoveryFix =>
+      'Verify at least one supported CLI is installed or add a custom command in Custom Agents:';
+
+  @override
+  String get copyCommandAction => 'Copy command';
+
+  @override
+  String get commandCopiedNotice => 'Command copied to clipboard.';
+
+  @override
+  String get hostNeedHelpAction => 'Setup guide & troubleshooting';
+
+  @override
+  String get aboutTermsTitle => 'Terms of Service';
+
+  @override
+  String get aboutTermsSubtitle =>
+      'Usage scope, remote host responsibility & local data ownership';
+
+  @override
+  String get termsCard1Title => 'Direct Private Client';
+
+  @override
+  String get termsCard1Body =>
+      'AgentLink is a client-side terminal and AI Agent interface that connects directly to remote computers you explicitly configure. We do not operate cloud relays or host AI models on your behalf.';
+
+  @override
+  String get termsCard2Title => 'Authorized Host Access Only';
+
+  @override
+  String get termsCard2Body =>
+      'You are responsible for ensuring you have authorization to connect to each configured SSH host and for reviewing commands, file edits, and tool approvals executed by AI Agents on your machines.';
+
+  @override
+  String get termsCard3Title => 'Local Data & Backup Ownership';
+
+  @override
+  String get termsCard3Body =>
+      'All chat archives, host settings, and encrypted credentials are stored locally on your device. You can export encrypted backups or wipe all local data at any time in Settings → Data & Storage.';
+
+  @override
+  String get termsCard4Title => 'Third-Party CLIs & Open Source';
+
+  @override
+  String get termsCard4Body =>
+      'Third-party backends (such as Codex, Claude Code, OpenClaw, Hermes, and AGY) and their model providers are governed by their respective terms and licenses.';
+
+  @override
+  String get changelogV034 =>
+      'Added multi-host management & cross-host conversation routing, automatic exponential-backoff reconnection with cold-start conversation resume, Quick Clone for hosts and Agents, First-Launch Onboarding Wizard, Offline Interactive Demo Mode, Setup Guide & Connection Doctor, and App Store / Google Play compliance hardening.';
+
+  @override
+  String get sidePanelTabOverview => 'Overview';
+
+  @override
+  String get sidePanelTabContext => 'Context';
+
+  @override
+  String get sidePanelTabChanges => 'Changes';
+
+  @override
+  String get sidePanelTabProgress => 'Progress';
+
+  @override
+  String get sidePanelTabTools => 'Tools';
+
+  @override
+  String get sidePanelRuntimeHeader => 'Runtime & controls';
+
+  @override
+  String get sidePanelContextSectionHeader => 'Context footprint';
+
+  @override
+  String get sidePanelContextActionsHeader => 'Context actions';
+
+  @override
+  String get sidePanelSessionMetadataHeader => 'Session metadata';
+
+  @override
+  String get sidePanelToolsHeader => 'Workspace & extensions';
+
+  @override
+  String get sidePanelShortcutsHint =>
+      'Customize shortcuts in Settings → Interface';
+
+  @override
+  String get sidePanelStatusRunning => 'Running';
+
+  @override
+  String get sidePanelStatusIdle => 'Ready';
+
+  @override
+  String sidePanelTurnsSummary(int count, String status) {
+    return '$count turns · $status';
+  }
+
+  @override
+  String get sidePanelContextHighWarning =>
+      'Context nearly full — consider compacting';
+
+  @override
+  String sidePanelContextEstimateHint(String tokens) {
+    return 'Local estimate ~$tokens tokens (waiting for backend usage)';
+  }
+
+  @override
+  String get sidePanelTotalTokensLabel => 'Total';
+
+  @override
+  String sidePanelCacheHitLabel(int percent) {
+    return 'Cache hit $percent%';
+  }
+
+  @override
+  String get sidePanelMessagesCountLabel => 'Messages';
+
+  @override
+  String get sidePanelCharactersLabel => 'Characters';
+
+  @override
+  String get sidePanelEstimatedTokensLabel => 'Est. tokens';
+
+  @override
+  String get sidePanelAttachmentsLabel => 'Attachments';
+
+  @override
+  String get sidePanelEnvKeysLabel => 'Env vars';
+
+  @override
+  String get sidePanelSessionIdLabel => 'Session ID';
+
+  @override
+  String get sidePanelCommandLabel => 'Command';
+
+  @override
+  String get sidePanelCopiedValue => 'Copied to clipboard';
+
+  @override
+  String sidePanelViewAllAction(int count) {
+    return 'View all ($count)';
+  }
+
+  @override
+  String sidePanelQueuedTurnsHeader(int count) {
+    return 'Queued follow-ups ($count)';
+  }
+
+  @override
+  String get sidePanelPendingApprovalBanner =>
+      'Waiting for permission approval';
+
+  @override
+  String get sidePanelPendingPlanBanner => 'Plan awaiting review';
+
+  @override
+  String get sidePanelNoChangesYet =>
+      'No file changes recorded in this conversation yet.';
+
+  @override
+  String get sidePanelNoProgressYet =>
+      'No task checklist or queued follow-ups yet.';
+
+  @override
+  String get sidePanelCompactUnavailableHint =>
+      'Connect and finish the current turn to compact context.';
+
+  @override
+  String get sidePanelNoConversationHint =>
+      'Start or select a conversation to inspect its live context, tokens, and files.';
+
+  @override
+  String get sidePanelModeLabel => 'Mode';
+
+  @override
+  String get sidePanelPermissionLabel => 'Permissions';
+
+  @override
+  String get persistentAuto => 'Use a running Codex service automatically';
+
+  @override
+  String get foregroundSessionWarning =>
+      'Foreground session. Leaving the app may interrupt this task.';
+
+  @override
+  String get persistentSessionsTitle => 'Keep working on the host';
+
+  @override
+  String get persistentSessionsHint =>
+      'Codex only. Requires a running native app-server daemon on the host. Disconnecting leaves tasks running. Use a separate CODEX_HOME for each account; CLI overrides are not supported.';
+
+  @override
+  String get persistentDisconnected =>
+      'Disconnected. Remote work may continue. Reconnect to check before sending again.';
+
+  @override
+  String get persistentRunningHint =>
+      'Work runs on the host. Closing this app does not stop it.';
+
+  @override
+  String get persistentPrepare => 'Start the existing host service';
+
+  @override
+  String get persistentPrepared =>
+      'Host service started. Save settings, then connect.';
+
+  @override
+  String get persistentUnavailable =>
+      'Host service unavailable. Prepare a compatible Codex daemon in the host terminal; no automatic install or upgrade was performed.';
+
+  @override
+  String get persistentConfigError =>
+      'Persistent mode requires a dedicated CODEX_HOME and no other CLI or environment overrides.';
+
+  @override
+  String get persistentScopeError =>
+      'This conversation belongs to a different runtime configuration. Restore its original account configuration to reconnect.';
+
+  @override
+  String get persistentUnknownSubmission =>
+      'A message has unconfirmed delivery. Inspect the recovered history before sending it again.';
+
+  @override
+  String get previewWebFailed => 'Could not open this page.';
+
+  @override
+  String get previewUnavailable => 'This reference cannot be opened here.';
+
+  @override
+  String get previewUnknownHost => 'Unknown host';
+
+  @override
+  String previewHostWebUnavailable(String host) {
+    return 'This address belongs to $host. It requires a host preview.';
+  }
+
+  @override
+  String get previewFileOpen => 'Open file';
+
+  @override
+  String get previewFileViewerUnavailable =>
+      'No viewer could open this file. You can share it with another app.';
+
+  @override
+  String get previewOutsideWorkspace =>
+      'The file is outside the authorized workspace.';
+
+  @override
+  String get previewMissing => 'The file no longer exists at this path.';
+
+  @override
+  String get previewDenied =>
+      'This file cannot be read with the current permission.';
+
+  @override
+  String get previewUnsupported =>
+      'The file type or remote reader is unavailable.';
+
+  @override
+  String get previewTooLarge => 'The file exceeds the preview size limit.';
+
+  @override
+  String get previewSourceUnavailable =>
+      'The original host or workspace is unavailable. Reconnect to that host and retry.';
+
+  @override
+  String get previewOpenFolder => 'Open folder';
+
+  @override
+  String previewLineUnavailable(int line) {
+    return 'Line $line is outside the displayed text.';
+  }
+
+  @override
+  String get dismissKeyboardOnSend => 'Dismiss keyboard after sending';
+
+  @override
+  String get quotaDashboardTitle => 'Agent quota & usage';
+
+  @override
+  String get quotaLocalUsage => 'Usage recorded in this app';
+
+  @override
+  String get quotaRefreshAll => 'Refresh all Codex quotas';
+
+  @override
+  String get quotaSwitchAgent => 'Switch to this Agent';
+
+  @override
+  String get quotaRefreshFailed => 'Could not refresh quota';
+
+  @override
+  String get quotaNoSnapshot => 'No reported quota';
+
+  @override
+  String get quotaNoAgents => 'No Agent profiles available';
+
+  @override
+  String get quotaSevenDays => 'Last 7 days';
+
+  @override
+  String get quotaThirtyDays => 'Last 30 days';
+
+  @override
+  String get quotaAllTime => 'All time';
+
+  @override
+  String get quotaLimitReached => 'Limit reached';
+
+  @override
+  String get quotaLow => 'Quota running low';
+
+  @override
+  String get quotaRefreshNeeded =>
+      'Reset time passed · refresh for current quota';
+
+  @override
+  String quotaWindowMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String quotaTokenTotal(String count) {
+    return '$count tokens';
+  }
+
+  @override
+  String quotaResetsAt(String time) {
+    return 'Resets $time';
+  }
+
+  @override
+  String get previewHostWebOpen => 'Preview on original host';
+
+  @override
+  String get previewHostWebReadOnly =>
+      'Reads page text from this host and port. Links, scripts and forms are disabled.';
+
+  @override
+  String get previewHostWebEmpty => 'No visible page text';
+
+  @override
+  String get persistentStateUnknown => 'Remote state unknown';
+
+  @override
+  String get persistentStateIdle => 'Host ready';
+
+  @override
+  String get persistentStateApproval => 'Waiting for your approval';
+
+  @override
+  String get persistentStateInput => 'Waiting for your answer';
+
+  @override
+  String persistentLastChecked(String time) {
+    return 'Checked $time';
+  }
+
+  @override
+  String get privacyContactTitle => 'Privacy requests and support';
+
+  @override
+  String get chatNewContent => 'New messages · jump to latest';
+
+  @override
+  String get settingsEntryGeneral => 'General';
+
+  @override
+  String get settingsGeneralSubtitle =>
+      'Appearance, language, input, alerts & reset';
+
+  @override
+  String get generalPageTitle => 'General';
+
+  @override
+  String get generalSectionDisplay => 'Display & Interaction';
+
+  @override
+  String get generalSectionInput => 'Input & Sending';
+
+  @override
+  String get generalSectionAlerts => 'Task Alerts & Dynamic Island';
+
+  @override
+  String get generalSectionSystem => 'Permissions & Storage';
+
+  @override
+  String get generalResetDefaultsTitle => 'Reset general preferences';
+
+  @override
+  String get generalResetDefaultsDesc =>
+      'Resets theme, language, interface, keyboard, notification and Live Activity preferences while keeping hosts, credentials and chats';
+
+  @override
+  String get generalResetDefaultsConfirmTitle => 'Reset general preferences?';
+
+  @override
+  String get generalResetDefaultsConfirmBody =>
+      'Theme, language, interface, keyboard, notification and Live Activity settings will return to defaults. Saved hosts, SSH credentials, chat history and command rules will be preserved.';
+
+  @override
+  String get generalResetDefaultsAction => 'Reset';
+
+  @override
+  String get generalResetDefaultsDone =>
+      'General preferences reset to defaults';
+
+  @override
+  String get settingsEntryNotificationsLiveActivity =>
+      'Notifications & Live Activity';
+
+  @override
+  String get settingsNotificationsLiveActivitySubtitle =>
+      'Task alerts, approvals & Dynamic Island';
+
+  @override
+  String get notificationsLiveActivityTitle => 'Notifications & Live Activity';
+
+  @override
+  String get notifSummaryEnabled => 'Alerts on';
+
+  @override
+  String get notifSummaryDisabled => 'Alerts off';
+
+  @override
+  String get liveActivitySummaryOn => 'Island on';
+
+  @override
+  String get liveActivitySummaryOff => 'Island off';
+
+  @override
+  String get notifPermSectionTitle => 'System permissions';
+
+  @override
+  String get permAllowLiveActivities => 'Live Activities & Dynamic Island';
+
+  @override
+  String get permStatusUnsupported => 'Unsupported';
+
+  @override
+  String get permActionEnable => 'Enable';
+
+  @override
+  String get notifTasksSectionTitle => 'Task notifications';
+
+  @override
+  String get notifMasterTitle => 'Enable task notifications';
+
+  @override
+  String get notifMasterDesc =>
+      'Receive alerts for Agent progress while backgrounded or viewing another chat';
+
+  @override
+  String get notifEventCompletedTitle => 'Task completed';
+
+  @override
+  String get notifEventCompletedDesc => 'Notify when an Agent turn finishes';
+
+  @override
+  String get notifEventApprovalTitle => 'Approval requests (Time-Sensitive)';
+
+  @override
+  String get notifEventApprovalDesc =>
+      'High-priority alert when local or remote tools need approval';
+
+  @override
+  String get notifEventQuestionPlanTitle => 'Questions & plan reviews';
+
+  @override
+  String get notifEventQuestionPlanDesc =>
+      'Notify when an Agent asks a question or awaits plan review';
+
+  @override
+  String get notifEventFailureTitle => 'Failures & disconnects';
+
+  @override
+  String get notifEventFailureDesc =>
+      'Notify if a running task fails or loses connection';
+
+  @override
+  String get notifOtherChatTitle => 'Notify for other chats in foreground';
+
+  @override
+  String get notifOtherChatDesc =>
+      'Show banner when a background chat needs attention while you are in another chat';
+
+  @override
+  String get notifMinDurationTitle => 'Minimum duration for completion alert';
+
+  @override
+  String get notifMinDurationDesc =>
+      'Skip completion alerts for quick replies shorter than this threshold';
+
+  @override
+  String get notifMinDurationImmediate => 'Always';
+
+  @override
+  String notifMinDurationSeconds(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get notifSoundTitle => 'Notification sound';
+
+  @override
+  String get notifSoundDesc =>
+      'Play the default alert sound when delivering notifications';
+
+  @override
+  String get notifPrivacyTitle => 'Lock screen & banner privacy';
+
+  @override
+  String get notifPrivacySummary => 'Redacted summary';
+
+  @override
+  String get notifPrivacyStatusOnly => 'Status only';
+
+  @override
+  String get notifTestButtonTitle => 'Send test notification';
+
+  @override
+  String get notifTestSentFeedback => 'Test notification sent';
+
+  @override
+  String get liveActivitySectionTitle => 'Dynamic Island & Live Activities';
+
+  @override
+  String get liveActivityMasterTitle => 'Enable Live Activity progress';
+
+  @override
+  String get liveActivityMasterDesc =>
+      'Show running phase, active tool and live timer in Dynamic Island and Lock Screen';
+
+  @override
+  String get liveActivityUnsupportedHint =>
+      'Requires iOS 16.1 or newer for Live Activities and Dynamic Island';
+
+  @override
+  String get liveActivityDisabledInOsHint =>
+      'Live Activities are disabled in iOS Settings. Tap the permission row above to enable.';
+
+  @override
+  String get liveActivityDetailTitle => 'Display detail';
+
+  @override
+  String get liveActivityDetailSteps => 'Current step';
+
+  @override
+  String get liveActivityDetailStatusOnly => 'Status & timer only';
+
+  @override
+  String get liveActivityDismissalTitle => 'Keep after completion';
+
+  @override
+  String get liveActivityDismissImmediate => 'Immediate';
+
+  @override
+  String liveActivityDismissAfterSec(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get liveActivityDismissManual => 'Manual';
+
+  @override
+  String get liveActivityPreviewButtonTitle => 'Preview Dynamic Island (10s)';
+
+  @override
+  String get liveActivityPreviewStartedFeedback =>
+      'Live Activity preview started. Switch to Home or Lock Screen to view (auto-ends in 10s).';
+
+  @override
+  String get liveActivityPreviewUnavailableFeedback =>
+      'Unable to start Live Activity preview. Requires iOS 16.1+ with Live Activities enabled.';
+
+  @override
+  String get liveActivityBackgroundNote =>
+      'Live step updates run while connected; while suspended in the background, iOS keeps the native timer running and syncs the latest status on resume.';
+
+  @override
+  String get settingsGroupAgentHosts => 'Agents & Hosts';
+
+  @override
+  String get settingsGroupSafetyAlerts => 'Security & Alerts';
+
+  @override
+  String get settingsGroupAppAndData => 'App & Data';
+
+  @override
+  String get settingsEntryAgentHub => 'Agent Hub';
+
+  @override
+  String get settingsAgentHubSubtitle =>
+      'Local & remote agents, channels, tools and usage';
+
+  @override
+  String get settingsEntrySecurityPermissions => 'Security & Permissions';
+
+  @override
+  String get settingsEntryDataBackup => 'Data & Backup';
+
+  @override
+  String get settingsEntryHelpAbout => 'Help & About';
+
+  @override
+  String get generalSectionReset => 'Reset';
+
+  @override
+  String get agentHubLocalTarget => 'Local';
+
+  @override
+  String get agentHubLocalSection => 'Local AI & Tools';
+
+  @override
+  String get agentHubManageLocalAgents => 'Manage Local Agents';
+
+  @override
+  String get agentHubManageLocalAgentsSubtitle =>
+      'Configure local assistants, prompts and default models';
+
+  @override
+  String get agentHubModelChannelsSubtitle =>
+      'Manage direct model providers, keys and model lists';
+
+  @override
+  String get agentHubToolsTasksTitle => 'Capabilities';
+
+  @override
+  String get agentHubToolsTasksSubtitle =>
+      'Manage local tool extensions and task workflows';
+
+  @override
+  String get agentHubUsageAndEnvSection => 'Usage & Environment';
+
+  @override
+  String get agentHubQuotaAllHostsSubtitle =>
+      'Inspect Agent quotas and usage across hosts';
+
+  @override
+  String get agentHubRemoteEnvTitle => 'Remote Agent Environment';
+
+  @override
+  String get agentHubRemoteEnvSubtitle =>
+      'Install, configure or upgrade Agent runtimes on remote hosts';
+
+  @override
+  String get agentHubConnectToInspectTitle =>
+      'Connect to inspect this host\'s Agents';
+
+  @override
+  String get agentHubMoreBackendsTitle => 'Custom & Manual Backends';
+
+  @override
+  String get agentHubMoreBackendsSubtitle =>
+      'Specify executable paths, directories or custom wrappers';
+
+  @override
+  String get agentHubMoreBackendsAction => 'Advanced';
+
+  @override
+  String get securitySectionAgentExecution => 'Agent Execution Policy';
+
+  @override
+  String get securitySectionDevicePermissions => 'Device System Permissions';
+
+  @override
+  String securityCommandRulesCount(int count) {
+    return '$count protection rules & audit log';
+  }
+
+  @override
+  String get dataBackupEncryptedSubtitle =>
+      'Export or import end-to-end encrypted backup';
 }

@@ -76,12 +76,13 @@ class RemoteFileStaging {
     }
 
     final safeName = sanitizeLeafFileName(fileName);
+    final base = cwd.replaceFirst(RegExp(r'/+$'), '');
     final stemDot = safeName.lastIndexOf('.');
     final stem = stemDot > 0 ? safeName.substring(0, stemDot) : safeName;
     final ext = stemDot > 0 ? safeName.substring(stemDot) : '';
     final nonce = '${DateTime.now().microsecondsSinceEpoch}';
 
-    final script = _buildStageCommand(cwd, safeName, stem, ext, nonce);
+    final script = _buildStageCommand(base, safeName, stem, ext, nonce);
     final channel = await transport.openCommand(host, credential, script);
     final stderrSub = channel.stderr.listen((_) {}, onError: (Object _) {});
     final out = BytesBuilder(copy: false);
@@ -108,11 +109,17 @@ class RemoteFileStaging {
       }
       await channel.closeStdin();
       await stdoutDone.future.timeout(_timeout);
-      await channel.done.timeout(const Duration(seconds: 10), onTimeout: () {});
+      await channel.done.timeout(const Duration(seconds: 10));
+      if (channel.exitCode != 0) throw const LinkIssue('fileUpload');
 
       final remotePath = utf8.decode(out.takeBytes()).trim();
+      final prefix = '$base/.agent-chat/uploads/';
       if (!isValidAbsolutePosixPath(remotePath) ||
-          !remotePath.startsWith('$cwd/.agent-chat/uploads/')) {
+          !remotePath.startsWith(prefix)) {
+        throw const LinkIssue('fileUpload');
+      }
+      final leaf = remotePath.substring(prefix.length);
+      if (leaf.isEmpty || leaf != sanitizeLeafFileName(leaf)) {
         throw const LinkIssue('fileUpload');
       }
       return StagedRemoteFile(

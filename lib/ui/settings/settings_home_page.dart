@@ -24,6 +24,8 @@ class SettingsHomePage extends StatelessWidget {
         deps.chat,
         deps.localeController,
         deps.themeController,
+        if (deps.workstationPrefs != null) deps.workstationPrefs!,
+        if (deps.taskAlertPrefs != null) deps.taskAlertPrefs!,
       ]),
       builder: (context, _) {
         final l10n = AppLocalizations.of(context);
@@ -59,13 +61,11 @@ class SettingsHomePage extends StatelessWidget {
           );
         }
 
-        return Scaffold(
-          appBar: AppBar(title: Text(l10n.settingsTitle)),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
-              children: sections,
-            ),
+        return SettingsPageScaffold(
+          title: l10n.settingsTitle,
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+            children: sections,
           ),
         );
       },

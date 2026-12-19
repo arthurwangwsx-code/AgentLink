@@ -13,30 +13,6 @@ class ApprovalCard extends StatelessWidget {
     required this.onDecision,
   });
 
-  Future<void> _confirmAllowForChat(BuildContext context) async {
-    final l10n = AppLocalizations.of(context);
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.permissionAllowForChatConfirmTitle),
-        content: Text(l10n.permissionAllowForChatConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l10n.cancelAction),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l10n.confirmAction),
-          ),
-        ],
-      ),
-    );
-    if (yes == true) {
-      onDecision(PermissionDecision.allowForChat);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -66,9 +42,8 @@ class ApprovalCard extends StatelessWidget {
                     request.title.isEmpty
                         ? l10n.permissionCardTitle
                         : request.title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -81,9 +56,17 @@ class ApprovalCard extends StatelessWidget {
                   color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: SelectableText(
-                  request.commandOrPath,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      request.commandOrPath,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -91,9 +74,8 @@ class ApprovalCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 request.reason!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
             ],
             const SizedBox(height: 12),
@@ -106,11 +88,6 @@ class ApprovalCard extends StatelessWidget {
                   key: const Key('permDeny'),
                   onPressed: () => onDecision(PermissionDecision.deny),
                   child: Text(l10n.permissionDeny),
-                ),
-                TextButton(
-                  key: const Key('permAllowForChat'),
-                  onPressed: () => _confirmAllowForChat(context),
-                  child: Text(l10n.permissionAllowForChat),
                 ),
                 FilledButton(
                   key: const Key('permAllowOnce'),
@@ -150,9 +127,8 @@ class AutoApproveBanner extends StatelessWidget {
           Expanded(
             child: Text(
               l10n.permissionAutoBanner,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           TextButton(
@@ -196,9 +172,8 @@ class PlanReviewCard extends StatelessWidget {
           children: [
             Text(
               plan.title.isEmpty ? l10n.planReviewTitle : plan.title,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             ConstrainedBox(

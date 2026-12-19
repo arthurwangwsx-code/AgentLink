@@ -1,3 +1,9 @@
+import '../../../runtime/local_catalog.dart';
+import 'remote_environment_page.dart';
+import 'local_controls.dart';
+import '../../../backends/codex_runtime.dart';
+import '../../../backends/hosted_acp_runtime.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../backends/remote_env_prefix.dart';
@@ -35,15 +41,21 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
   late TextEditingController _extraArgs;
   late TextEditingController _envVars;
   late DefaultModelPolicy _policy;
+  late bool? _persistentSessions;
+  late bool _dedicated;
+  bool _preparingRuntime = false;
 
-  String get _hostKey => widget.connection.verifiedHost?.hostKey ?? '';
+  late final String _hostKey;
   String get _backendId => ConnectionController.backendIdFor(widget.agent);
 
   @override
   void initState() {
     super.initState();
+    _hostKey = widget.connection.verifiedHost?.hostKey ?? '__unbound__';
     final cfg = widget.connection.backendConfigFor(_hostKey, _backendId);
     _policy = cfg.defaultPolicy;
+    _persistentSessions = cfg.persistencePreference;
+    _dedicated = cfg.dedicatedCodex;
     _extraArgs = TextEditingController(text: cfg.extraArgs);
     _envVars = TextEditingController(text: formatEnvVarsBlock(cfg.envVars));
   }
@@ -62,18 +74,75 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
       _backendId,
       AgentBackendConfig(
         defaultPolicy: _policy,
+        persistentSessions: _persistentSessions,
+        dedicatedCodex: _persistentSessions == true && _dedicated,
         extraArgs: _extraArgs.text.trim(),
         envVars: parseEnvVarsBlock(_envVars.text),
       ),
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.savedNotice)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.savedNotice)));
+  }
+
+  Future<void> _prepareRuntime() async {
+    final conn = widget.connection;
+    final host = conn.resolveHost(_hostKey);
+    final credential = host == null
+        ? null
+        : conn.credentialForMatchingPool(host);
+    if (host == null || credential == null) return;
+    setState(() => _preparingRuntime = true);
+    try {
+      final agent = widget.agent.copyWith(
+        args: [...widget.agent.args, ...splitCommandLine(_extraArgs.text)],
+        envVars: {...widget.agent.envVars, ...parseEnvVarsBlock(_envVars.text)},
+      );
+      await const NativeCodexRuntimeProvider().prepare(
+        conn.transports.resolve(host.transport),
+        host,
+        credential,
+        agent,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).persistentPrepared),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).persistentUnavailable),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _preparingRuntime = false);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.connection,
+    builder: (context, _) {
+      if (widget.connection.verifiedHost?.hostKey != _hostKey) {
+        return Scaffold(
+          appBar: AppBar(title: Text(widget.agent.title)),
+          body: Center(
+            child: Text(
+              AppLocalizations.of(context).settingsAgentsNeedHostHint,
+            ),
+          ),
+        );
+      }
+      return _build(context);
+    },
+  );
+
+  Widget _build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final agent = widget.agent;
@@ -177,9 +246,8 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
                     _policy == DefaultModelPolicy.followLast
                         ? l10n.policyFollowLastDesc
                         : l10n.policyPinnedDefaultDesc,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
                   ),
                   const Divider(height: 20),
                   ListTile(
@@ -230,6 +298,7 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => AgentInstructionFilePage(
+                        hostKey: _hostKey,
                         connection: widget.connection,
                         workspaceCwd: agent.cwd,
                       ),
@@ -245,6 +314,7 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => AgentInventoryPage(
+                        hostKey: _hostKey,
                         connection: widget.connection,
                         workspaceCwd: agent.cwd,
                       ),
@@ -252,38 +322,145 @@ class _AgentDetailConfigPageState extends State<AgentDetailConfigPage> {
                   ),
                 ),
                 const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _extraArgs,
-                        autocorrect: false,
-                        decoration: InputDecoration(
-                          labelText: l10n.extraCliArgsLabel,
-                          hintText: '--sandbox workspace-write',
+                if (agent.protocol != BackendProtocol.acp)
+                  ListTile(
+                    leading: const Icon(Icons.settings_remote_outlined),
+                    title: Text(
+                      localText(
+                        context,
+                        '模型渠道与远程环境',
+                        'Model channels & remote environment',
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RemoteEnvironmentPage(
+                          widget.connection,
+                          LocalCatalog(widget.connection.secureCredentials),
+                          initialCli:
+                              agent.protocol == BackendProtocol.codexJsonl
+                              ? 'codex'
+                              : 'claude',
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _envVars,
-                        minLines: 2,
-                        maxLines: 4,
-                        autocorrect: false,
-                        decoration: InputDecoration(
-                          labelText: l10n.envVarsLabel,
-                          hintText: 'OPENAI_BASE_URL=https://...',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.tonal(
-                        onPressed: _saveOverrides,
-                        child: Text(l10n.saveAction),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                if (!agent.configId.startsWith('session-') &&
+                    !agent.configId.startsWith('agentlink-'))
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (HostedAcpRuntime.supports(agent))
+                          SwitchListTile(
+                            key: const Key('hostedAcpToggle'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(l10n.persistentSessionsTitle),
+                            subtitle: Text(
+                              localText(
+                                context,
+                                '自动部署托管组件。重连后补齐进度并继续实时显示。待审批最多保留 30 分钟，超时拒绝。仅影响未绑定的会话。',
+                                'Deploy the runtime and catch up on live output after reconnecting. Pending approvals expire after 30 minutes. Applies to unbound chats.',
+                              ),
+                            ),
+                            value: _persistentSessions != false,
+                            onChanged: (v) => setState(
+                              () => _persistentSessions = v ? null : false,
+                            ),
+                          ),
+                        if (agent.protocol == BackendProtocol.codexJsonl)
+                          SwitchListTile(
+                            key: const Key('persistentSessionsToggle'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(l10n.persistentSessionsTitle),
+                            subtitle: Text(l10n.persistentSessionsHint),
+                            value: _persistentSessions == true,
+                            onChanged: (value) =>
+                                setState(() => _persistentSessions = value),
+                          ),
+                        if (agent.protocol == BackendProtocol.codexJsonl &&
+                            _persistentSessions != true)
+                          CheckboxListTile(
+                            key: const Key('autoPersistentSessions'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(l10n.persistentAuto),
+                            subtitle: Text(
+                              localText(
+                                context,
+                                '没有运行中的服务时，尝试通过 Python 3 启动独立实例。新会话可降级为前台模式。',
+                                'If none is running, try a dedicated server via Python 3. New chats may fall back to foreground mode.',
+                              ),
+                            ),
+                            value: _persistentSessions == null,
+                            onChanged: (value) => setState(() {
+                              _persistentSessions = value == true
+                                  ? null
+                                  : false;
+                            }),
+                          ),
+                        if (agent.protocol == BackendProtocol.codexJsonl &&
+                            _persistentSessions == true)
+                          CheckboxListTile(
+                            key: const Key('dedicatedCodex'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              localText(
+                                context,
+                                '使用独立 Codex 服务',
+                                'Use a dedicated Codex server',
+                              ),
+                            ),
+                            subtitle: Text(
+                              localText(
+                                context,
+                                '未绑定的会话通过 Python 3 启动或复用独立主机进程。退出手机后进程仍常驻，不设置开机启动。',
+                                'For unbound chats, use Python 3 to start or reuse a separate host process. It stays running after disconnect without starting at login.',
+                              ),
+                            ),
+                            value: _dedicated,
+                            onChanged: (v) =>
+                                setState(() => _dedicated = v == true),
+                          ),
+                        if (agent.protocol == BackendProtocol.codexJsonl &&
+                            _persistentSessions == true &&
+                            !_dedicated)
+                          OutlinedButton(
+                            key: const Key('preparePersistentRuntime'),
+                            onPressed: _preparingRuntime
+                                ? null
+                                : _prepareRuntime,
+                            child: Text(l10n.persistentPrepare),
+                          ),
+                        TextField(
+                          controller: _extraArgs,
+                          autocorrect: false,
+                          decoration: InputDecoration(
+                            labelText: l10n.extraCliArgsLabel,
+                            hintText: '--sandbox workspace-write',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _envVars,
+                          minLines: 2,
+                          maxLines: 4,
+                          autocorrect: false,
+                          decoration: InputDecoration(
+                            labelText: l10n.envVarsLabel,
+                            hintText: 'OPENAI_BASE_URL=https://...',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(
+                          onPressed: _saveOverrides,
+                          child: Text(l10n.saveAction),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
