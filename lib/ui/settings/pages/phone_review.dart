@@ -106,10 +106,7 @@ Future<String?> reviewPhone(
   final records = <Json>[];
   if (kind == 'history') {
     if (!permitted('history_search')) return null;
-    for (final row in Recall.history(
-      chat.searchableConversations,
-      query,
-    ).take(20)) {
+    for (final row in chat.historyHits(query).take(20)) {
       history.add(row);
       hits.add('${row["title"]}\n${row["excerpt"]}');
     }
@@ -228,7 +225,7 @@ Future<String?> reviewPhone(
     final text = await nav.push(route);
     if (!current() || text == null) return null;
     if (kind == 'history') {
-      final latest = Recall.history(chat.searchableConversations, query);
+      final latest = chat.historyHits(query);
       if (!selected.every(
         (i) => latest.any((e) => jsonEncode(e) == jsonEncode(history[i])),
       )) {

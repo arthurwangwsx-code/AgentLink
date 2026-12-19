@@ -235,6 +235,7 @@ class ConversationRecord {
   String? channelId;
   String? assistantId;
   String? sourceId;
+  String? historyOrigin;
   bool get isLocal => channelId != null;
 
   final String id;
@@ -275,6 +276,7 @@ class ConversationRecord {
     this.channelId,
     this.assistantId,
     this.sourceId,
+    this.historyOrigin,
     required this.id,
     required this.title,
     required this.route,
@@ -342,6 +344,7 @@ class ConversationRecord {
     if (channelId != null) 'channelId': channelId,
     if (assistantId != null) 'assistantId': assistantId,
     if (sourceId != null) 'sourceId': sourceId,
+    if (historyOrigin != null) 'historyOrigin': historyOrigin,
     if (hostKey != null) 'hostKey': hostKey,
     if (hostLabel != null && hostLabel!.isNotEmpty) 'hostLabel': hostLabel,
     if (workspaceId != null) 'workspaceId': workspaceId,
@@ -393,6 +396,7 @@ class ConversationRecord {
       channelId: data['channelId'] as String?,
       assistantId: data['assistantId'] as String?,
       sourceId: data['sourceId'] as String?,
+      historyOrigin: data['historyOrigin'] as String?,
       hostKey: data['hostKey'] as String?,
       hostLabel: data['hostLabel'] as String?,
       workspaceId: data['workspaceId'] as String?,

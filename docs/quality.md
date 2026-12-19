@@ -4,7 +4,7 @@ The public preview has unit and widget tests for SSH identity, backend parsing, 
 
 公开预览版对 SSH 主机身份、后端解析、会话路由、历史记录、加密备份和界面状态做单元及组件测试。网络请求使用模拟客户端，不调用真实模型服务。
 
-AgentLink 0.3.9+53 source checks / 应用源码检查： `flutter analyze` · `flutter test` (324 passed). Coverage below is historical. 下表为旧版基线，本次未重测覆盖率。
+AgentLink 0.3.9+53 source checks / 应用源码检查： `flutter analyze` · `flutter test` (328 passed). Coverage below is historical. 下表为旧版基线，本次未重测覆盖率。
 
 | Scope / 范围 | Baseline / 基线 |
 | --- | --- |

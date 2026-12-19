@@ -76,6 +76,40 @@ class _RemoteSessionsState extends State<RemoteSessions> {
     }
   }
 
+  Future<void> saveOffline(RemoteEntry e) async {
+    final label = t('保存到本机归档，不接管任务？', 'Save a local copy without taking over?');
+    if (!await confirmLocal(
+          context,
+          '$label\n${widget.host.displayLabel} · ${widget.agent.title}\n${e.title}\n${e.cwd}',
+        ) ||
+        !mounted ||
+        !valid ||
+        busy) {
+      return;
+    }
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      await widget.chat.loadTranscript(
+        widget.host,
+        widget.agent,
+        e,
+        valid: () => mounted && valid,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t('已保存，可离线搜索', 'Saved for offline search'))),
+        );
+      }
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> open(RemoteEntry? entry) async {
     if (!valid || busy) return;
     final chat = widget.chat;
@@ -87,6 +121,9 @@ class _RemoteSessionsState extends State<RemoteSessions> {
           .where(
             (c) =>
                 c.hostKey == host.hostKey &&
+                (c.historyOrigin == null
+                    ? c.route == chat.routeKey(host, agent.copyWith(cwd: c.cwd))
+                    : c.historyOrigin == chat.historyScope(host, agent)) &&
                 c.remoteSessionId == entry.id &&
                 c.protocol == agent.protocol &&
                 c.executable == agent.executable &&
@@ -94,6 +131,7 @@ class _RemoteSessionsState extends State<RemoteSessions> {
           )
           .firstOrNull;
       if (existing != null) {
+        if (existing.isArchived) chat.unarchiveConversation(existing.id);
         Navigator.pop(context);
         widget.input.text = chat.selectConversation(
           existing.id,
@@ -311,6 +349,18 @@ class _RemoteSessionsState extends State<RemoteSessions> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    trailing:
+                        !e.dedicated &&
+                            NativeHistory.providers[widget.agent.protocol]
+                                is TranscriptReader
+                        ? IconButton(
+                            icon: const Icon(
+                              Icons.download_for_offline_outlined,
+                            ),
+                            tooltip: t('保存到本机归档', 'Save offline'),
+                            onPressed: busy ? null : () => saveOffline(e),
+                          )
+                        : null,
                     onTap: busy ? null : () => open(e),
                   );
                 },

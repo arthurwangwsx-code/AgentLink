@@ -40,6 +40,8 @@ import '../domain/host_profile.dart';
 import '../domain/host_workspace_models.dart';
 import '../feel/feel_service.dart';
 import '../storage/archive_store.dart';
+import '../storage/history_index.dart';
+import '../backends/native_history.dart';
 import 'command_policy_engine.dart';
 import 'connection_controller.dart';
 import 'interface_prefs_controller.dart';
@@ -52,6 +54,7 @@ part 'local_chat.dart';
 part 'hub_actions.dart';
 part 'session_controls.dart';
 part 'phone_access.dart';
+part 'history_access.dart';
 
 class ArchiveStats {
   final int conversationCount;
@@ -125,6 +128,7 @@ class ChatController extends ChangeNotifier {
   bool archiveIssue = false;
 
   ArchiveStore? _archive;
+  final _historyIndex = HistoryIndex();
   Timer? _draftTimer;
   bool _disposed = false;
 
@@ -437,6 +441,9 @@ class ChatController extends ChangeNotifier {
     bool includeArchived = false,
   }) {
     final lower = query.trim().toLowerCase();
+    final matched = lower.isEmpty
+        ? null
+        : _matches(lower, archived: includeArchived);
     final list = conversations.values.where((c) {
       if (!includeArchived && c.isArchived) return false;
       if (hostKey != null && hostKey.isNotEmpty && c.hostKey != hostKey) {
@@ -460,6 +467,7 @@ class ChatController extends ChangeNotifier {
           if (!c.isPinned) return false;
       }
       if (lower.isEmpty) return true;
+      if (matched != null) return matched.contains(c.id);
       if ('${c.title} ${c.modelId ?? ''} ${c.agentTitle ?? ''} ${c.hostLabel ?? ''} ${c.hostKey ?? ''} ${c.cwd ?? ''}'
           .toLowerCase()
           .contains(lower)) {
@@ -1163,6 +1171,7 @@ class ChatController extends ChangeNotifier {
     _levels.remove(id);
     _scopes.remove(id);
     _attachmentDrafts.remove(id);
+    _historyIndex.close();
     final deleted = conversations.remove(id);
     if (activeId == id) {
       activeId = '';
@@ -1420,6 +1429,7 @@ class ChatController extends ChangeNotifier {
     _attachmentDrafts.clear();
     _levels.clear();
     _scopes.clear();
+    _historyIndex.close();
     conversations.clear();
     activeId = '';
     _idleStreamingText.value = '';
@@ -1594,6 +1604,15 @@ class ChatController extends ChangeNotifier {
   }
 
   void persistNow({String? overrideDraft}) {
+    unawaited(
+      _writeArchive(overrideDraft: overrideDraft).catchError((Object _) {
+        archiveIssue = true;
+        _notify();
+      }),
+    );
+  }
+
+  Future<void> _writeArchive({String? overrideDraft}) async {
     final store = _archive;
     if (overrideDraft != null && activeConversation != null) {
       activeConversation!.draft = overrideDraft;
@@ -1615,17 +1634,7 @@ class ChatController extends ChangeNotifier {
       'selected': persistedSelected,
       'chats': persistedChats,
     };
-    unawaited(
-      store
-          .write(snapshot)
-          .then<void>(
-            (_) {},
-            onError: (Object _) {
-              archiveIssue = true;
-              _notify();
-            },
-          ),
-    );
+    await store.write(snapshot);
   }
 
   Future<bool> connectActiveAgent() async {
@@ -2244,6 +2253,7 @@ class ChatController extends ChangeNotifier {
       route: route,
       hostKey: host.hostKey,
       hostLabel: host.displayLabel,
+      historyOrigin: historyScope(host, agent),
       agentTitle: agent.title,
       protocol: agent.protocol,
       executable: agent.executable,
@@ -2289,6 +2299,7 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _historyIndex.close();
     unawaited(phoneBridge?.close());
     hub.dispose();
     quota.dispose();

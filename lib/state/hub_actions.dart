@@ -133,10 +133,7 @@ extension AgentHub on ChatController {
       case 'history_search':
         final q = (args['query'] as String).toLowerCase();
         if (q.trim().isEmpty) throw const FormatException();
-        final hits = Recall.history(
-          searchableConversations,
-          q,
-        ).take(8).toList();
+        final hits = historyHits(q).take(8).toList();
         if (hits.isEmpty) return 'No results';
         final text = jsonEncode(hits);
         return await approve('跨会话历史 → 当前模型 · Share history', text)

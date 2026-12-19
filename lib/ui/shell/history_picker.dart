@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../backends/native_history.dart';
+import '../../domain/agent_profile.dart';
+import '../../domain/host_profile.dart';
 import '../../state/chat_controller.dart';
-import '../../runtime/recall.dart';
 import '../../runtime/model_provider.dart';
 import '../../runtime/hub_store.dart';
 import '../settings/pages/local_controls.dart';
@@ -32,6 +33,42 @@ class _HistoryPickerState extends State<HistoryPicker> {
   final selected = <String, String>{};
   List<Json> remote = [];
   String status = '';
+  final sources = <String, (HostProfile, AgentProfile, RemoteEntry)>{};
+  Future<void> loadBody(String key) async {
+    final (h, a, e) = sources[key]!;
+    if (!await confirmLocal(
+          context,
+          '${t("加载正文并保存到本机归档？不会接管远程任务。", "Save transcript in this app without taking over the task?")}\n${h.displayLabel} · ${a.title}\n${e.title}\n${e.cwd}',
+        ) ||
+        !mounted ||
+        loading) {
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      final id = await chat.loadTranscript(
+        h,
+        a,
+        e,
+        valid: () => mounted && sources[key]?.$3.id == e.id,
+      );
+      if (!mounted) return;
+      final c = chat.conversations[id];
+      remote.removeWhere((e) => e['id'] == key);
+      sources.remove(key);
+      status =
+          '${t("已保存到本机，可离线搜索", "Saved for offline search")} · ${c?.entries.length}';
+      archived = true;
+    } catch (_) {
+      status = t(
+        '无法保存，请检查历史读取支持、当前会话和存储状态。',
+        'Check transcript support, active session and storage.',
+      );
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   String t(String z, String e) => localText(context, z, e);
   Future<void> supplement() async {
     final conn = chat.connection;
@@ -69,6 +106,7 @@ class _HistoryPickerState extends State<HistoryPicker> {
     setState(() {
       loading = true;
       remote = [];
+      sources.clear();
       status = '';
     });
     try {
@@ -95,8 +133,12 @@ class _HistoryPickerState extends State<HistoryPicker> {
         if (!valid()) throw const FormatException();
         for (final e in page.entries) {
           if (seen.add(e.id)) {
+            final key = 'remote-${chat.historyScope(h, a)}-${e.id}';
+            if (!e.dedicated && provider is TranscriptReader) {
+              sources[key] = (h, a, e);
+            }
             remote.add({
-              'id': 'remote-${h.poolKey}-${a.configId}-${e.id}',
+              'id': key,
               'title': e.title,
               'host': h.displayLabel,
               'hostKey': h.hostKey,
@@ -144,8 +186,7 @@ class _HistoryPickerState extends State<HistoryPicker> {
   Widget build(BuildContext context) {
     final list = chat.searchableConversations;
     final hits = [
-      ...Recall.history(
-        list,
+      ...chat.historyHits(
         q,
         host: host,
         agent: agent,
@@ -243,6 +284,15 @@ class _HistoryPickerState extends State<HistoryPicker> {
                     }
                   });
                   return ListTile(
+                    trailing: sources.containsKey(e['id'])
+                        ? IconButton(
+                            icon: const Icon(
+                              Icons.download_for_offline_outlined,
+                            ),
+                            tooltip: t('加载正文到本机', 'Save transcript offline'),
+                            onPressed: loading ? null : () => loadBody(e['id']),
+                          )
+                        : null,
                     leading: Checkbox(
                       value: selected.containsKey(key),
                       onChanged: (_) => toggle(),
